@@ -1,1 +1,0 @@
-from .as_predictor import ActiveSitePredictor

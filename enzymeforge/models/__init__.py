@@ -1,0 +1,1 @@
+from .enzymeforge import EnzymeForgePredictor
