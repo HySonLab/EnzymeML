@@ -2,9 +2,10 @@
 
 esm:
   model: esmc-6b-2024-12
+  local_model: esmc_600m  # Local: esmc_300m (~2GB), esmc_600m (~4GB), esmc_6b (~24GB)
   url: https://forge.evolutionaryscale.ai
-  token: ${ESM_API_TOKEN}  # Set via environment variable
-  embedding_config: 
+  token: ${ESM_API_TOKEN}  # Set via environment variable (only needed for esm-c API backend)
+  embedding_config:
     sequence: True
     return_embeddings: True
     return_hidden_states: True
@@ -13,14 +14,14 @@ esm:
 prot_trans:
   path: /data_vol/erv-hanlhn/hanlhn_research/EnzymeML/prot_t5_xl_uniref50
 
-embedding_dim: 1024
+embedding_dim: 1152  # esmc-local/esm-c: 1152, prottrans: 1024
 
 dssp:
   path: /data_vol/erv-hanlhn/hanlhn_research/EnzymeML/utils/dssp-2.0.4
 
 model:
   active_sites:
-    embedding_dim: 1024
+    embedding_dim: 1152
     hidden_dim: 512
     num_layers: 3
     dropout: 0.1
