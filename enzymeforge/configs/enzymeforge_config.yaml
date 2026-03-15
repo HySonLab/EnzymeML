@@ -15,7 +15,7 @@ model:
   embed_dim: 256
   num_heads: 4
   cofactor_dim: 21
-  num_ec_classes: 7  # placeholder — set based on dataset
+  num_ec_classes: 10  # placeholder — set based on dataset
 
 # Training
 train:
@@ -45,6 +45,9 @@ data:
     test_path: enzymeforge/data/ec/test.pkl
     test_embed_path: enzymeforge/data/ec/test_embeddings.pkl
     test_struct_path: enzymeforge/data/ec/test_structures.pkl
+    # Lazy-load embeddings from individual .pt files (avoids ~120 GB RAM)
+    # Set to null to fall back to pickle files above
+    embed_pt_dir: data/enzymeforge/processed/embeddings_pt
     train_ratio: 0.8
 
   # Cofactor features

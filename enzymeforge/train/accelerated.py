@@ -248,7 +248,7 @@ class TrainingEngine:
 
         return loaders
 
-    def train(self, model, train_loader, val_loader, checkpoint_path=None):
+    def train(self, model, train_loader, val_loader, checkpoint_path=None, resume=False):
         """Full training loop with AMP, gradient accumulation, and early stopping.
 
         Args:
@@ -256,6 +256,8 @@ class TrainingEngine:
             train_loader: Training DataLoader.
             val_loader: Validation DataLoader.
             checkpoint_path: Path to save best checkpoint.
+            resume: If True, resume from checkpoint_path (loads model, optimizer,
+                scheduler state, and continues from the saved epoch).
 
         Returns:
             Dict with best metrics and training history.
@@ -277,8 +279,26 @@ class TrainingEngine:
         best_f1 = 0.0
         patience_counter = 0
         history = []
+        start_epoch = 0
 
-        for epoch in range(cfg.epochs):
+        # Resume from checkpoint if requested
+        if resume and os.path.exists(checkpoint_path):
+            ckpt = torch.load(checkpoint_path, map_location=self.device, weights_only=False)
+            raw_model = model.module if hasattr(model, "module") else model
+            raw_model.load_state_dict(ckpt["model_state_dict"])
+            optimizer.load_state_dict(ckpt["optimizer_state_dict"])
+            start_epoch = ckpt.get("epoch", 0) + 1
+            best_f1 = ckpt.get("best_f1", 0.0)
+            history = ckpt.get("history", [])
+            # Advance scheduler to the correct epoch
+            for _ in range(start_epoch):
+                scheduler.step()
+            if self.is_main:
+                tqdm.write(
+                    f"Resumed from epoch {start_epoch} (best macro-F1={best_f1:.4f})"
+                )
+
+        for epoch in range(start_epoch, cfg.epochs):
             # Set epoch for DistributedSampler
             if hasattr(train_loader, "sampler") and hasattr(train_loader.sampler, "set_epoch"):
                 train_loader.sampler.set_epoch(epoch)
@@ -291,7 +311,7 @@ class TrainingEngine:
                 "epoch": epoch,
                 "train_loss": round(train_loss, 6),
                 "val_loss": round(val_loss, 6),
-                **{k: round(v, 6) for k, v in val_metrics.items()},
+                **{k: round(v, 6) if isinstance(v, (int, float)) else v for k, v in val_metrics.items()},
                 "lr": optimizer.param_groups[0]["lr"],
             }
             history.append(epoch_data)
@@ -320,6 +340,7 @@ class TrainingEngine:
                             "best_f1": best_f1,
                             "config": vars(cfg),
                             "metrics": val_metrics,
+                            "history": history,
                         },
                         checkpoint_path,
                     )
