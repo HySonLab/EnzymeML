@@ -10,7 +10,6 @@ import pickle
 import torch
 import yaml
 from pathlib import Path
-from torch.nn.utils.rnn import pad_sequence
 from torch.utils.data import DataLoader, Dataset, random_split
 
 import sys
@@ -21,6 +20,61 @@ from enzymeforge.utils.features_extractors import align_embedding_to_structure
 logger = logging.getLogger(__name__)
 
 COFACTOR_DIM = 21
+
+
+class LazyEmbeddingDict:
+    """Dict-like wrapper that loads embeddings from individual .pt files on demand.
+
+    Avoids holding all ~120 GB of embeddings in RAM simultaneously.
+    Behaves like ``{protein_id: Tensor [L, D]}`` but reads from disk per access.
+
+    Args:
+        pt_dir: Directory containing ``{protein_id}.pt`` files.
+        cache_size: Number of recently accessed tensors to keep in memory.
+    """
+
+    def __init__(self, pt_dir, cache_size=1000):
+        self._dir = pt_dir
+        self._keys = frozenset(
+            f[:-3] for f in os.listdir(pt_dir) if f.endswith(".pt")
+        )
+        self._cache = {}
+        self._cache_order = []
+        self._cache_size = cache_size
+        logger.info("LazyEmbeddingDict: %d .pt files in %s", len(self._keys), pt_dir)
+
+    def __contains__(self, key):
+        return key in self._keys
+
+    def __len__(self):
+        return len(self._keys)
+
+    def __getitem__(self, key):
+        if key in self._cache:
+            return self._cache[key]
+        if key not in self._keys:
+            raise KeyError(key)
+        tensor = torch.load(
+            os.path.join(self._dir, f"{key}.pt"),
+            map_location="cpu",
+            weights_only=True,
+        )
+        # LRU eviction
+        if len(self._cache) >= self._cache_size:
+            oldest = self._cache_order.pop(0)
+            self._cache.pop(oldest, None)
+        self._cache[key] = tensor
+        self._cache_order.append(key)
+        return tensor
+
+    def keys(self):
+        return self._keys
+
+    def get(self, key, default=None):
+        try:
+            return self[key]
+        except KeyError:
+            return default
 
 
 class EnzymeForgeDataset(Dataset):
@@ -68,12 +122,23 @@ class EnzymeForgeDataset(Dataset):
 
         # Structure
         structure_raw, pdb_seq = self.struct_dict[protein_id]
-        structure = torch.tensor(structure_raw, dtype=torch.float32)
+        if isinstance(structure_raw, torch.Tensor):
+            structure = structure_raw.clone().detach().float()
+        else:
+            structure = torch.tensor(structure_raw, dtype=torch.float32)
 
         # Align embedding to PDB-resolved region
         aligned_embedding = align_embedding_to_structure(embedding, seq, pdb_seq)
 
-        seq_len = structure.shape[0]
+        # Use structure length as the canonical length for all per-residue tensors
+        struct_len = structure.shape[0]
+        emb_len = aligned_embedding.shape[0]
+
+        # Ensure embedding matches structure length
+        if emb_len != struct_len:
+            aligned_embedding = _resize_features(aligned_embedding, struct_len)
+
+        seq_len = struct_len
 
         # EC label — integer class index
         ec_label_tensor = torch.tensor(ec_label, dtype=torch.long)
@@ -99,6 +164,9 @@ class EnzymeForgeDataset(Dataset):
 def enzymeforge_collate_fn(batch):
     """Pad variable-length per-residue tensors for batching.
 
+    All per-residue tensors are padded to the same max length to ensure
+    consistent dimensions across embeddings, structures, masks, and cofactors.
+
     EC labels are global (per-protein) scalars and simply stacked.
 
     Returns:
@@ -110,10 +178,28 @@ def enzymeforge_collate_fn(batch):
     """
     embeddings, ec_labels, masks, structures, cofactors = zip(*batch)
 
-    padded_embeddings = pad_sequence(embeddings, batch_first=True)
-    padded_masks = pad_sequence(masks, batch_first=True)
-    padded_structures = pad_sequence(structures, batch_first=True)
-    padded_cofactors = pad_sequence(cofactors, batch_first=True)
+    # Find the single max length across ALL per-residue tensors in the batch
+    max_len = max(
+        max(e.shape[0] for e in embeddings),
+        max(s.shape[0] for s in structures),
+        max(m.shape[0] for m in masks),
+        max(c.shape[0] for c in cofactors),
+    )
+
+    def _pad_to(tensors, target_len):
+        """Pad a list of tensors to target_len along dim 0."""
+        padded = []
+        for t in tensors:
+            if t.shape[0] < target_len:
+                pad_shape = (target_len - t.shape[0], *t.shape[1:])
+                t = torch.cat([t, torch.zeros(pad_shape, dtype=t.dtype)], dim=0)
+            padded.append(t)
+        return torch.stack(padded, dim=0)
+
+    padded_embeddings = _pad_to(embeddings, max_len)
+    padded_masks = _pad_to(masks, max_len)
+    padded_structures = _pad_to(structures, max_len)
+    padded_cofactors = _pad_to(cofactors, max_len)
     stacked_ec_labels = torch.stack(ec_labels, dim=0)
 
     return padded_embeddings, stacked_ec_labels, padded_masks, padded_structures, padded_cofactors
@@ -144,12 +230,26 @@ def create_dataloaders(config_path, batch_size=None):
 
     # Load data pickles
     train_val_data = _load_pickle(project_root / ec_config['train_val_path'])
-    train_val_embed = _load_pickle(project_root / ec_config['train_val_embed_path'])
     train_val_struct = _load_pickle(project_root / ec_config['train_val_struct_path'])
 
     test_data = _load_pickle(project_root / ec_config['test_path'])
-    test_embed = _load_pickle(project_root / ec_config['test_embed_path'])
     test_struct = _load_pickle(project_root / ec_config['test_struct_path'])
+
+    # Load embeddings — lazy from .pt dir or in-memory from pickle
+    embed_pt_dir = ec_config.get('embed_pt_dir')
+    if embed_pt_dir is not None:
+        full_pt_dir = str(project_root / embed_pt_dir)
+        if os.path.isdir(full_pt_dir):
+            logger.info("Using lazy embedding loading from %s", full_pt_dir)
+            train_val_embed = LazyEmbeddingDict(full_pt_dir)
+            test_embed = train_val_embed  # same dir, filtered by data keys
+        else:
+            logger.warning("embed_pt_dir %s not found, falling back to pickle", full_pt_dir)
+            train_val_embed = _load_pickle(project_root / ec_config['train_val_embed_path'])
+            test_embed = _load_pickle(project_root / ec_config['test_embed_path'])
+    else:
+        train_val_embed = _load_pickle(project_root / ec_config['train_val_embed_path'])
+        test_embed = _load_pickle(project_root / ec_config['test_embed_path'])
 
     # Cofactor features (optional)
     cofactor_dict = _load_cofactor_features(config, project_root)
