@@ -1,0 +1,366 @@
+"""
+EnzymeForge autoresearch training script. Single-GPU, single-file.
+The agent modifies this file to experiment with architecture, hyperparameters, etc.
+Usage: python train.py
+"""
+
+import gc
+import math
+import time
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+from prepare import (
+    TIME_BUDGET, SEED, COFACTOR_DIM,
+    create_dataloaders, get_adjacency_matrix, evaluate_macro_f1, get_device,
+)
+
+# ---------------------------------------------------------------------------
+# Hyperparameters (edit these directly, no CLI flags needed)
+# ---------------------------------------------------------------------------
+
+# Model architecture
+EMBED_DIM = 384         # internal embedding dimension
+NUM_HEADS = 6           # attention heads in CrossAttentionBlock
+BRIDGE_DROPOUT = 0.2    # dropout in BridgeNet fusion MLP
+CLASSIFIER_DROPOUT = 0.1  # dropout in EC classifier head
+
+# Optimization
+LR = 3e-4               # AdamW learning rate
+WEIGHT_DECAY = 1e-4     # AdamW weight decay
+BATCH_SIZE = 4          # batch size (reduce if OOM)
+GRAD_CLIP = 1.0         # gradient clipping max norm
+
+# Loss function
+FOCAL_ALPHA = 0.25      # focal loss alpha (class balance)
+FOCAL_GAMMA = 2.0       # focal loss gamma (focus on hard examples)
+
+# LR schedule
+WARMUP_EPOCHS = 5       # epochs of linear warmup
+MIN_LR = 1e-6           # minimum learning rate (cosine annealing floor)
+
+# ---------------------------------------------------------------------------
+# Model Components
+# ---------------------------------------------------------------------------
+
+GEARNET_STEPS = 3       # number of message passing rounds
+
+class GearNet(nn.Module):
+    """Multi-step GearNet with residual connections and LayerNorm."""
+
+    def __init__(self, input_dim, hidden_dim, num_steps=GEARNET_STEPS):
+        super().__init__()
+        self.num_steps = num_steps
+        self.message_layers = nn.ModuleList(
+            [nn.Linear(input_dim, hidden_dim) for _ in range(num_steps)]
+        )
+        self.update_layers = nn.ModuleList(
+            [nn.GRUCell(hidden_dim, input_dim) for _ in range(num_steps)]
+        )
+        self.norms = nn.ModuleList(
+            [nn.LayerNorm(input_dim) for _ in range(num_steps)]
+        )
+
+    def forward(self, node_feats, adj):
+        B, L, D = node_feats.size()
+        h = node_feats
+        for i in range(self.num_steps):
+            msgs = torch.bmm(adj, self.message_layers[i](h))
+            h_flat = h.reshape(B * L, D)
+            msgs_flat = msgs.reshape(B * L, -1)
+            updated = self.update_layers[i](msgs_flat, h_flat).view(B, L, D)
+            h = self.norms[i](h + updated)  # residual + norm
+        return h
+
+
+class CrossAttentionBlock(nn.Module):
+    """Transformer encoder layer used as cross-attention mechanism."""
+
+    def __init__(self, embed_dim, num_heads):
+        super().__init__()
+        self.attn = nn.TransformerEncoderLayer(
+            d_model=embed_dim, nhead=num_heads, batch_first=True,
+        )
+
+    def forward(self, x, mask=None):
+        key_padding_mask = ~mask if mask is not None else None
+        return self.attn(x, src_key_padding_mask=key_padding_mask)
+
+
+class BridgeNet3Way(nn.Module):
+    """Gated 3-way fusion: learns per-modality importance weights."""
+
+    def __init__(self, input_dim, hidden_dim):
+        super().__init__()
+        self.proj_seq = nn.Linear(input_dim, hidden_dim)
+        self.proj_struct = nn.Linear(input_dim, hidden_dim)
+        self.proj_cofactor = nn.Linear(input_dim, hidden_dim)
+        # Gate: takes concatenated features, outputs 3 importance weights
+        self.gate = nn.Sequential(
+            nn.Linear(hidden_dim * 3, hidden_dim),
+            nn.ReLU(),
+            nn.Linear(hidden_dim, 3),
+        )
+        self.out_proj = nn.Sequential(
+            nn.Linear(hidden_dim, hidden_dim),
+            nn.ReLU(),
+            nn.Dropout(BRIDGE_DROPOUT),
+        )
+        self.norm = nn.LayerNorm(hidden_dim)
+
+    def forward(self, seq_feat, struct_feat, cofactor_feat):
+        s = self.proj_seq(seq_feat)
+        g = self.proj_struct(struct_feat)
+        c = self.proj_cofactor(cofactor_feat)
+        concatenated = torch.cat([s, g, c], dim=-1)
+        weights = torch.softmax(self.gate(concatenated), dim=-1)  # [B, L, 3]
+        fused = (weights[..., 0:1] * s +
+                 weights[..., 1:2] * g +
+                 weights[..., 2:3] * c)
+        return self.norm(self.out_proj(fused))
+
+
+class EnzymeForgePredictor(nn.Module):
+    """EC number predictor with cofactor-aware 3-way fusion."""
+
+    def __init__(self, input_dim, embed_dim, num_heads, cofactor_dim, num_ec_classes):
+        super().__init__()
+        self.embedding_proj = nn.Linear(input_dim, embed_dim)
+        self.structure_proj = nn.Linear(15, embed_dim)
+        self.cofactor_proj = nn.Linear(cofactor_dim, embed_dim)
+        self.gearnet = GearNet(embed_dim, embed_dim)
+        self.bridgenet = BridgeNet3Way(embed_dim, embed_dim)
+        self.cross_attention = CrossAttentionBlock(embed_dim, num_heads)
+        self.ec_classifier = nn.Sequential(
+            nn.Linear(embed_dim, embed_dim // 2),
+            nn.ReLU(),
+            nn.Dropout(CLASSIFIER_DROPOUT),
+            nn.Linear(embed_dim // 2, num_ec_classes),
+        )
+
+    def forward(self, embeddings, structure_feats, adj_matrix, cofactor_feats, mask=None):
+        B, L, _ = embeddings.shape
+        struct_flat = structure_feats.reshape(B, L, -1)
+
+        x_seq = self.embedding_proj(embeddings)
+        x_struct = self.structure_proj(struct_flat)
+        x_cofactor = self.cofactor_proj(cofactor_feats)
+
+        gear_feats = self.gearnet(x_struct, adj_matrix)
+        fused = self.bridgenet(x_seq, gear_feats, x_cofactor)
+        attn_out = self.cross_attention(fused, mask)
+
+        # Masked mean pooling
+        if mask is not None:
+            mask_float = mask.unsqueeze(-1).float()
+            masked_out = attn_out * mask_float
+            pooled = masked_out.sum(dim=1) / mask.sum(dim=1, keepdim=True).clamp(min=1).float()
+        else:
+            pooled = attn_out.mean(dim=1)
+
+        return self.ec_classifier(pooled)
+
+
+# ---------------------------------------------------------------------------
+# Loss function
+# ---------------------------------------------------------------------------
+
+def ec_focal_loss(logits, targets, alpha=FOCAL_ALPHA, gamma=FOCAL_GAMMA):
+    """Focal loss for multi-class EC prediction."""
+    ce = F.cross_entropy(logits, targets, reduction="none")
+    probs = torch.softmax(logits, dim=-1)
+    pt = probs[torch.arange(probs.shape[0], device=probs.device), targets]
+    fl = alpha * (1 - pt) ** gamma * ce
+    return fl.mean()
+
+
+# ---------------------------------------------------------------------------
+# LR schedule
+# ---------------------------------------------------------------------------
+
+def get_lr(progress, warmup_frac):
+    """Return LR multiplier given training progress [0, 1]."""
+    if warmup_frac > 0 and progress < warmup_frac:
+        return progress / warmup_frac
+    min_ratio = MIN_LR / LR
+    decay_progress = (progress - warmup_frac) / max(1 - warmup_frac, 1e-8)
+    return min_ratio + 0.5 * (1 - min_ratio) * (1 + math.cos(math.pi * decay_progress))
+
+
+# ---------------------------------------------------------------------------
+# Setup
+# ---------------------------------------------------------------------------
+
+t_start = time.time()
+torch.manual_seed(SEED)
+torch.cuda.manual_seed_all(SEED)
+if torch.cuda.is_available():
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
+device = get_device()
+print(f"Device: {device}")
+print(f"Time budget: {TIME_BUDGET}s ({TIME_BUDGET / 60:.0f} min)")
+
+# Data
+loaders = create_dataloaders(batch_size=BATCH_SIZE)
+train_loader = loaders["train"]
+val_loader = loaders["val"]
+test_loader = loaders["test"]
+num_ec_classes = loaders["num_ec_classes"]
+input_dim = loaders["input_dim"]
+
+print(f"EC classes: {num_ec_classes}, input_dim: {input_dim}")
+
+# Model
+model = EnzymeForgePredictor(
+    input_dim=input_dim,
+    embed_dim=EMBED_DIM,
+    num_heads=NUM_HEADS,
+    cofactor_dim=COFACTOR_DIM,
+    num_ec_classes=num_ec_classes,
+).to(device)
+
+num_params = sum(p.numel() for p in model.parameters())
+print(f"Parameters: {num_params:,} ({num_params / 1e6:.1f}M)")
+
+# Optimizer
+optimizer = torch.optim.AdamW(
+    model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY,
+)
+
+# ---------------------------------------------------------------------------
+# Training loop (time-budgeted)
+# ---------------------------------------------------------------------------
+
+t_start_training = time.time()
+total_training_time = 0.0
+epoch = 0
+step = 0
+best_val_f1 = 0.0
+best_epoch = -1
+
+# Estimate warmup fraction from time budget
+estimated_total_epochs = 50
+warmup_frac = WARMUP_EPOCHS / estimated_total_epochs
+
+print(f"Starting training loop...")
+print()
+
+while True:
+    epoch += 1
+    model.train()
+    epoch_loss = 0.0
+    epoch_steps = 0
+
+    for embeddings, ec_labels, mask, structure, cofactor in train_loader:
+        t0 = time.time()
+
+        embeddings = embeddings.to(device)
+        ec_labels = ec_labels.to(device)
+        mask = mask.to(device).float()
+        structure = structure.to(device).float()
+        cofactor = cofactor.to(device).float()
+
+        structure = structure.reshape(structure.size(0), structure.size(1), 5, 3)
+        adj = get_adjacency_matrix(structure)
+
+        logits = model(embeddings, structure, adj, cofactor, mask.bool())
+        loss = ec_focal_loss(logits, ec_labels)
+
+        optimizer.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=GRAD_CLIP)
+        optimizer.step()
+
+        # Fast fail
+        loss_val = loss.item()
+        if math.isnan(loss_val) or loss_val > 100:
+            print("FAIL: loss exploded or NaN")
+            exit(1)
+
+        epoch_loss += loss_val
+        epoch_steps += 1
+        step += 1
+
+        t1 = time.time()
+        total_training_time += t1 - t0
+
+        if total_training_time >= TIME_BUDGET:
+            break
+
+    # LR schedule update
+    progress = min(total_training_time / TIME_BUDGET, 1.0)
+    lr_mult = get_lr(progress, warmup_frac)
+    for pg in optimizer.param_groups:
+        pg["lr"] = LR * lr_mult
+
+    avg_epoch_loss = epoch_loss / max(epoch_steps, 1)
+    remaining = max(0, TIME_BUDGET - total_training_time)
+
+    # Validate every epoch
+    val_metrics = evaluate_macro_f1(model, val_loader, device, num_ec_classes)
+    model.train()
+
+    current_f1 = val_metrics["macro_f1"]
+    improved = ""
+    if current_f1 > best_val_f1:
+        best_val_f1 = current_f1
+        best_epoch = epoch
+        improved = " *BEST*"
+
+    pct = 100 * progress
+    print(
+        f"epoch {epoch:03d} ({pct:.0f}%) | "
+        f"train_loss={avg_epoch_loss:.4f} | "
+        f"val_loss={val_metrics['val_loss']:.4f} | "
+        f"macro_f1={current_f1:.4f} | "
+        f"acc={val_metrics['accuracy']:.4f} | "
+        f"lr={LR * lr_mult:.2e} | "
+        f"remaining={remaining:.0f}s{improved}"
+    )
+
+    if epoch == 1:
+        gc.collect()
+
+    if total_training_time >= TIME_BUDGET:
+        break
+
+print()
+
+# ---------------------------------------------------------------------------
+# Final evaluation on test set
+# ---------------------------------------------------------------------------
+
+model.eval()
+test_metrics = evaluate_macro_f1(model, test_loader, device, num_ec_classes)
+
+t_end = time.time()
+if torch.cuda.is_available():
+    peak_vram_mb = torch.cuda.max_memory_allocated() / 1024 / 1024
+elif device.type == "mps":
+    peak_vram_mb = torch.mps.driver_allocated_memory() / 1024 / 1024
+else:
+    peak_vram_mb = 0
+
+print("---")
+print(f"val_macro_f1:      {best_val_f1:.6f}")
+print(f"test_macro_f1:     {test_metrics['macro_f1']:.6f}")
+print(f"test_accuracy:     {test_metrics['accuracy']:.6f}")
+print(f"test_f1_max:       {test_metrics['f1_max']:.6f}")
+for k, v in test_metrics.items():
+    if k.startswith("top_"):
+        print(f"test_{k}:        {v:.6f}")
+print(f"training_seconds:  {total_training_time:.1f}")
+print(f"total_seconds:     {t_end - t_start:.1f}")
+print(f"peak_vram_mb:      {peak_vram_mb:.1f}")
+print(f"num_epochs:        {epoch}")
+print(f"num_steps:         {step}")
+print(f"num_params_M:      {num_params / 1e6:.1f}")
+print(f"best_epoch:        {best_epoch}")
+print(f"embed_dim:         {EMBED_DIM}")
+print(f"num_heads:         {NUM_HEADS}")
+print(f"batch_size:        {BATCH_SIZE}")
+print(f"lr:                {LR}")
