@@ -10,12 +10,17 @@ sequence_encoder:
 prot_trans:
   path: prot_t5_xl_uniref50  # relative to project root
 
-# Model architecture
+# Model architecture (defaults match proposal Section 4, used when --variant is not set)
 model:
   embed_dim: 256
   num_heads: 4
   cofactor_dim: 21
   num_ec_classes: 10  # placeholder — set based on dataset
+  gearnet_steps: 1
+  bridge_type: concat  # concat or gated
+  use_cofactor: true
+  bridge_dropout: 0.2
+  classifier_dropout: 0.1
 
 # Training
 train:
@@ -37,6 +42,11 @@ scheduler:
 
 # Data paths (relative to project root)
 data:
+  # Processed directory from enzymeforge_data_processing.ipynb
+  # When set, the loader reads clean_records.pkl, ec_mapping.pkl,
+  # all_embeddings.pkl, all_structures.pkl, all_cofactors.pkl from here.
+  # Set to null to use legacy pre-split pickles below instead.
+  processed_dir: data/enzymeforge/processed
   # EC number prediction data
   ec:
     train_val_path: enzymeforge/data/ec/train.pkl

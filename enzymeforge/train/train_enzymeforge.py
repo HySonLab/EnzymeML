@@ -129,13 +129,19 @@ def build_scheduler(optimizer, config):
     return torch.optim.lr_scheduler.StepLR(optimizer, step_size=10, gamma=0.5)
 
 
-def train(config_path, device_override=None, seed_override=None):
+def train(config_path, device_override=None, seed_override=None, resume=False,
+          split="standard", variant=None):
     """Main training loop.
 
     Args:
         config_path: Path to enzymeforge_config.yaml.
         device_override: Optional device string override.
         seed_override: Optional seed override.
+        resume: If True, resume from the latest checkpoint in save_dir.
+        split: Data split to use — "standard" (CLEAN) or "mechsplit".
+        variant: Model variant — "baseline" (no cofactor, matches ESM-GearNet),
+            "enzymeforge" (+ cofactor only), "enhanced" (all autoresearch
+            improvements), or None to use config values.
     """
     config = load_config(config_path)
     train_cfg = config["train"]
@@ -149,18 +155,36 @@ def train(config_path, device_override=None, seed_override=None):
     set_seed(seed)
 
     # --- Data ---
-    loaders = create_dataloaders(config_path)
+    loaders = create_dataloaders(config_path, split=split)
+
+    # Use num_ec_classes and input_dim from data if available (processed format),
+    # otherwise fall back to config values
+    num_ec_classes = loaders.pop("num_ec_classes", model_cfg["num_ec_classes"])
+    input_dim = loaders.pop("input_dim", seq_cfg["input_dim"])
 
     # --- Model ---
-    model = EnzymeForgePredictor(
-        input_dim=seq_cfg["input_dim"],
-        embed_dim=model_cfg["embed_dim"],
-        num_heads=model_cfg["num_heads"],
-        cofactor_dim=model_cfg.get("cofactor_dim", 21),
-        num_ec_classes=model_cfg["num_ec_classes"],
-    ).to(device)
-
-    num_ec_classes = model_cfg["num_ec_classes"]
+    if variant is not None:
+        # Use variant preset — overrides config values
+        model = EnzymeForgePredictor(
+            input_dim=input_dim,
+            cofactor_dim=model_cfg.get("cofactor_dim", 21),
+            num_ec_classes=num_ec_classes,
+            variant=variant,
+        ).to(device)
+        tqdm.write(f"Using variant: {variant}")
+    else:
+        model = EnzymeForgePredictor(
+            input_dim=input_dim,
+            cofactor_dim=model_cfg.get("cofactor_dim", 21),
+            num_ec_classes=num_ec_classes,
+            embed_dim=model_cfg.get("embed_dim", 256),
+            num_heads=model_cfg.get("num_heads", 4),
+            gearnet_steps=model_cfg.get("gearnet_steps", 1),
+            bridge_type=model_cfg.get("bridge_type", "concat"),
+            use_cofactor=model_cfg.get("use_cofactor", True),
+            bridge_dropout=model_cfg.get("bridge_dropout", 0.2),
+            classifier_dropout=model_cfg.get("classifier_dropout", 0.1),
+        ).to(device)
 
     # --- Optimizer & Scheduler ---
     optimizer = torch.optim.AdamW(
@@ -171,14 +195,18 @@ def train(config_path, device_override=None, seed_override=None):
     scheduler = build_scheduler(optimizer, config)
 
     # --- TensorBoard ---
-    tb_dir = log_cfg.get("tensorboard_dir", "runs/enzymeforge")
+    variant_label = variant or "custom"
+    run_label = f"{variant_label}_{split}"
+    tb_base = log_cfg.get("tensorboard_dir", "runs/enzymeforge")
+    tb_dir = os.path.join(tb_base, run_label)
     writer = SummaryWriter(log_dir=tb_dir)
 
     # --- Training state ---
     best_f1 = 0.0
     patience_counter = 0
     patience = train_cfg.get("patience", 5)
-    save_dir = ckpt_cfg.get("save_dir", "checkpoints/enzymeforge")
+    save_base = ckpt_cfg.get("save_dir", "checkpoints/enzymeforge")
+    save_dir = os.path.join(save_base, run_label)
     save_path = os.path.join(save_dir, "best.pt")
     grad_clip = train_cfg.get("grad_clip", 1.0)
     epochs = train_cfg["epochs"]
@@ -187,10 +215,24 @@ def train(config_path, device_override=None, seed_override=None):
 
     os.makedirs(save_dir, exist_ok=True)
 
+    # --- Resume from checkpoint ---
+    start_epoch = 0
+    if resume and os.path.exists(save_path):
+        ckpt = torch.load(save_path, map_location=device, weights_only=False)
+        model.load_state_dict(ckpt["model_state_dict"])
+        optimizer.load_state_dict(ckpt["optimizer_state_dict"])
+        if "scheduler_state_dict" in ckpt:
+            scheduler.load_state_dict(ckpt["scheduler_state_dict"])
+        start_epoch = ckpt["epoch"] + 1
+        best_f1 = ckpt.get("best_f1", 0.0)
+        tqdm.write(
+            f"Resumed from epoch {start_epoch} (best macro-F1={best_f1:.4f})"
+        )
+
     train_loader = loaders["train"]
     val_loader = loaders["val"]
 
-    for epoch in range(epochs):
+    for epoch in range(start_epoch, epochs):
         model.train()
         total_loss = 0.0
         pbar = tqdm(train_loader, desc=f"Epoch {epoch + 1}/{epochs}")
@@ -249,6 +291,7 @@ def train(config_path, device_override=None, seed_override=None):
                     "epoch": epoch,
                     "model_state_dict": model.state_dict(),
                     "optimizer_state_dict": optimizer.state_dict(),
+                    "scheduler_state_dict": scheduler.state_dict(),
                     "best_f1": best_f1,
                     "config": config,
                     "config_path": str(config_path),
@@ -282,10 +325,41 @@ def parse_args():
         default=None,
         help="Device override (e.g. cuda:0, cpu)",
     )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume training from the latest checkpoint",
+    )
+    parser.add_argument(
+        "--split",
+        type=str,
+        default="standard",
+        choices=["standard", "mechsplit"],
+        help="Data split: 'standard' (CLEAN) or 'mechsplit'",
+    )
+    parser.add_argument(
+        "--variant",
+        type=str,
+        default=None,
+        choices=["baseline", "enzymeforge", "enhanced"],
+        help=(
+            "Model variant: "
+            "'baseline' (ESM-GearNet, no cofactor), "
+            "'enzymeforge' (baseline + cofactor), "
+            "'enhanced' (gated fusion + multi-step GearNet + cofactor)"
+        ),
+    )
     return parser.parse_args()
 
 
 if __name__ == "__main__":
     args = parse_args()
-    best = train(args.config, device_override=args.device, seed_override=args.seed)
+    best = train(
+        args.config,
+        device_override=args.device,
+        seed_override=args.seed,
+        resume=args.resume,
+        split=args.split,
+        variant=args.variant,
+    )
     tqdm.write(f"Training complete. Best macro-F1: {best:.4f}")
