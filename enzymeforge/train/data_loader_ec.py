@@ -2,6 +2,11 @@
 
 Unlike data_loader.py, this module does NOT load data at module level.
 Use ``create_dataloaders(config_path)`` to build train/val/test loaders on demand.
+
+Supports two data formats:
+1. **Legacy pre-split pickles** (train.pkl, train_embeddings.pkl, etc.)
+2. **Processed directory** from enzymeforge_data_processing.ipynb
+   (clean_records.pkl, all_embeddings.pkl, all_structures.pkl, all_cofactors.pkl, ec_mapping.pkl)
 """
 
 import logging
@@ -205,28 +210,233 @@ def enzymeforge_collate_fn(batch):
     return padded_embeddings, stacked_ec_labels, padded_masks, padded_structures, padded_cofactors
 
 
-def create_dataloaders(config_path, batch_size=None):
+def create_dataloaders(config_path, batch_size=None, split="standard"):
     """Build train, validation, and test DataLoaders from config file.
 
-    Loads pickle files specified in config, creates EnzymeForgeDataset
-    instances, splits train/val with a seeded generator, and returns
-    a dict of DataLoaders.
+    Automatically detects whether to use the processed directory format
+    (from enzymeforge_data_processing.ipynb) or legacy pre-split pickles.
 
     Args:
         config_path: Path to enzymeforge_config.yaml.
         batch_size: Override batch size from config. Uses config value if None.
+        split: Data split to use — "standard" (CLEAN train/new392+price149)
+            or "mechsplit" (mechanism-clustered train/test from mechsplit.pkl).
 
     Returns:
-        Dict with keys ``'train'``, ``'val'``, ``'test'`` mapping to DataLoader.
+        Dict with keys ``'train'``, ``'val'``, ``'test'`` mapping to DataLoader,
+        plus ``'num_ec_classes'`` and ``'input_dim'``.
     """
     config = _load_config(config_path)
-    project_root = Path(config_path).parent.parent
+    # project_root = parent of enzymeforge/ = EnzymeML/ directory
+    # config_path is enzymeforge/configs/enzymeforge_config.yaml (relative or absolute)
+    project_root = Path(config_path).resolve().parent.parent.parent
+    logger.info("Project root resolved to: %s", project_root)
 
-    ec_config = config['data']['ec']
     train_config = config['train']
     bs = batch_size if batch_size is not None else train_config['batch_size']
-    train_ratio = ec_config.get('train_ratio', 0.8)
     seed = train_config.get('seed', 42)
+
+    # Check if processed directory is configured
+    processed_dir = config.get('data', {}).get('processed_dir')
+    if processed_dir is not None:
+        full_processed_dir = project_root / processed_dir
+        logger.info("Looking for processed dir: %s", full_processed_dir)
+        if full_processed_dir.exists():
+            return _create_from_processed(
+                config, project_root, full_processed_dir, bs, seed, split,
+            )
+        logger.warning(
+            "processed_dir %s not found, falling back to legacy pickles",
+            full_processed_dir,
+        )
+
+    return _create_from_legacy(config, project_root, bs, seed)
+
+
+# ---------------------------------------------------------------------------
+# Processed directory loader (from enzymeforge_data_processing.ipynb)
+# ---------------------------------------------------------------------------
+
+def _create_from_processed(config, project_root, processed_dir, batch_size,
+                           seed, split="standard"):
+    """Build DataLoaders from the processed directory output by the notebook.
+
+    Expected files in processed_dir:
+        - clean_records.pkl: list of {entry, ec, sequence, split}
+        - ec_mapping.pkl: {ec_to_idx, idx_to_ec, num_classes}
+        - all_embeddings.pkl: {uid: Tensor [L, D]}
+        - all_structures.pkl: {uid: (coords_tensor [L,5,3], pdb_seq)}
+        - all_cofactors.pkl: {uid: Tensor [L, 21]}
+        - mechsplit.pkl (required when split="mechsplit")
+
+    Args:
+        split: "standard" for CLEAN train/new392+price149, or "mechsplit"
+            for mechanism-clustered train/test.
+    """
+    logger.info("Loading data from processed directory: %s (split=%s)", processed_dir, split)
+
+    clean_records = _load_pickle(processed_dir / 'clean_records.pkl')
+    ec_mapping = _load_pickle(processed_dir / 'ec_mapping.pkl')
+    all_structures = _load_pickle(processed_dir / 'all_structures.pkl')
+    all_cofactors = _load_pickle(processed_dir / 'all_cofactors.pkl')
+
+    # Embeddings — try lazy .pt dir first, then pickle
+    embed_pt_dir = config.get('data', {}).get('ec', {}).get('embed_pt_dir')
+    if embed_pt_dir is not None:
+        full_pt_dir = project_root / embed_pt_dir
+        if full_pt_dir.is_dir():
+            logger.info("Using lazy embedding loading from %s", full_pt_dir)
+            all_embeddings = LazyEmbeddingDict(str(full_pt_dir))
+        else:
+            logger.info("embed_pt_dir not found, loading all_embeddings.pkl")
+            all_embeddings = _load_pickle(processed_dir / 'all_embeddings.pkl')
+    else:
+        all_embeddings = _load_pickle(processed_dir / 'all_embeddings.pkl')
+
+    ec_to_idx = ec_mapping['ec_to_idx']
+    num_classes = ec_mapping['num_classes']
+
+    # Determine embedding dim from a sample
+    sample_key = next(iter(all_embeddings.keys()))
+    input_dim = all_embeddings[sample_key].shape[-1]
+
+    # Build entry -> (sequence, ec_idx) lookup from clean_records
+    entry_lookup = {}
+    for rec in clean_records:
+        entry = rec['entry']
+        if entry in entry_lookup:
+            continue
+        ec_list = [ec.strip() for ec in rec['ec'].split(';') if ec.strip()]
+        if not ec_list or ec_list[0] not in ec_to_idx:
+            continue
+        if entry not in all_structures or entry not in all_embeddings:
+            continue
+        entry_lookup[entry] = (rec['sequence'], ec_to_idx[ec_list[0]])
+
+    if split == "mechsplit":
+        train_data, test_data = _build_mechsplit_dicts(
+            processed_dir, entry_lookup,
+        )
+    else:
+        train_data, test_data = _build_standard_dicts(
+            clean_records, entry_lookup,
+        )
+
+    train_ratio = config.get('data', {}).get('ec', {}).get('train_ratio', 0.8)
+
+    # Build datasets
+    train_val_dataset = EnzymeForgeDataset(
+        data_dict=train_data,
+        embed_dict=all_embeddings,
+        struct_dict=all_structures,
+        cofactor_dict=all_cofactors,
+    )
+
+    test_dataset = EnzymeForgeDataset(
+        data_dict=test_data,
+        embed_dict=all_embeddings,
+        struct_dict=all_structures,
+        cofactor_dict=all_cofactors,
+    )
+
+    # Train/val split
+    train_size = int(train_ratio * len(train_val_dataset))
+    val_size = len(train_val_dataset) - train_size
+
+    generator = torch.Generator()
+    generator.manual_seed(seed)
+
+    train_dataset, val_dataset = random_split(
+        train_val_dataset, [train_size, val_size], generator=generator,
+    )
+
+    loaders = {
+        'train': DataLoader(
+            train_dataset, batch_size=batch_size, shuffle=True,
+            collate_fn=enzymeforge_collate_fn,
+        ),
+        'val': DataLoader(
+            val_dataset, batch_size=batch_size, shuffle=False,
+            collate_fn=enzymeforge_collate_fn,
+        ),
+        'test': DataLoader(
+            test_dataset, batch_size=batch_size, shuffle=False,
+            collate_fn=enzymeforge_collate_fn,
+        ),
+        'num_ec_classes': num_classes,
+        'input_dim': input_dim,
+    }
+
+    logger.info(
+        "DataLoaders created (processed) — train: %d, val: %d, test: %d "
+        "(batch_size=%d, num_ec_classes=%d, input_dim=%d)",
+        len(train_dataset), len(val_dataset), len(test_dataset),
+        batch_size, num_classes, input_dim,
+    )
+
+    return loaders
+
+
+def _build_standard_dicts(clean_records, entry_lookup):
+    """Build train/test data dicts for the standard CLEAN split.
+
+    Train = records with split=='train', Test = new392 + price149.
+
+    Returns:
+        (train_data, test_data) dicts of {entry: (sequence, ec_idx)}.
+    """
+    train_data = {}
+    test_data = {}
+
+    for rec in clean_records:
+        entry = rec['entry']
+        if entry not in entry_lookup:
+            continue
+        rec_split = rec['split']
+
+        if rec_split == 'train':
+            if entry not in train_data:
+                train_data[entry] = entry_lookup[entry]
+        elif rec_split in ('new392', 'price149'):
+            if entry not in test_data:
+                test_data[entry] = entry_lookup[entry]
+
+    logger.info("Standard split — train: %d, test: %d", len(train_data), len(test_data))
+    return train_data, test_data
+
+
+def _build_mechsplit_dicts(processed_dir, entry_lookup):
+    """Build train/test data dicts for the MechSplit benchmark.
+
+    Reads mechsplit.pkl which contains train_entries and test_entries
+    (lists of protein IDs clustered by catalytic mechanism similarity).
+
+    Returns:
+        (train_data, test_data) dicts of {entry: (sequence, ec_idx)}.
+    """
+    mechsplit = _load_pickle(processed_dir / 'mechsplit.pkl')
+
+    train_entries = mechsplit['train_entries']
+    test_entries = mechsplit['test_entries']
+
+    train_data = {e: entry_lookup[e] for e in train_entries if e in entry_lookup}
+    test_data = {e: entry_lookup[e] for e in test_entries if e in entry_lookup}
+
+    logger.info(
+        "MechSplit — train: %d/%d matched, test: %d/%d matched",
+        len(train_data), len(train_entries), len(test_data), len(test_entries),
+    )
+    return train_data, test_data
+
+
+# ---------------------------------------------------------------------------
+# Legacy pre-split pickle loader
+# ---------------------------------------------------------------------------
+
+def _create_from_legacy(config, project_root, batch_size, seed):
+    """Build DataLoaders from legacy pre-split pickle files."""
+    ec_config = config['data']['ec']
+    train_ratio = ec_config.get('train_ratio', 0.8)
 
     # Load data pickles
     train_val_data = _load_pickle(project_root / ec_config['train_val_path'])
@@ -282,22 +492,22 @@ def create_dataloaders(config_path, batch_size=None):
 
     loaders = {
         'train': DataLoader(
-            train_dataset, batch_size=bs, shuffle=True,
+            train_dataset, batch_size=batch_size, shuffle=True,
             collate_fn=enzymeforge_collate_fn,
         ),
         'val': DataLoader(
-            val_dataset, batch_size=bs, shuffle=False,
+            val_dataset, batch_size=batch_size, shuffle=False,
             collate_fn=enzymeforge_collate_fn,
         ),
         'test': DataLoader(
-            test_dataset, batch_size=bs, shuffle=False,
+            test_dataset, batch_size=batch_size, shuffle=False,
             collate_fn=enzymeforge_collate_fn,
         ),
     }
 
     logger.info(
-        "DataLoaders created — train: %d, val: %d, test: %d (batch_size=%d)",
-        len(train_dataset), len(val_dataset), len(test_dataset), bs,
+        "DataLoaders created (legacy) — train: %d, val: %d, test: %d (batch_size=%d)",
+        len(train_dataset), len(val_dataset), len(test_dataset), batch_size,
     )
 
     return loaders

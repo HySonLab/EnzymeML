@@ -38,13 +38,27 @@ def load_checkpoint(path, device):
     model_cfg = config["model"]
     seq_cfg = config["sequence_encoder"]
 
-    model = EnzymeForgePredictor(
-        input_dim=seq_cfg["input_dim"],
-        embed_dim=model_cfg["embed_dim"],
-        num_heads=model_cfg["num_heads"],
-        cofactor_dim=model_cfg.get("cofactor_dim", 21),
-        num_ec_classes=model_cfg["num_ec_classes"],
-    )
+    variant = model_cfg.get("variant")
+    if variant:
+        model = EnzymeForgePredictor(
+            input_dim=seq_cfg["input_dim"],
+            cofactor_dim=model_cfg.get("cofactor_dim", 21),
+            num_ec_classes=model_cfg["num_ec_classes"],
+            variant=variant,
+        )
+    else:
+        model = EnzymeForgePredictor(
+            input_dim=seq_cfg["input_dim"],
+            cofactor_dim=model_cfg.get("cofactor_dim", 21),
+            num_ec_classes=model_cfg["num_ec_classes"],
+            embed_dim=model_cfg.get("embed_dim", 256),
+            num_heads=model_cfg.get("num_heads", 4),
+            gearnet_steps=model_cfg.get("gearnet_steps", 1),
+            bridge_type=model_cfg.get("bridge_type", "concat"),
+            use_cofactor=model_cfg.get("use_cofactor", True),
+            bridge_dropout=model_cfg.get("bridge_dropout", 0.2),
+            classifier_dropout=model_cfg.get("classifier_dropout", 0.1),
+        )
     model.load_state_dict(checkpoint["model_state_dict"])
     model.to(device)
     model.eval()

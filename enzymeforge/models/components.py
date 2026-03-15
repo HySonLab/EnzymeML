@@ -9,20 +9,37 @@ import torch.nn as nn
 
 
 class GearNet(nn.Module):
-    """Simplified GearNet using GRU-based message passing on residue graphs."""
+    """Multi-step GearNet with GRU message passing, residual connections, and LayerNorm.
 
-    def __init__(self, input_dim, hidden_dim):
+    Args:
+        input_dim: Node feature dimension.
+        hidden_dim: Message passing hidden dimension.
+        num_steps: Number of message passing rounds (default 3).
+    """
+
+    def __init__(self, input_dim, hidden_dim, num_steps=3):
         super(GearNet, self).__init__()
-        self.message_layer = nn.Linear(input_dim, hidden_dim)
-        self.update_layer = nn.GRUCell(hidden_dim, input_dim)
+        self.num_steps = num_steps
+        self.message_layers = nn.ModuleList(
+            [nn.Linear(input_dim, hidden_dim) for _ in range(num_steps)]
+        )
+        self.update_layers = nn.ModuleList(
+            [nn.GRUCell(hidden_dim, input_dim) for _ in range(num_steps)]
+        )
+        self.norms = nn.ModuleList(
+            [nn.LayerNorm(input_dim) for _ in range(num_steps)]
+        )
 
     def forward(self, node_feats, adj):
         B, L, D = node_feats.size()
-        msgs = torch.bmm(adj, self.message_layer(node_feats))  # (B, L, hidden_dim)
-        node_feats_flat = node_feats.view(B * L, D)
-        msgs_flat = msgs.view(B * L, -1)
-        updated = self.update_layer(msgs_flat, node_feats_flat).view(B, L, D)
-        return updated
+        h = node_feats
+        for i in range(self.num_steps):
+            msgs = torch.bmm(adj, self.message_layers[i](h))
+            h_flat = h.reshape(B * L, D)
+            msgs_flat = msgs.reshape(B * L, -1)
+            updated = self.update_layers[i](msgs_flat, h_flat).view(B, L, D)
+            h = self.norms[i](h + updated)  # residual + LayerNorm
+        return h
 
 
 class CrossAttentionBlock(nn.Module):

@@ -49,6 +49,12 @@ class TrainConfig:
     num_heads: int = 4
     cofactor_dim: int = 21
     num_ec_classes: int = 7
+    gearnet_steps: int = 1
+    bridge_type: str = "concat"
+    use_cofactor: bool = True
+    bridge_dropout: float = 0.2
+    classifier_dropout: float = 0.1
+    variant: str = ""  # "baseline", "enzymeforge", "enhanced", or "" for explicit params
 
     # Training
     epochs: int = 100
@@ -164,13 +170,26 @@ class TrainingEngine:
 
     def build_model(self):
         """Create model, optionally wrap with DDP and torch.compile."""
-        model = EnzymeForgePredictor(
-            input_dim=self.config.input_dim,
-            embed_dim=self.config.embed_dim,
-            num_heads=self.config.num_heads,
-            cofactor_dim=self.config.cofactor_dim,
-            num_ec_classes=self.config.num_ec_classes,
-        ).to(self.device)
+        if self.config.variant:
+            model = EnzymeForgePredictor(
+                input_dim=self.config.input_dim,
+                cofactor_dim=self.config.cofactor_dim,
+                num_ec_classes=self.config.num_ec_classes,
+                variant=self.config.variant,
+            ).to(self.device)
+        else:
+            model = EnzymeForgePredictor(
+                input_dim=self.config.input_dim,
+                cofactor_dim=self.config.cofactor_dim,
+                num_ec_classes=self.config.num_ec_classes,
+                embed_dim=self.config.embed_dim,
+                num_heads=self.config.num_heads,
+                gearnet_steps=self.config.gearnet_steps,
+                bridge_type=self.config.bridge_type,
+                use_cofactor=self.config.use_cofactor,
+                bridge_dropout=self.config.bridge_dropout,
+                classifier_dropout=self.config.classifier_dropout,
+            ).to(self.device)
 
         # torch.compile for PyTorch 2.0+
         if self.config.use_compile and hasattr(torch, "compile"):
@@ -720,6 +739,12 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--config-json", type=str, default=None)
+    parser.add_argument(
+        "--config", type=str,
+        default="enzymeforge/configs/enzymeforge_config.yaml",
+        help="Path to YAML config file",
+    )
+    parser.add_argument("--resume", action="store_true", help="Resume from checkpoint")
     args = parser.parse_args()
 
     init_distributed()
@@ -729,15 +754,67 @@ if __name__ == "__main__":
         with open(args.config_json) as f:
             overrides = json.load(f)
 
-    cfg = TrainConfig(**overrides)
+    # Load data via standard pipeline
+    from enzymeforge.train.data_loader_ec import create_dataloaders
+    import yaml
+
+    config_yaml = overrides.pop("config_path", args.config)
+    loaders = create_dataloaders(config_yaml)
+
+    # Get num_ec_classes and input_dim from data loader (processed format)
+    num_ec_classes = loaders.pop("num_ec_classes", overrides.get("num_ec_classes", 7))
+    input_dim = loaders.pop("input_dim", overrides.get("input_dim", 1152))
+
+    # Merge YAML config values with overrides
+    with open(config_yaml, "r") as f:
+        yaml_config = yaml.safe_load(f)
+    model_cfg = yaml_config.get("model", {})
+    train_cfg = yaml_config.get("train", {})
+
+    cfg_kwargs = {
+        "input_dim": input_dim,
+        "embed_dim": model_cfg.get("embed_dim", 384),
+        "num_heads": model_cfg.get("num_heads", 6),
+        "cofactor_dim": model_cfg.get("cofactor_dim", 21),
+        "num_ec_classes": num_ec_classes,
+        "gearnet_steps": model_cfg.get("gearnet_steps", 3),
+        "bridge_dropout": model_cfg.get("bridge_dropout", 0.2),
+        "classifier_dropout": model_cfg.get("classifier_dropout", 0.1),
+        "lr": train_cfg.get("lr", 3e-4),
+        "weight_decay": train_cfg.get("weight_decay", 1e-4),
+        "batch_size": train_cfg.get("batch_size", 4),
+        "epochs": train_cfg.get("epochs", 100),
+        "patience": train_cfg.get("patience", 10),
+        "focal_alpha": train_cfg.get("focal_loss_alpha", 0.25),
+        "focal_gamma": train_cfg.get("focal_loss_gamma", 2.0),
+        "grad_clip": train_cfg.get("grad_clip", 1.0),
+        "seed": train_cfg.get("seed", 42),
+        **overrides,
+    }
+
+    cfg = TrainConfig(**cfg_kwargs)
     engine = TrainingEngine(cfg)
     model = engine.build_model()
 
-    # Load data via standard pipeline
-    from enzymeforge.train.data_loader_ec import create_dataloaders
+    # Rebuild loaders with engine's DDP-aware method
+    train_ds = loaders["train"].dataset
+    val_ds = loaders["val"].dataset
+    test_ds = loaders["test"].dataset if "test" in loaders else None
+    engine_loaders = engine.build_dataloaders(train_ds, val_ds, test_ds)
 
-    config_yaml = overrides.get("config_path", "configs/enzymeforge_config.yaml")
-    loaders = create_dataloaders(config_yaml, batch_size=cfg.batch_size)
-    engine.train(model, loaders["train"], loaders["val"])
+    train_result = engine.train(
+        model, engine_loaders["train"], engine_loaders["val"],
+        resume=args.resume,
+    )
+
+    # Evaluate on test set
+    if test_ds is not None and engine.is_main:
+        raw_model = model.module if hasattr(model, "module") else model
+        ckpt_path = train_result["best_checkpoint"]
+        if os.path.exists(ckpt_path):
+            ckpt = torch.load(ckpt_path, map_location=engine.device, weights_only=False)
+            raw_model.load_state_dict(ckpt["model_state_dict"])
+        test_metrics = engine.evaluate(raw_model, engine_loaders["test"])
+        tqdm.write(f"Test metrics: {test_metrics}")
 
     cleanup_distributed()
