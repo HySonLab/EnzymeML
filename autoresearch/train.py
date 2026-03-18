@@ -155,7 +155,10 @@ class EnzymeForgePredictor(nn.Module):
         else:
             pooled = attn_out.mean(dim=1)
 
-        return self.ec_classifier(pooled)
+        logits = self.ec_classifier(pooled)
+        # Clamp logits to prevent NaN in cross_entropy during eval
+        logits = torch.clamp(logits, min=-50.0, max=50.0)
+        return logits
 
 
 # ---------------------------------------------------------------------------
@@ -269,6 +272,7 @@ while True:
 
         structure = structure.reshape(structure.size(0), structure.size(1), 5, 3)
         adj = get_adjacency_matrix(structure)
+        adj = torch.nan_to_num(adj, nan=0.0)
 
         logits = model(embeddings, structure, adj, cofactor, mask.bool())
         loss = ec_focal_loss(logits, ec_labels)
