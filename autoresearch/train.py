@@ -28,9 +28,9 @@ BRIDGE_DROPOUT = 0.2    # dropout in BridgeNet fusion MLP
 CLASSIFIER_DROPOUT = 0.3  # dropout in EC classifier head (higher for 5106 classes)
 
 # Optimization
-LR = 1e-3               # AdamW learning rate (scaled up with larger batch)
+LR = 5e-4               # AdamW learning rate
 WEIGHT_DECAY = 1e-4     # AdamW weight decay
-BATCH_SIZE = 32         # batch size — A100 80GB has headroom
+BATCH_SIZE = 8          # batch size — balance I/O and gradient updates
 GRAD_CLIP = 1.0         # gradient clipping max norm
 
 # Loss function
@@ -196,9 +196,17 @@ device = get_device()
 print(f"Device: {device}")
 print(f"Time budget: {TIME_BUDGET}s ({TIME_BUDGET / 60:.0f} min)")
 
-# Data
+# Data — increase num_workers for faster I/O
+from torch.utils.data import DataLoader
+from prepare import collate_fn
+
 loaders = create_dataloaders(batch_size=BATCH_SIZE)
-train_loader = loaders["train"]
+# Re-wrap train loader with more workers for parallel .pt file loading
+train_loader = DataLoader(
+    loaders["train"].dataset, batch_size=BATCH_SIZE, shuffle=True,
+    collate_fn=collate_fn, num_workers=4, pin_memory=True,
+    persistent_workers=True,
+)
 val_loader = loaders["val"]
 test_loader = loaders["test"]
 num_ec_classes = loaders["num_ec_classes"]
@@ -218,10 +226,11 @@ model = EnzymeForgePredictor(
 num_params = sum(p.numel() for p in model.parameters())
 print(f"Parameters: {num_params:,} ({num_params / 1e6:.1f}M)")
 
-# Optimizer
+# Optimizer + AMP scaler
 optimizer = torch.optim.AdamW(
     model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY,
 )
+scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda")
 
 # ---------------------------------------------------------------------------
 # Training loop (time-budgeted)
@@ -258,8 +267,9 @@ while True:
         structure = structure.reshape(structure.size(0), structure.size(1), 5, 3)
         adj = get_adjacency_matrix(structure)
 
-        logits = model(embeddings, structure, adj, cofactor, mask.bool())
-        loss = ec_focal_loss(logits, ec_labels)
+        with torch.amp.autocast("cuda", enabled=device.type == "cuda"):
+            logits = model(embeddings, structure, adj, cofactor, mask.bool())
+            loss = ec_focal_loss(logits, ec_labels)
 
         loss_val = loss.item()
         if math.isnan(loss_val) or loss_val > 100:
@@ -269,9 +279,11 @@ while True:
             continue
 
         optimizer.zero_grad()
-        loss.backward()
+        scaler.scale(loss).backward()
+        scaler.unscale_(optimizer)
         torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=GRAD_CLIP)
-        optimizer.step()
+        scaler.step(optimizer)
+        scaler.update()
 
         epoch_loss += loss_val
         epoch_steps += 1
