@@ -1,1 +1,5 @@
 commit	val_macro_f1	memory_gb	status	description
+15f0c33	0.000014	0.4	keep	baseline (256 dim, bs=4, 1 GearNet step, concat, 1 epoch)
+6783b54	0.000021	3.1	keep	bs=32 lr=1e-3 step-warmup (I/O bottleneck, only 1128 steps)
+54f24b9	0.000000	0.7	discard	bs=8 lr=5e-4 AMP + 4 workers (AMP caused NaN collapse)
+99ff515	0.000000	1.0	discard	bs=8 lr=5e-4 4 workers no AMP (NaN collapse epoch 2)

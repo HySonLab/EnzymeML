@@ -28,9 +28,9 @@ BRIDGE_DROPOUT = 0.2    # dropout in BridgeNet fusion MLP
 CLASSIFIER_DROPOUT = 0.3  # dropout in EC classifier head (higher for 5106 classes)
 
 # Optimization
-LR = 5e-4               # AdamW learning rate
+LR = 3e-4               # AdamW learning rate
 WEIGHT_DECAY = 1e-4     # AdamW weight decay
-BATCH_SIZE = 8          # batch size — balance I/O and gradient updates
+BATCH_SIZE = 4          # batch size — more gradient updates per budget
 GRAD_CLIP = 1.0         # gradient clipping max norm
 
 # Loss function
@@ -134,6 +134,10 @@ class EnzymeForgePredictor(nn.Module):
             mask = mask[:, :L]
 
         struct_flat = structure_feats.reshape(B, L, -1)
+        # Replace NaN in structure coords (from missing atoms) with 0
+        struct_flat = torch.nan_to_num(struct_flat, nan=0.0)
+        embeddings = torch.nan_to_num(embeddings, nan=0.0)
+        cofactor_feats = torch.nan_to_num(cofactor_feats, nan=0.0)
 
         x_seq = self.embedding_proj(embeddings)
         x_struct = self.structure_proj(struct_flat)
