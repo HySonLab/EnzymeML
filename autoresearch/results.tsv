@@ -1,11 +1,1 @@
 commit	val_macro_f1	memory_gb	status	description
-0bc0b84	0.148810	0.5	keep	baseline
-a17bcb1	0.441667	0.5	keep	embed_dim=384 num_heads=6 lr=3e-4
-45f2261	0.757143	0.7	keep	multi-step GearNet (3 rounds) with residual + LayerNorm
-5a3ad86	0.476667	1.1	discard	2-layer CrossAttention + attention pooling
-85e2c14	0.720909	0.7	discard	label_smoothing=0.1 weight_decay=1e-3
-7b97372	0.900000	0.6	keep	gated BridgeNet fusion with learned modality weights
-ad365b1	0.900000	1.6	discard	embed_dim=512 num_heads=8 lr=5e-4 (same F1 more memory)
-e5742e6	0.900000	1.1	discard	multi-scale GearNet 6A+8A+12A (same F1 more memory)
-f195065	0.900000	0.8	discard	deeper classifier head + focal_gamma=1.5
-c9f7508	0.900000	0.6	discard	GearNet residual skip + lower dropout (mock data saturated)
