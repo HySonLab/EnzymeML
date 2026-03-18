@@ -122,7 +122,17 @@ class EnzymeForgePredictor(nn.Module):
         )
 
     def forward(self, embeddings, structure_feats, adj_matrix, cofactor_feats, mask=None):
-        B, L, _ = embeddings.shape
+        B = embeddings.size(0)
+        # Align lengths: pad_sequence may produce different L for each tensor
+        L = min(embeddings.size(1), structure_feats.size(1),
+                cofactor_feats.size(1), adj_matrix.size(1))
+        embeddings = embeddings[:, :L, :]
+        structure_feats = structure_feats[:, :L]
+        cofactor_feats = cofactor_feats[:, :L, :]
+        adj_matrix = adj_matrix[:, :L, :L]
+        if mask is not None:
+            mask = mask[:, :L]
+
         struct_flat = structure_feats.reshape(B, L, -1)
 
         x_seq = self.embedding_proj(embeddings)
