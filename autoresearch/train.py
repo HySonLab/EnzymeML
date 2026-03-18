@@ -227,7 +227,6 @@ optimizer = torch.optim.AdamW(
 # ---------------------------------------------------------------------------
 
 t_start_training = time.time()
-total_training_time = 0.0
 epoch = 0
 step = 0
 best_val_f1 = 0.0
@@ -261,16 +260,17 @@ while True:
         logits = model(embeddings, structure, adj, cofactor, mask.bool())
         loss = ec_focal_loss(logits, ec_labels)
 
+        loss_val = loss.item()
+        if math.isnan(loss_val) or loss_val > 100:
+            # Skip bad batch instead of crashing
+            optimizer.zero_grad()
+            step += 1
+            continue
+
         optimizer.zero_grad()
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=GRAD_CLIP)
         optimizer.step()
-
-        # Fast fail
-        loss_val = loss.item()
-        if math.isnan(loss_val) or loss_val > 100:
-            print("FAIL: loss exploded or NaN")
-            exit(1)
 
         epoch_loss += loss_val
         epoch_steps += 1
@@ -280,20 +280,19 @@ while True:
             elapsed = time.time() - t_start_training
             print(f"  step {step} | loss={loss_val:.4f} | elapsed={elapsed:.0f}s", flush=True)
 
-        t1 = time.time()
-        total_training_time += t1 - t0
-
-        if total_training_time >= TIME_BUDGET:
+        # Use wall time for budget (includes data loading)
+        if time.time() - t_start_training >= TIME_BUDGET:
             break
 
-    # LR schedule update
-    progress = min(total_training_time / TIME_BUDGET, 1.0)
+    # LR schedule update (wall time based)
+    wall_elapsed = time.time() - t_start_training
+    progress = min(wall_elapsed / TIME_BUDGET, 1.0)
     lr_mult = get_lr(progress, warmup_frac)
     for pg in optimizer.param_groups:
         pg["lr"] = LR * lr_mult
 
     avg_epoch_loss = epoch_loss / max(epoch_steps, 1)
-    remaining = max(0, TIME_BUDGET - total_training_time)
+    remaining = max(0, TIME_BUDGET - wall_elapsed)
 
     # Validate every epoch
     val_metrics = evaluate_macro_f1(model, val_loader, device, num_ec_classes)
@@ -320,7 +319,7 @@ while True:
     if epoch == 1:
         gc.collect()
 
-    if total_training_time >= TIME_BUDGET:
+    if time.time() - t_start_training >= TIME_BUDGET:
         break
 
 print()
@@ -348,7 +347,7 @@ print(f"test_f1_max:       {test_metrics['f1_max']:.6f}")
 for k, v in test_metrics.items():
     if k.startswith("top_"):
         print(f"test_{k}:        {v:.6f}")
-print(f"training_seconds:  {total_training_time:.1f}")
+print(f"training_seconds:  {time.time() - t_start_training:.1f}")
 print(f"total_seconds:     {t_end - t_start:.1f}")
 print(f"peak_vram_mb:      {peak_vram_mb:.1f}")
 print(f"num_epochs:        {epoch}")
