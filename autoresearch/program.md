@@ -1,14 +1,23 @@
 # EnzymeForge Autoresearch
 
-This is an experiment to autonomously optimize the EnzymeForge enzyme function predictor.
+This is an experiment to autonomously optimize the EnzymeForge enzyme function predictor using real protein data.
 
 ## Background
 
 EnzymeForge predicts EC numbers (enzyme classification) from protein sequences, 3D structures, and cofactor features. The architecture uses GearNet (structure message passing) + BridgeNet (3-way fusion) + CrossAttention + EC classifier. The key innovation is cofactor-aware encoding from AlphaFill.
 
+**Dataset scale:**
+- 75,028 proteins from the CLEAN benchmark
+- 5,106 EC classes (highly imbalanced, long-tail distribution)
+- ESM-C embeddings: [L, 1152] per protein (lazy-loaded from .pt files)
+- 3D structures: [L, 5, 3] backbone atoms (73,646 proteins with structures)
+- Cofactor features: [L, 21] from AlphaFill (73,646 proteins)
+- Standard split: ~58K train / ~14K val / 541 test (NEW-392 + Price-149)
+- MechSplit: ~22K train / ~5K val / ~6K test (mechanism-clustered)
+
 **Model pipeline:**
 ```
-ESM-C/ProtTrans embeddings [B, L, 1024/1152]
+ESM-C embeddings           [B, L, 1152]
 3D Structure coords        [B, L, 5, 3]
 AlphaFill cofactor features [B, L, 21]
         ↓
@@ -22,7 +31,7 @@ CrossAttentionBlock (TransformerEncoderLayer)
         ↓
 Masked mean pooling → [B, 256]
         ↓
-EC Classifier (Linear → ReLU → Dropout → Linear → num_classes)
+EC Classifier (Linear → ReLU → Dropout → Linear → 5106 classes)
         ↓
 Focal Loss (handles class imbalance)
 ```
@@ -31,10 +40,10 @@ Focal Loss (handles class imbalance)
 
 To set up a new experiment, work with the user to:
 
-1. **Agree on a run tag**: propose a tag based on today's date (e.g. `mar15`). The branch `autoresearch/<tag>` must not already exist.
+1. **Agree on a run tag**: propose a tag based on today's date (e.g. `mar17`). The branch `autoresearch/<tag>` must not already exist.
 2. **Create the branch**: `git checkout -b autoresearch/<tag>` from current state.
 3. **Read the in-scope files**: The repo is small. Read these files for full context:
-   - `README.md` — this file, repository context.
+   - `program.md` — this file, repository context.
    - `prepare.py` — fixed constants, data loading, evaluation. Do not modify.
    - `train.py` — the file you modify. Model architecture, optimizer, training loop.
 4. **Verify data exists**: Run `python prepare.py` to check all pickle files load correctly.
@@ -47,6 +56,8 @@ Once you get confirmation, kick off the experimentation.
 
 Each experiment runs on a single GPU. The training script runs for a **fixed time budget** (default 15 minutes, configurable via `ENZYMEFORGE_TIME_BUDGET` env var). You launch it as: `python train.py`.
 
+**Split selection**: Set `ENZYMEFORGE_SPLIT=standard` (default) or `ENZYMEFORGE_SPLIT=mechsplit`.
+
 **What you CAN do:**
 - Modify `train.py` — this is the only file you edit. Everything is fair game: model architecture, fusion strategy, optimizer, hyperparameters, loss function, dropout, attention mechanism, pooling strategy, etc.
 
@@ -55,7 +66,7 @@ Each experiment runs on a single GPU. The training script runs for a **fixed tim
 - Install new packages or add dependencies.
 - Modify the evaluation harness. `evaluate_macro_f1` in `prepare.py` is the ground truth metric.
 
-**The goal is simple: get the highest val_macro_f1.** Since the time budget is fixed, everything is fair game. Higher macro-F1 is better (unlike val_bpb which is lower-is-better).
+**The goal is simple: get the highest val_macro_f1.** Since the time budget is fixed, everything is fair game. Higher macro-F1 is better.
 
 **VRAM** is a soft constraint. Some increase is acceptable for meaningful F1 gains, but don't OOM.
 
@@ -63,33 +74,41 @@ Each experiment runs on a single GPU. The training script runs for a **fixed tim
 
 **The first run**: Your very first run should always establish the baseline.
 
+## Key challenges at this scale
+
+With 5,106 EC classes and ~73K proteins:
+- **Long-tail distribution**: Most EC classes have very few examples. Macro-F1 heavily penalizes poor performance on rare classes.
+- **Large output layer**: The classifier head projects to 5,106 classes. This is a significant portion of model parameters.
+- **Embedding I/O**: Lazy loading from 74K .pt files adds per-step overhead. Batch size and num_workers tuning matter.
+- **Training throughput**: At batch_size=4 with ~58K train samples, one epoch = ~14.5K steps. In 15 minutes, you may only complete 1-3 epochs depending on hardware.
+
 ## Key Research Directions
 
 Here are promising directions to explore, roughly ordered by expected impact:
 
 ### High Priority
-1. **Deeper GearNet**: Currently uses a single GRU step. Try multi-step message passing (2-3 rounds), relational graph convolution, or edge features.
-2. **Better fusion**: BridgeNet is a simple concat+MLP. Try gated fusion, FiLM conditioning, tensor product, bilinear interaction, or cross-modal attention.
-3. **Multi-head GearNet**: Multiple message passing heads with different adjacency thresholds (e.g., 6A, 8A, 12A).
-4. **Larger embed_dim**: Try 384 or 512 (more capacity for cross-modal representation).
-5. **Learning rate tuning**: Try 3e-4, 5e-4, or warmup cosine with different min_lr.
+1. **Better class imbalance handling**: Class weights in focal loss, LDAM loss, or balanced sampling. With 5106 classes, many are extremely rare.
+2. **Larger embed_dim**: Try 384 or 512 — more capacity helps with 5106 classes.
+3. **Learning rate tuning**: Try 1e-3, 5e-4, warmup cosine schedules.
+4. **Deeper GearNet**: Multi-step message passing (2-3 rounds) with residual connections.
+5. **Better fusion**: Gated fusion, FiLM conditioning, or cross-modal attention instead of simple concat.
 
 ### Medium Priority
-6. **Label smoothing**: Add label smoothing to focal loss (proteins near EC boundaries).
-7. **Deeper CrossAttention**: Stack 2-3 transformer layers instead of 1.
-8. **Residual connections**: Add skip connections around GearNet and BridgeNet.
-9. **Layer normalization**: Add LayerNorm between components.
-10. **Mixed precision (AMP)**: Use torch.amp.autocast for faster training, allowing more epochs.
+6. **Label smoothing**: Smooth targets for proteins near EC boundaries.
+7. **Deeper CrossAttention**: Stack 2-3 transformer layers.
+8. **Hierarchical EC prediction**: Multi-task with EC level prediction (e.g., predict EC level 1-4 simultaneously).
+9. **Mixed precision (AMP)**: Use torch.amp.autocast for faster training, fitting more epochs in the budget.
+10. **Attention-based pooling**: Replace mean pooling with learned attention pooling.
 
 ### Exploratory
 11. **Cofactor-conditioned attention**: Use cofactor features to modulate attention weights.
-12. **Structure-aware positional encoding**: Use 3D coordinates as positional features in attention.
-13. **Hierarchical pooling**: Attention-based pooling instead of mean pooling.
-14. **Auxiliary losses**: Multi-task with EC level prediction (e.g., predict both EC1 and EC1.2.3.4).
-15. **Graph attention (GAT)**: Replace GRU message passing with graph attention.
+12. **Structure-aware positional encoding**: Use 3D coordinates as positional features.
+13. **Multi-head GearNet**: Multiple adjacency thresholds (6Å, 8Å, 12Å).
+14. **Graph attention (GAT)**: Replace GRU message passing with graph attention.
+15. **Curriculum learning**: Start with common EC classes, progressively add rare ones.
 
 ### Anti-patterns (likely won't help)
-- Making the model much smaller (it's already compact at ~1M params)
+- Making the model much smaller (it needs capacity for 5106 classes)
 - Removing cofactor features (that's the key contribution)
 - Complex data augmentation (fixed data in prepare.py)
 
@@ -99,21 +118,21 @@ The script prints a summary like this:
 
 ```
 ---
-val_macro_f1:      0.723400
-test_macro_f1:     0.710200
-test_accuracy:     0.854300
+val_macro_f1:      0.123400
+test_macro_f1:     0.110200
+test_accuracy:     0.654300
 test_f1_max:       0.891200
 training_seconds:  900.1
 total_seconds:     925.3
 peak_vram_mb:      4520.0
-num_epochs:        47
-num_steps:         1880
-num_params_M:      1.2
-best_epoch:        39
+num_epochs:        3
+num_steps:         43500
+num_params_M:      2.5
+best_epoch:        2
 embed_dim:         256
 num_heads:         4
 batch_size:        4
-lr:                0.0001
+lr:                0.0003
 ```
 
 Extract the key metric:
@@ -133,7 +152,7 @@ commit	val_macro_f1	memory_gb	status	description
 ```
 
 1. git commit hash (short, 7 chars)
-2. val_macro_f1 achieved (e.g. 0.723400) — use 0.000000 for crashes
+2. val_macro_f1 achieved (e.g. 0.123400) — use 0.000000 for crashes
 3. peak memory in GB, round to .1f (divide peak_vram_mb by 1024) — use 0.0 for crashes
 4. status: `keep`, `discard`, or `crash`
 5. short text description of what this experiment tried
@@ -142,10 +161,10 @@ Example:
 
 ```
 commit	val_macro_f1	memory_gb	status	description
-a1b2c3d	0.723400	4.4	keep	baseline
-b2c3d4e	0.741200	4.5	keep	increase embed_dim to 384
-c3d4e5f	0.718900	4.4	discard	switch GearNet to 3-step message passing
-d4e5f6g	0.000000	0.0	crash	double batch size (OOM)
+a1b2c3d	0.085200	4.4	keep	baseline (256 dim, 1 GearNet step, concat fusion)
+b2c3d4e	0.102300	5.1	keep	embed_dim=384 num_heads=6 lr=5e-4
+c3d4e5f	0.091500	4.4	discard	3-step GearNet (no improvement)
+d4e5f6g	0.000000	0.0	crash	batch_size=16 (OOM)
 ```
 
 ## The experiment loop

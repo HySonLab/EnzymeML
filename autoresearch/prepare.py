@@ -2,8 +2,18 @@
 Fixed data preparation and evaluation for EnzymeForge autoresearch.
 DO NOT MODIFY this file. It contains the fixed evaluation harness and data loading.
 
+Loads real processed data from data/enzymeforge/processed/:
+  - clean_records.pkl      : list of {entry, ec, sequence, ...}
+  - ec_mapping.pkl         : {ec_to_idx, idx_to_ec, num_classes}
+  - ec_labels.pkl          : {protein_id: multi-hot tensor [num_classes]}
+  - all_structures.pkl     : {protein_id: (tensor[L,5,3], pdb_seq)}
+  - all_cofactors.pkl      : {protein_id: tensor[L,21]}
+  - embeddings_pt/         : lazy-loaded per-protein .pt files [L, 1152]
+  - enzymeforge_metadata.pkl : split definitions (standard, mechsplit)
+
 Usage:
-    python prepare.py                          # verify data exists
+    python prepare.py                          # verify data exists (standard split)
+    ENZYMEFORGE_SPLIT=mechsplit python prepare.py   # verify mechsplit
     python prepare.py --time-budget 900        # set 15-min experiments
 """
 
@@ -16,9 +26,8 @@ from pathlib import Path
 
 import torch
 import torch.nn.functional as F
-import yaml
 from torch.nn.utils.rnn import pad_sequence
-from torch.utils.data import DataLoader, Dataset, random_split
+from torch.utils.data import DataLoader, Dataset, Subset
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -31,6 +40,10 @@ TIME_BUDGET = int(os.environ.get("ENZYMEFORGE_TIME_BUDGET", 900))  # 15 min defa
 SEED = 42
 COFACTOR_DIM = 21
 CA_ATOM_INDEX = 1  # Backbone: N=0, CA=1, C=2, O=3, R-group=4
+INPUT_DIM = 1152   # ESM-C embedding dimension (fixed by processed data)
+
+# Split: "standard" or "mechsplit"
+SPLIT = os.environ.get("ENZYMEFORGE_SPLIT", "standard")
 
 
 def get_device():
@@ -41,20 +54,42 @@ def get_device():
         return torch.device("mps")
     return torch.device("cpu")
 
+
 # ---------------------------------------------------------------------------
 # Paths — resolve relative to EnzymeML project root
 # ---------------------------------------------------------------------------
 
 ENZYMEML_ROOT = Path(__file__).parent.parent
-CONFIG_PATH = ENZYMEML_ROOT / "enzymeforge" / "configs" / "enzymeforge_config.yaml"
+PROCESSED_DIR = ENZYMEML_ROOT / "data" / "enzymeforge" / "processed"
 
 
-def load_config():
-    """Load the EnzymeForge YAML config."""
-    if not CONFIG_PATH.exists():
-        raise FileNotFoundError(f"Config not found: {CONFIG_PATH}")
-    with open(CONFIG_PATH, "r") as f:
-        return yaml.safe_load(f)
+# ---------------------------------------------------------------------------
+# Lazy embedding loader
+# ---------------------------------------------------------------------------
+
+class LazyEmbeddingDict:
+    """Dict-like object that loads embeddings from individual .pt files on demand."""
+
+    def __init__(self, embed_dir):
+        self.embed_dir = Path(embed_dir)
+        self._available = {
+            f.stem for f in self.embed_dir.glob("*.pt")
+        }
+
+    def __contains__(self, key):
+        return key in self._available
+
+    def __getitem__(self, key):
+        path = self.embed_dir / f"{key}.pt"
+        if not path.exists():
+            raise KeyError(f"Embedding not found: {key}")
+        return torch.load(path, map_location="cpu", weights_only=True)
+
+    def keys(self):
+        return self._available
+
+    def __len__(self):
+        return len(self._available)
 
 
 # ---------------------------------------------------------------------------
@@ -109,15 +144,6 @@ def align_embedding_to_structure(embedding, seq, pdb_seq):
 # Dataset and DataLoader (fixed)
 # ---------------------------------------------------------------------------
 
-def _intersect_keys(*dicts):
-    if not dicts:
-        return []
-    common = set(dicts[0].keys())
-    for d in dicts[1:]:
-        common &= set(d.keys())
-    return sorted(common)
-
-
 def _resize_features(features, target_len):
     current_len = features.shape[0]
     if current_len == target_len:
@@ -131,31 +157,53 @@ def _resize_features(features, target_len):
 
 
 class EnzymeForgeDataset(Dataset):
-    """Dataset for EC prediction with cofactor features."""
+    """Dataset for EC prediction with cofactor features.
 
-    def __init__(self, data_dict, embed_dict, struct_dict, cofactor_dict=None):
-        valid_ids = _intersect_keys(data_dict, embed_dict, struct_dict)
-        self.items = [(pid, data_dict[pid]) for pid in valid_ids]
+    Each sample: (aligned_embedding, ec_class_index, mask, structure, cofactor)
+    """
+
+    def __init__(self, protein_ids, records_by_id, ec_labels, embed_dict,
+                 struct_dict, cofactor_dict):
+        self.protein_ids = protein_ids
+        self.records_by_id = records_by_id
+        self.ec_labels = ec_labels
         self.embed_dict = embed_dict
         self.struct_dict = struct_dict
-        self.cofactor_dict = cofactor_dict if cofactor_dict is not None else {}
-        logger.info("Dataset: %d samples", len(self.items))
+        self.cofactor_dict = cofactor_dict
+        logger.info("Dataset: %d samples", len(self.protein_ids))
 
     def __len__(self):
-        return len(self.items)
+        return len(self.protein_ids)
 
     def __getitem__(self, idx):
-        protein_id, (seq, ec_label) = self.items[idx]
+        protein_id = self.protein_ids[idx]
+        record = self.records_by_id[protein_id]
+        seq = record["sequence"]
+
+        # EC label: multi-hot -> single class index
+        ec_label_multihot = self.ec_labels[protein_id]
+        ec_class = ec_label_multihot.argmax().long()
+
+        # Embedding (lazy-loaded)
         embedding = self.embed_dict[protein_id]
         if not isinstance(embedding, torch.Tensor):
             embedding = torch.tensor(embedding, dtype=torch.float32)
-        structure_raw, pdb_seq = self.struct_dict[protein_id]
-        structure = torch.tensor(structure_raw, dtype=torch.float32)
+        else:
+            embedding = embedding.float()
+
+        # Structure
+        structure, pdb_seq = self.struct_dict[protein_id]
+        if not isinstance(structure, torch.Tensor):
+            structure = torch.tensor(structure, dtype=torch.float32)
+        else:
+            structure = structure.float()
+
+        # Align embedding to structure length
         aligned_embedding = align_embedding_to_structure(embedding, seq, pdb_seq)
         seq_len = structure.shape[0]
-        ec_label_tensor = torch.tensor(ec_label, dtype=torch.long)
         mask = torch.ones(seq_len, dtype=torch.float32)
 
+        # Cofactor features
         cofactor_features = self.cofactor_dict.get(protein_id)
         if cofactor_features is None:
             cofactor_features = torch.zeros(seq_len, COFACTOR_DIM, dtype=torch.float32)
@@ -167,7 +215,7 @@ class EnzymeForgeDataset(Dataset):
             if cofactor_features.shape[0] != seq_len:
                 cofactor_features = _resize_features(cofactor_features, seq_len)
 
-        return aligned_embedding, ec_label_tensor, mask, structure, cofactor_features
+        return aligned_embedding, ec_class, mask, structure, cofactor_features
 
 
 def collate_fn(batch):
@@ -192,51 +240,78 @@ def _load_pickle(path):
 
 
 def create_dataloaders(batch_size=4):
-    """Build train, val, test DataLoaders from config.
+    """Build train, val, test DataLoaders from processed data.
+
+    Split controlled by ENZYMEFORGE_SPLIT env var ("standard" or "mechsplit").
+    Standard split: train from CLEAN train set (80/20 train/val), test from NEW-392+Price-149.
+    MechSplit: mechanism-clustered train/test from mechsplit.pkl (80/20 train/val).
 
     Returns dict with keys 'train', 'val', 'test', plus 'num_ec_classes' and 'input_dim'.
     """
-    config = load_config()
-    project_root = ENZYMEML_ROOT
+    # Load shared data
+    records_list = _load_pickle(PROCESSED_DIR / "clean_records.pkl")
+    ec_mapping = _load_pickle(PROCESSED_DIR / "ec_mapping.pkl")
+    ec_labels = _load_pickle(PROCESSED_DIR / "ec_labels.pkl")
+    struct_dict = _load_pickle(PROCESSED_DIR / "all_structures.pkl")
+    cofactor_dict = _load_pickle(PROCESSED_DIR / "all_cofactors.pkl")
+    metadata = _load_pickle(PROCESSED_DIR / "enzymeforge_metadata.pkl")
 
-    ec_config = config["data"]["ec"]
-    train_ratio = ec_config.get("train_ratio", 0.8)
+    # Lazy-load embeddings
+    embed_dir = PROCESSED_DIR / "embeddings_pt"
+    if not embed_dir.exists():
+        raise FileNotFoundError(f"Embeddings directory not found: {embed_dir}")
+    embed_dict = LazyEmbeddingDict(embed_dir)
 
-    train_val_data = _load_pickle(project_root / ec_config["train_val_path"])
-    train_val_embed = _load_pickle(project_root / ec_config["train_val_embed_path"])
-    train_val_struct = _load_pickle(project_root / ec_config["train_val_struct_path"])
+    num_ec_classes = ec_mapping["num_classes"]
+    input_dim = INPUT_DIM
 
-    test_data = _load_pickle(project_root / ec_config["test_path"])
-    test_embed = _load_pickle(project_root / ec_config["test_embed_path"])
-    test_struct = _load_pickle(project_root / ec_config["test_struct_path"])
+    # Build records lookup
+    records_by_id = {r["entry"]: r for r in records_list}
 
-    # Cofactor features (optional)
-    cofactor_config = config.get("data", {}).get("cofactor", {})
-    features_path = cofactor_config.get("features_path")
-    cofactor_dict = None
-    if features_path:
-        full_path = project_root / features_path
-        if full_path.exists():
-            cofactor_dict = _load_pickle(full_path)
-        else:
-            logger.warning("Cofactor features not found: %s", full_path)
+    # Determine available entries (intersection of all data sources)
+    available = (
+        set(records_by_id.keys())
+        & set(ec_labels.keys())
+        & set(embed_dict.keys())
+        & set(struct_dict.keys())
+    )
+    logger.info("Available entries (all features): %d", len(available))
 
-    train_val_dataset = EnzymeForgeDataset(
-        train_val_data, train_val_embed, train_val_struct, cofactor_dict,
+    # Get split assignments from metadata
+    split = SPLIT.lower()
+    if split == "mechsplit":
+        split_info = metadata["mechsplit"]
+        train_val_ids = sorted(set(split_info["train_entries"]) & available)
+        test_ids = sorted(set(split_info["test_entries"]) & available)
+    else:
+        # Standard split
+        split_info = metadata["standard_split"]
+        train_val_ids = sorted(set(split_info["train_entries"]) & available)
+        test_new392 = set(split_info["test_new392_entries"]) & available
+        test_price149 = set(split_info["test_price149_entries"]) & available
+        test_ids = sorted(test_new392 | test_price149)
+
+    # Split train_val into train/val (80/20, deterministic)
+    generator = torch.Generator().manual_seed(SEED)
+    n = len(train_val_ids)
+    perm = torch.randperm(n, generator=generator).tolist()
+    train_size = int(0.8 * n)
+    train_ids = [train_val_ids[i] for i in perm[:train_size]]
+    val_ids = [train_val_ids[i] for i in perm[train_size:]]
+
+    logger.info("Split=%s: train=%d, val=%d, test=%d",
+                split, len(train_ids), len(val_ids), len(test_ids))
+
+    # Build datasets
+    train_dataset = EnzymeForgeDataset(
+        train_ids, records_by_id, ec_labels, embed_dict, struct_dict, cofactor_dict,
+    )
+    val_dataset = EnzymeForgeDataset(
+        val_ids, records_by_id, ec_labels, embed_dict, struct_dict, cofactor_dict,
     )
     test_dataset = EnzymeForgeDataset(
-        test_data, test_embed, test_struct, cofactor_dict,
+        test_ids, records_by_id, ec_labels, embed_dict, struct_dict, cofactor_dict,
     )
-
-    train_size = int(train_ratio * len(train_val_dataset))
-    val_size = len(train_val_dataset) - train_size
-    generator = torch.Generator().manual_seed(SEED)
-    train_dataset, val_dataset = random_split(
-        train_val_dataset, [train_size, val_size], generator=generator,
-    )
-
-    num_ec_classes = config["model"]["num_ec_classes"]
-    input_dim = config["sequence_encoder"]["input_dim"]
 
     loaders = {
         "train": DataLoader(
@@ -303,8 +378,10 @@ def evaluate_macro_f1(model, loader, device, num_ec_classes):
     preds = all_logits.argmax(dim=-1)
     accuracy = (preds == all_targets).float().mean().item()
 
+    # Efficient macro-F1: only iterate over classes that appear in preds or targets
+    present_classes = torch.unique(torch.cat([preds, all_targets])).tolist()
     f1_scores = []
-    for c in range(num_ec_classes):
+    for c in present_classes:
         tp = ((preds == c) & (all_targets == c)).float().sum()
         fp = ((preds == c) & (all_targets != c)).float().sum()
         fn = ((preds != c) & (all_targets == c)).float().sum()
@@ -313,7 +390,9 @@ def evaluate_macro_f1(model, loader, device, num_ec_classes):
         f1 = 2 * precision * recall / (precision + recall).clamp(min=1e-8)
         f1_scores.append(f1.item())
 
-    macro_f1 = sum(f1_scores) / max(len(f1_scores), 1)
+    # Macro-F1 averaged over ALL classes (including those with 0 predictions and 0 targets)
+    # Classes not in present_classes have F1=0
+    macro_f1 = sum(f1_scores) / max(num_ec_classes, 1)
 
     top_k = {}
     for k in [1, 3, 5]:
@@ -341,10 +420,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Verify EnzymeForge data for autoresearch")
     parser.add_argument("--time-budget", type=int, default=900,
                         help="Time budget per experiment in seconds (default: 900 = 15 min)")
+    parser.add_argument("--split", type=str, default=SPLIT,
+                        choices=["standard", "mechsplit"],
+                        help="Which data split to use")
     args = parser.parse_args()
 
+    # Override split from CLI
+    SPLIT = args.split
+
     print(f"EnzymeML root: {ENZYMEML_ROOT}")
-    print(f"Config path: {CONFIG_PATH}")
+    print(f"Processed dir: {PROCESSED_DIR}")
+    print(f"Split: {SPLIT}")
     print(f"Time budget: {args.time_budget}s ({args.time_budget / 60:.0f} min)")
     print()
 
@@ -366,10 +452,11 @@ if __name__ == "__main__":
         print(f"  mask:        {mask.shape}")
         print(f"  structure:   {struct.shape}")
         print(f"  cofactor:    {cof.shape}")
+        print(f"\nEC label values: {ec.tolist()}")
         print("\nReady to train! Run: python train.py")
 
     except FileNotFoundError as e:
         print(f"ERROR: {e}")
         print("\nPlease run the data preparation pipeline first:")
-        print("  cd EnzymeML && python -m enzymeforge.data.prepare_ec_data")
+        print("  jupyter notebook enzymeforge_data_processing.ipynb")
         sys.exit(1)

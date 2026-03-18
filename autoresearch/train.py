@@ -22,10 +22,10 @@ from prepare import (
 # ---------------------------------------------------------------------------
 
 # Model architecture
-EMBED_DIM = 384         # internal embedding dimension
-NUM_HEADS = 6           # attention heads in CrossAttentionBlock
+EMBED_DIM = 256         # internal embedding dimension
+NUM_HEADS = 4           # attention heads in CrossAttentionBlock
 BRIDGE_DROPOUT = 0.2    # dropout in BridgeNet fusion MLP
-CLASSIFIER_DROPOUT = 0.1  # dropout in EC classifier head
+CLASSIFIER_DROPOUT = 0.3  # dropout in EC classifier head (higher for 5106 classes)
 
 # Optimization
 LR = 3e-4               # AdamW learning rate
@@ -38,17 +38,18 @@ FOCAL_ALPHA = 0.25      # focal loss alpha (class balance)
 FOCAL_GAMMA = 2.0       # focal loss gamma (focus on hard examples)
 
 # LR schedule
-WARMUP_EPOCHS = 5       # epochs of linear warmup
+WARMUP_EPOCHS = 3       # epochs of linear warmup
 MIN_LR = 1e-6           # minimum learning rate (cosine annealing floor)
 
 # ---------------------------------------------------------------------------
 # Model Components
 # ---------------------------------------------------------------------------
 
-GEARNET_STEPS = 3       # number of message passing rounds
+GEARNET_STEPS = 1       # number of message passing rounds (start simple)
+
 
 class GearNet(nn.Module):
-    """Multi-step GearNet with residual connections and LayerNorm."""
+    """Structure message passing via GRU on adjacency graph."""
 
     def __init__(self, input_dim, hidden_dim, num_steps=GEARNET_STEPS):
         super().__init__()
@@ -59,9 +60,6 @@ class GearNet(nn.Module):
         self.update_layers = nn.ModuleList(
             [nn.GRUCell(hidden_dim, input_dim) for _ in range(num_steps)]
         )
-        self.norms = nn.ModuleList(
-            [nn.LayerNorm(input_dim) for _ in range(num_steps)]
-        )
 
     def forward(self, node_feats, adj):
         B, L, D = node_feats.size()
@@ -70,8 +68,7 @@ class GearNet(nn.Module):
             msgs = torch.bmm(adj, self.message_layers[i](h))
             h_flat = h.reshape(B * L, D)
             msgs_flat = msgs.reshape(B * L, -1)
-            updated = self.update_layers[i](msgs_flat, h_flat).view(B, L, D)
-            h = self.norms[i](h + updated)  # residual + norm
+            h = self.update_layers[i](msgs_flat, h_flat).view(B, L, D)
         return h
 
 
@@ -90,36 +87,20 @@ class CrossAttentionBlock(nn.Module):
 
 
 class BridgeNet3Way(nn.Module):
-    """Gated 3-way fusion: learns per-modality importance weights."""
+    """3-way fusion: concat sequence, structure, cofactor -> MLP."""
 
     def __init__(self, input_dim, hidden_dim):
         super().__init__()
-        self.proj_seq = nn.Linear(input_dim, hidden_dim)
-        self.proj_struct = nn.Linear(input_dim, hidden_dim)
-        self.proj_cofactor = nn.Linear(input_dim, hidden_dim)
-        # Gate: takes concatenated features, outputs 3 importance weights
-        self.gate = nn.Sequential(
-            nn.Linear(hidden_dim * 3, hidden_dim),
-            nn.ReLU(),
-            nn.Linear(hidden_dim, 3),
-        )
-        self.out_proj = nn.Sequential(
-            nn.Linear(hidden_dim, hidden_dim),
+        self.fusion = nn.Sequential(
+            nn.Linear(input_dim * 3, hidden_dim),
             nn.ReLU(),
             nn.Dropout(BRIDGE_DROPOUT),
+            nn.Linear(hidden_dim, hidden_dim),
         )
-        self.norm = nn.LayerNorm(hidden_dim)
 
     def forward(self, seq_feat, struct_feat, cofactor_feat):
-        s = self.proj_seq(seq_feat)
-        g = self.proj_struct(struct_feat)
-        c = self.proj_cofactor(cofactor_feat)
-        concatenated = torch.cat([s, g, c], dim=-1)
-        weights = torch.softmax(self.gate(concatenated), dim=-1)  # [B, L, 3]
-        fused = (weights[..., 0:1] * s +
-                 weights[..., 1:2] * g +
-                 weights[..., 2:3] * c)
-        return self.norm(self.out_proj(fused))
+        concatenated = torch.cat([seq_feat, struct_feat, cofactor_feat], dim=-1)
+        return self.fusion(concatenated)
 
 
 class EnzymeForgePredictor(nn.Module):
@@ -128,16 +109,16 @@ class EnzymeForgePredictor(nn.Module):
     def __init__(self, input_dim, embed_dim, num_heads, cofactor_dim, num_ec_classes):
         super().__init__()
         self.embedding_proj = nn.Linear(input_dim, embed_dim)
-        self.structure_proj = nn.Linear(15, embed_dim)
+        self.structure_proj = nn.Linear(15, embed_dim)  # 5 atoms * 3 coords = 15
         self.cofactor_proj = nn.Linear(cofactor_dim, embed_dim)
         self.gearnet = GearNet(embed_dim, embed_dim)
         self.bridgenet = BridgeNet3Way(embed_dim, embed_dim)
         self.cross_attention = CrossAttentionBlock(embed_dim, num_heads)
         self.ec_classifier = nn.Sequential(
-            nn.Linear(embed_dim, embed_dim // 2),
+            nn.Linear(embed_dim, embed_dim),
             nn.ReLU(),
             nn.Dropout(CLASSIFIER_DROPOUT),
-            nn.Linear(embed_dim // 2, num_ec_classes),
+            nn.Linear(embed_dim, num_ec_classes),
         )
 
     def forward(self, embeddings, structure_feats, adj_matrix, cofactor_feats, mask=None):
@@ -243,7 +224,7 @@ best_val_f1 = 0.0
 best_epoch = -1
 
 # Estimate warmup fraction from time budget
-estimated_total_epochs = 50
+estimated_total_epochs = 20
 warmup_frac = WARMUP_EPOCHS / estimated_total_epochs
 
 print(f"Starting training loop...")
