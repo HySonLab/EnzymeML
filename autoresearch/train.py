@@ -226,11 +226,10 @@ model = EnzymeForgePredictor(
 num_params = sum(p.numel() for p in model.parameters())
 print(f"Parameters: {num_params:,} ({num_params / 1e6:.1f}M)")
 
-# Optimizer + AMP scaler
+# Optimizer
 optimizer = torch.optim.AdamW(
     model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY,
 )
-scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda")
 
 # ---------------------------------------------------------------------------
 # Training loop (time-budgeted)
@@ -267,9 +266,8 @@ while True:
         structure = structure.reshape(structure.size(0), structure.size(1), 5, 3)
         adj = get_adjacency_matrix(structure)
 
-        with torch.amp.autocast("cuda", enabled=device.type == "cuda"):
-            logits = model(embeddings, structure, adj, cofactor, mask.bool())
-            loss = ec_focal_loss(logits, ec_labels)
+        logits = model(embeddings, structure, adj, cofactor, mask.bool())
+        loss = ec_focal_loss(logits, ec_labels)
 
         loss_val = loss.item()
         if math.isnan(loss_val) or loss_val > 100:
@@ -279,11 +277,9 @@ while True:
             continue
 
         optimizer.zero_grad()
-        scaler.scale(loss).backward()
-        scaler.unscale_(optimizer)
+        loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=GRAD_CLIP)
-        scaler.step(optimizer)
-        scaler.update()
+        optimizer.step()
 
         epoch_loss += loss_val
         epoch_steps += 1
