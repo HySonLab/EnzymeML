@@ -28,9 +28,9 @@ BRIDGE_DROPOUT = 0.2    # dropout in BridgeNet fusion MLP
 CLASSIFIER_DROPOUT = 0.3  # dropout in EC classifier head (higher for 5106 classes)
 
 # Optimization
-LR = 3e-4               # AdamW learning rate
+LR = 1e-3               # AdamW learning rate (scaled up with larger batch)
 WEIGHT_DECAY = 1e-4     # AdamW weight decay
-BATCH_SIZE = 4          # batch size (reduce if OOM)
+BATCH_SIZE = 32         # batch size — A100 80GB has headroom
 GRAD_CLIP = 1.0         # gradient clipping max norm
 
 # Loss function
@@ -38,8 +38,8 @@ FOCAL_ALPHA = 0.25      # focal loss alpha (class balance)
 FOCAL_GAMMA = 2.0       # focal loss gamma (focus on hard examples)
 
 # LR schedule
-WARMUP_EPOCHS = 3       # epochs of linear warmup
-MIN_LR = 1e-6           # minimum learning rate (cosine annealing floor)
+WARMUP_STEPS = 200      # steps of linear warmup
+MIN_LR = 1e-5           # minimum learning rate (cosine annealing floor)
 
 # ---------------------------------------------------------------------------
 # Model Components
@@ -171,12 +171,13 @@ def ec_focal_loss(logits, targets, alpha=FOCAL_ALPHA, gamma=FOCAL_GAMMA):
 # LR schedule
 # ---------------------------------------------------------------------------
 
-def get_lr(progress, warmup_frac):
-    """Return LR multiplier given training progress [0, 1]."""
-    if warmup_frac > 0 and progress < warmup_frac:
-        return progress / warmup_frac
+def get_lr(current_step):
+    """Return LR multiplier given current step count."""
+    if current_step < WARMUP_STEPS:
+        return current_step / max(WARMUP_STEPS, 1)
     min_ratio = MIN_LR / LR
-    decay_progress = (progress - warmup_frac) / max(1 - warmup_frac, 1e-8)
+    decay_progress = (current_step - WARMUP_STEPS) / max(estimated_total_steps - WARMUP_STEPS, 1)
+    decay_progress = min(decay_progress, 1.0)
     return min_ratio + 0.5 * (1 - min_ratio) * (1 + math.cos(math.pi * decay_progress))
 
 
@@ -232,9 +233,9 @@ step = 0
 best_val_f1 = 0.0
 best_epoch = -1
 
-# Estimate warmup fraction from time budget
-estimated_total_epochs = 20
-warmup_frac = WARMUP_EPOCHS / estimated_total_epochs
+# Estimate total steps for LR schedule
+estimated_steps_per_epoch = 58606 // BATCH_SIZE
+estimated_total_steps = estimated_steps_per_epoch * 10  # assume ~10 epochs possible
 
 print(f"Starting training loop...", flush=True)
 print(flush=True)
@@ -276,6 +277,11 @@ while True:
         epoch_steps += 1
         step += 1
 
+        # Per-step LR schedule
+        lr_mult = get_lr(step)
+        for pg in optimizer.param_groups:
+            pg["lr"] = LR * lr_mult
+
         if step % 500 == 0:
             elapsed = time.time() - t_start_training
             print(f"  step {step} | loss={loss_val:.4f} | elapsed={elapsed:.0f}s", flush=True)
@@ -284,13 +290,7 @@ while True:
         if time.time() - t_start_training >= TIME_BUDGET:
             break
 
-    # LR schedule update (wall time based)
     wall_elapsed = time.time() - t_start_training
-    progress = min(wall_elapsed / TIME_BUDGET, 1.0)
-    lr_mult = get_lr(progress, warmup_frac)
-    for pg in optimizer.param_groups:
-        pg["lr"] = LR * lr_mult
-
     avg_epoch_loss = epoch_loss / max(epoch_steps, 1)
     remaining = max(0, TIME_BUDGET - wall_elapsed)
 
@@ -305,15 +305,16 @@ while True:
         best_epoch = epoch
         improved = " *BEST*"
 
-    pct = 100 * progress
+    current_lr = optimizer.param_groups[0]["lr"]
     print(
-        f"epoch {epoch:03d} ({pct:.0f}%) | "
+        f"epoch {epoch:03d} | "
         f"train_loss={avg_epoch_loss:.4f} | "
         f"val_loss={val_metrics['val_loss']:.4f} | "
         f"macro_f1={current_f1:.4f} | "
         f"acc={val_metrics['accuracy']:.4f} | "
-        f"lr={LR * lr_mult:.2e} | "
-        f"remaining={remaining:.0f}s{improved}"
+        f"lr={current_lr:.2e} | "
+        f"remaining={remaining:.0f}s{improved}",
+        flush=True,
     )
 
     if epoch == 1:
