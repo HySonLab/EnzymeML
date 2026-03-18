@@ -237,8 +237,8 @@ best_epoch = -1
 estimated_total_epochs = 20
 warmup_frac = WARMUP_EPOCHS / estimated_total_epochs
 
-print(f"Starting training loop...")
-print()
+print(f"Starting training loop...", flush=True)
+print(flush=True)
 
 while True:
     epoch += 1
@@ -275,6 +275,10 @@ while True:
         epoch_loss += loss_val
         epoch_steps += 1
         step += 1
+
+        if step % 500 == 0:
+            elapsed = time.time() - t_start_training
+            print(f"  step {step} | loss={loss_val:.4f} | elapsed={elapsed:.0f}s", flush=True)
 
         t1 = time.time()
         total_training_time += t1 - t0
