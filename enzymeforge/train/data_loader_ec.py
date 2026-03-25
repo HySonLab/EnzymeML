@@ -11,6 +11,7 @@ Supports two data formats:
 
 import logging
 import pickle
+import threading
 
 import torch
 import yaml
@@ -38,7 +39,7 @@ class LazyEmbeddingDict:
         cache_size: Number of recently accessed tensors to keep in memory.
     """
 
-    def __init__(self, pt_dir, cache_size=1000):
+    def __init__(self, pt_dir, cache_size=10000):
         self._dir = pt_dir
         self._keys = frozenset(
             f[:-3] for f in os.listdir(pt_dir) if f.endswith(".pt")
@@ -46,7 +47,9 @@ class LazyEmbeddingDict:
         self._cache = {}
         self._cache_order = []
         self._cache_size = cache_size
-        logger.info("LazyEmbeddingDict: %d .pt files in %s", len(self._keys), pt_dir)
+        self._lock = threading.Lock()
+        logger.info("LazyEmbeddingDict: %d .pt files in %s (cache_size=%d)",
+                     len(self._keys), pt_dir, cache_size)
 
     def __contains__(self, key):
         return key in self._keys
@@ -55,8 +58,9 @@ class LazyEmbeddingDict:
         return len(self._keys)
 
     def __getitem__(self, key):
-        if key in self._cache:
-            return self._cache[key]
+        with self._lock:
+            if key in self._cache:
+                return self._cache[key]
         if key not in self._keys:
             raise KeyError(key)
         tensor = torch.load(
@@ -64,12 +68,13 @@ class LazyEmbeddingDict:
             map_location="cpu",
             weights_only=True,
         )
-        # LRU eviction
-        if len(self._cache) >= self._cache_size:
-            oldest = self._cache_order.pop(0)
-            self._cache.pop(oldest, None)
-        self._cache[key] = tensor
-        self._cache_order.append(key)
+        with self._lock:
+            # LRU eviction
+            if len(self._cache) >= self._cache_size:
+                oldest = self._cache_order.pop(0)
+                self._cache.pop(oldest, None)
+            self._cache[key] = tensor
+            self._cache_order.append(key)
         return tensor
 
     def keys(self):
@@ -350,18 +355,24 @@ def _create_from_processed(config, project_root, processed_dir, batch_size,
         train_val_dataset, [train_size, val_size], generator=generator,
     )
 
+    num_workers = config.get('train', {}).get('num_workers', 0)
+    persistent = num_workers > 0
+
     loaders = {
         'train': DataLoader(
             train_dataset, batch_size=batch_size, shuffle=True,
-            collate_fn=enzymeforge_collate_fn,
+            collate_fn=enzymeforge_collate_fn, pin_memory=True,
+            num_workers=num_workers, persistent_workers=persistent,
         ),
         'val': DataLoader(
             val_dataset, batch_size=batch_size, shuffle=False,
-            collate_fn=enzymeforge_collate_fn,
+            collate_fn=enzymeforge_collate_fn, pin_memory=True,
+            num_workers=num_workers, persistent_workers=persistent,
         ),
         'test': DataLoader(
             test_dataset, batch_size=batch_size, shuffle=False,
-            collate_fn=enzymeforge_collate_fn,
+            collate_fn=enzymeforge_collate_fn, pin_memory=True,
+            num_workers=num_workers, persistent_workers=persistent,
         ),
         'num_ec_classes': num_classes,
         'input_dim': input_dim,
@@ -490,18 +501,24 @@ def _create_from_legacy(config, project_root, batch_size, seed):
         train_val_dataset, [train_size, val_size], generator=generator,
     )
 
+    num_workers = config.get('train', {}).get('num_workers', 0)
+    persistent = num_workers > 0
+
     loaders = {
         'train': DataLoader(
             train_dataset, batch_size=batch_size, shuffle=True,
-            collate_fn=enzymeforge_collate_fn,
+            collate_fn=enzymeforge_collate_fn, pin_memory=True,
+            num_workers=num_workers, persistent_workers=persistent,
         ),
         'val': DataLoader(
             val_dataset, batch_size=batch_size, shuffle=False,
-            collate_fn=enzymeforge_collate_fn,
+            collate_fn=enzymeforge_collate_fn, pin_memory=True,
+            num_workers=num_workers, persistent_workers=persistent,
         ),
         'test': DataLoader(
             test_dataset, batch_size=batch_size, shuffle=False,
-            collate_fn=enzymeforge_collate_fn,
+            collate_fn=enzymeforge_collate_fn, pin_memory=True,
+            num_workers=num_workers, persistent_workers=persistent,
         ),
     }
 
