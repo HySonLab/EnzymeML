@@ -1,1 +1,1 @@
-from .enzymeforge import EnzymeForgePredictor
+from .enzymeforge import EnzymeForgePredictor, GatedEnsembleClassifier
