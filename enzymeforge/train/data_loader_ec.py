@@ -318,9 +318,10 @@ def _create_from_processed(config, project_root, processed_dir, batch_size,
             continue
         entry_lookup[entry] = (rec['sequence'], ec_to_idx[ec_list[0]])
 
-    if split == "mechsplit":
+    if split in ("mechsplit", "mechsplit_expanded"):
         train_data, test_data = _build_mechsplit_dicts(
             processed_dir, entry_lookup,
+            expanded=(split == "mechsplit_expanded"),
         )
     else:
         train_data, test_data = _build_standard_dicts(
@@ -416,16 +417,35 @@ def _build_standard_dicts(clean_records, entry_lookup):
     return train_data, test_data
 
 
-def _build_mechsplit_dicts(processed_dir, entry_lookup):
+def _build_mechsplit_dicts(processed_dir, entry_lookup, expanded=False):
     """Build train/test data dicts for the MechSplit benchmark.
 
-    Reads mechsplit.pkl which contains train_entries and test_entries
-    (lists of protein IDs clustered by catalytic mechanism similarity).
+    Reads mechsplit.pkl (or mechsplit_expanded_*.pkl) which contains
+    train_entries and test_entries (lists of protein IDs clustered by
+    catalytic mechanism similarity).
+
+    Args:
+        processed_dir: Path to processed data directory.
+        entry_lookup: Dict of {entry_id: (sequence, ec_idx)}.
+        expanded: If True, look for expanded mechsplit files first.
+            Tries mechsplit_expanded_all_safe.pkl, then
+            mechsplit_expanded_ec_match.pkl, then mechsplit.pkl.
 
     Returns:
         (train_data, test_data) dicts of {entry: (sequence, ec_idx)}.
     """
-    mechsplit = _load_pickle(processed_dir / 'mechsplit.pkl')
+    # Try expanded files first when requested
+    mechsplit_path = processed_dir / 'mechsplit.pkl'
+    if expanded:
+        for variant in ['mechsplit_expanded_all_safe.pkl',
+                        'mechsplit_expanded_ec_match.pkl']:
+            candidate = processed_dir / variant
+            if candidate.exists():
+                mechsplit_path = candidate
+                logger.info("Using expanded MechSplit: %s", candidate.name)
+                break
+
+    mechsplit = _load_pickle(mechsplit_path)
 
     train_entries = mechsplit['train_entries']
     test_entries = mechsplit['test_entries']
@@ -433,10 +453,20 @@ def _build_mechsplit_dicts(processed_dir, entry_lookup):
     train_data = {e: entry_lookup[e] for e in train_entries if e in entry_lookup}
     test_data = {e: entry_lookup[e] for e in test_entries if e in entry_lookup}
 
-    logger.info(
-        "MechSplit — train: %d/%d matched, test: %d/%d matched",
-        len(train_data), len(train_entries), len(test_data), len(test_entries),
-    )
+    stats = mechsplit.get('stats', {})
+    if 'expansion_mode' in stats:
+        logger.info(
+            "MechSplit (expanded %s) — train: %d/%d matched, test: %d/%d matched "
+            "(original: %d, added: %d)",
+            stats['expansion_mode'],
+            len(train_data), len(train_entries), len(test_data), len(test_entries),
+            stats.get('original_train', '?'), stats.get('added_entries', '?'),
+        )
+    else:
+        logger.info(
+            "MechSplit — train: %d/%d matched, test: %d/%d matched",
+            len(train_data), len(train_entries), len(test_data), len(test_entries),
+        )
     return train_data, test_data
 
 
