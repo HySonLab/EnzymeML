@@ -28,10 +28,10 @@ train:
   epochs: 100
   lr: 0.0001
   weight_decay: 0.0001
-  patience: 5
+  patience: 12
   label_smoothing: 0.0
   grad_clip: 1.0
-  grad_accum_steps: 1
+  grad_accum_steps: 16
   num_workers: 0  # main-process loading to avoid OOM from worker forks
   focal_loss_alpha: 0.25
   focal_loss_gamma: 2.0
@@ -40,7 +40,7 @@ train:
 # Learning rate schedule
 scheduler:
   type: cosine  # cosine or step
-  warmup_epochs: 0
+  warmup_epochs: 3
   min_lr: 0.000001
 
 # Data paths (relative to project root)
