@@ -8,6 +8,7 @@ from enzymeforge.models.components import (
     CofactorAwarePooling,
     SparseCofactorEncoder,
     HierarchicalECHead,
+    CosineClassifier,
 )
 
 
@@ -121,6 +122,7 @@ VARIANT_PRESETS = {
         "classifier_dropout": 0.1,
         "hierarchical_head": False,
         "cofactor_dropout": 0.3,
+        "cosine_classifier": True,
     },
     # v3: cross-attention (review panel critical recommendation)
     # True cross-attention between protein tokens and cofactor embeddings.
@@ -233,7 +235,7 @@ class EnzymeForgePredictor(nn.Module):
                  hierarchical_head=False, cofactor_dropout=0.0,
                  cofactor_cross_attention="none", cofactor_aware_pooling=False,
                  ec_level_sizes=None, mixup_alpha=0.0,
-                 use_structure=True):
+                 use_structure=True, cosine_classifier=False):
         super(EnzymeForgePredictor, self).__init__()
 
         # Apply variant preset if specified
@@ -258,6 +260,7 @@ class EnzymeForgePredictor(nn.Module):
             cofactor_aware_pooling = preset.get("cofactor_aware_pooling", False)
             mixup_alpha = preset.get("mixup_alpha", 0.0)
             use_structure = preset.get("use_structure", True)
+            cosine_classifier = preset.get("cosine_classifier", False)
 
         self.use_cofactor = use_cofactor
         self.use_structure = use_structure
@@ -326,7 +329,7 @@ class EnzymeForgePredictor(nn.Module):
         else:
             self.cofactor_pooling = None
 
-        # Classification head (hierarchical or flat)
+        # Classification head (hierarchical, cosine, or flat)
         if hierarchical_head and ec_level_sizes is not None:
             self.ec_classifier = None
             self.hierarchical_head = HierarchicalECHead(
@@ -334,8 +337,21 @@ class EnzymeForgePredictor(nn.Module):
                 ec_level_sizes=ec_level_sizes,
                 dropout=classifier_dropout,
             )
+        elif cosine_classifier:
+            self.hierarchical_head = None
+            # Project to hidden dim, then cosine similarity classifier
+            # (Kang et al., ICLR 2020: decouple representation from classifier)
+            self.ec_classifier = nn.Sequential(
+                nn.Linear(embed_dim, embed_dim // 2),
+                nn.ReLU(),
+                nn.Dropout(classifier_dropout),
+            )
+            self.cosine_head = CosineClassifier(
+                embed_dim // 2, num_ec_classes, temperature=0.05,
+            )
         else:
             self.hierarchical_head = None
+            self.cosine_head = None
             self.ec_classifier = nn.Sequential(
                 nn.Linear(embed_dim, embed_dim // 2),
                 nn.ReLU(),
@@ -428,7 +444,11 @@ class EnzymeForgePredictor(nn.Module):
                 raise ValueError("Hierarchical logits contain NaNs or Infs")
             return outputs
 
-        logits = self.ec_classifier(pooled)
+        features = self.ec_classifier(pooled)
+        if hasattr(self, 'cosine_head') and self.cosine_head is not None:
+            logits = self.cosine_head(features)
+        else:
+            logits = features
 
         if torch.isnan(logits).any() or torch.isinf(logits).any():
             raise ValueError("Logits contain NaNs or Infs")

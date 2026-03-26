@@ -46,17 +46,22 @@ def set_seed(seed):
     torch.backends.cudnn.benchmark = True
 
 
-def compute_class_weights(train_loader, num_classes, device):
-    """Compute inverse-frequency class weights from the training set.
+def compute_class_weights(train_loader, num_classes, device, beta=0.9999):
+    """Compute class-balanced weights using effective number of samples.
 
-    Returns a tensor ``[num_classes]`` where each entry is
-    ``total_samples / (num_classes * class_count)``, clamped to avoid
-    extremely large weights for very rare classes.
+    Uses the effective number formulation from Cui et al., "Class-Balanced
+    Loss Based on Effective Number of Samples", CVPR 2019:
+        E_n = (1 - beta^n) / (1 - beta)
+        weight = 1 / E_n
+
+    This smooths inverse-frequency weighting so singleton classes don't get
+    extreme weights. beta=0.9999 is recommended for extreme imbalance (1000+ classes).
+
+    Returns a tensor ``[num_classes]`` normalized so mean weight = 1.0.
     """
     counts = collections.Counter()
     dataset = train_loader.dataset  # may be a Subset
     if hasattr(dataset, 'indices'):
-        # Subset from random_split — iterate underlying dataset at those indices
         underlying = dataset.dataset
         for idx in dataset.indices:
             _, ec_label, _, _, _ = underlying[idx]
@@ -66,21 +71,20 @@ def compute_class_weights(train_loader, num_classes, device):
             _, ec_label, _, _, _ = dataset[i]
             counts[ec_label.item()] += 1
 
-    total = sum(counts.values())
     weights = torch.ones(num_classes, dtype=torch.float32)
-    for cls_idx, cnt in counts.items():
-        if cls_idx < num_classes:
-            weights[cls_idx] = total / (num_classes * cnt)
-
-    # Clamp to avoid extreme weights (cap at 100x median weight)
-    median_w = weights[weights > 1.0].median() if (weights > 1.0).any() else 1.0
-    weights = weights.clamp(max=float(median_w) * 100)
+    for cls_idx in range(num_classes):
+        n = counts.get(cls_idx, 0)
+        if n > 0:
+            effective_num = (1.0 - beta ** n) / (1.0 - beta)
+            weights[cls_idx] = 1.0 / effective_num
+        else:
+            weights[cls_idx] = 1.0  # unseen class gets unit weight
 
     # Normalize so mean weight = 1.0
     weights = weights / weights.mean()
 
-    logger.info("Class weights: min=%.4f, max=%.4f, median=%.4f",
-                weights.min().item(), weights.max().item(), weights.median().item())
+    logger.info("Class weights (effective number, beta=%.4f): min=%.4f, max=%.4f, median=%.4f",
+                beta, weights.min().item(), weights.max().item(), weights.median().item())
     return weights.to(device)
 
 
@@ -555,8 +559,127 @@ def train(config_path, device_override=None, seed_override=None, resume=False,
                 break
 
     writer.close()
-    return best_f1
 
+    # --- Stage 2: Classifier retraining with class-balanced sampling ---
+    # Kang et al., ICLR 2020: "Decoupling Representation and Classifier"
+    # Freeze backbone, retrain only the classifier head with class-balanced
+    # sampling for a few extra epochs.
+    stage2_epochs = train_cfg.get("stage2_epochs", 5)
+    if stage2_epochs > 0:
+        tqdm.write(f"\n=== Stage 2: Classifier retraining ({stage2_epochs} epochs) ===")
+
+        # Reload best checkpoint from stage 1
+        if os.path.exists(save_path):
+            ckpt = torch.load(save_path, map_location=device, weights_only=False)
+            model.load_state_dict(ckpt["model_state_dict"])
+
+        # Freeze everything except classifier head
+        for name, param in model.named_parameters():
+            if "ec_classifier" in name or "cosine_head" in name:
+                param.requires_grad = True
+            else:
+                param.requires_grad = False
+
+        trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        total_params = sum(p.numel() for p in model.parameters())
+        tqdm.write(f"  Trainable: {trainable:,} / {total_params:,} params")
+
+        # Class-balanced sampler: each class equally likely to be sampled
+        dataset = train_loader.dataset
+        sample_weights = torch.ones(len(dataset))
+        label_counts = collections.Counter()
+        indices = dataset.indices if hasattr(dataset, 'indices') else range(len(dataset))
+        underlying = dataset.dataset if hasattr(dataset, 'indices') else dataset
+        for i, idx in enumerate(indices):
+            _, ec_label, _, _, _ = underlying[idx]
+            label_counts[ec_label.item()] += 1
+
+        for i, idx in enumerate(indices):
+            _, ec_label, _, _, _ = underlying[idx]
+            sample_weights[i] = 1.0 / label_counts[ec_label.item()]
+
+        balanced_sampler = torch.utils.data.WeightedRandomSampler(
+            sample_weights, num_samples=len(dataset), replacement=True,
+        )
+        balanced_loader = torch.utils.data.DataLoader(
+            dataset,
+            batch_size=train_cfg["batch_size"],
+            sampler=balanced_sampler,
+            num_workers=train_cfg.get("num_workers", 0),
+            collate_fn=train_loader.collate_fn if hasattr(train_loader, 'collate_fn') else None,
+            pin_memory=True,
+        )
+
+        # Smaller LR for stage 2
+        stage2_lr = train_cfg["lr"] * 0.1
+        stage2_optimizer = torch.optim.AdamW(
+            filter(lambda p: p.requires_grad, model.parameters()),
+            lr=stage2_lr, weight_decay=train_cfg.get("weight_decay", 1e-4),
+        )
+
+        for s2_epoch in range(stage2_epochs):
+            model.train()
+            s2_loss = 0.0
+            pbar = tqdm(balanced_loader, desc=f"Stage2 {s2_epoch + 1}/{stage2_epochs}")
+            for embeddings, ec_labels, mask, structure, cofactor in pbar:
+                embeddings = embeddings.to(device, non_blocking=True)
+                ec_labels = ec_labels.to(device, non_blocking=True)
+                mask = mask.to(device, non_blocking=True).float()
+                structure = structure.to(device, non_blocking=True).float()
+                cofactor = cofactor.to(device, non_blocking=True).float()
+                structure = structure.reshape(structure.size(0), structure.size(1), 5, 3)
+                adj = get_adjacency_matrix(structure)
+
+                with autocast(device_type="cuda", enabled=use_amp):
+                    output = model(embeddings, structure, adj, cofactor, mask.bool())
+                    logits = output if not isinstance(output, dict) else output["logits"]
+                    loss = ec_focal_loss(logits, ec_labels, alpha=alpha, gamma=gamma,
+                                         class_weights=class_weights)
+
+                stage2_optimizer.zero_grad()
+                scaler.scale(loss).backward()
+                scaler.unscale_(stage2_optimizer)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=grad_clip)
+                scaler.step(stage2_optimizer)
+                scaler.update()
+                s2_loss += loss.item()
+                pbar.set_postfix(loss=f"{loss.item():.4f}")
+
+            # Validate stage 2
+            avg_s2_val_loss, s2_metrics = validate(
+                model, val_loader, device, num_ec_classes,
+                use_amp=use_amp, alpha=alpha, gamma=gamma,
+                class_weights=class_weights,
+            )
+            print(
+                f"\n>>> Stage2 Epoch {s2_epoch + 1} | "
+                f"val_loss={avg_s2_val_loss:.4f} | "
+                f"macro-F1={s2_metrics['macro_f1']:.4f} | "
+                f"acc={s2_metrics['accuracy']:.4f}\n",
+                flush=True,
+            )
+
+            if s2_metrics["macro_f1"] > best_f1:
+                best_f1 = s2_metrics["macro_f1"]
+                torch.save(
+                    {
+                        "epoch": epochs + s2_epoch,
+                        "model_state_dict": model.state_dict(),
+                        "optimizer_state_dict": stage2_optimizer.state_dict(),
+                        "best_f1": best_f1,
+                        "config": config,
+                        "config_path": str(config_path),
+                        "stage": 2,
+                    },
+                    save_path,
+                )
+                tqdm.write(f"  -> Stage2 best model saved (macro-F1={best_f1:.4f})")
+
+        # Unfreeze all params for potential future use
+        for param in model.parameters():
+            param.requires_grad = True
+
+    return best_f1
 
 
 def parse_args():
