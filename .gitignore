@@ -2,3 +2,7 @@ data/
 prot_t5_xl_uniref50/
 venv/
 .DS_Store
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+node_modules/

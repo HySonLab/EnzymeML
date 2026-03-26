@@ -5,7 +5,8 @@ All functions return new tensors (no mutation of inputs).
 Functions:
     focal_loss: Per-residue binary focal loss with padding mask.
     ec_focal_loss: Multi-class EC focal loss (single-label or multi-label).
-    hierarchical_ec_loss: 4-level hierarchical EC loss (Issue #8).
+    mixup_ec_focal_loss: Focal loss for mixup-augmented samples.
+    hierarchical_ec_loss: 4-level hierarchical EC loss.
 """
 
 import torch
@@ -38,7 +39,8 @@ def focal_loss(logits, targets, mask, alpha=0.25, gamma=2.0):
     return masked_fl.sum() / denom
 
 
-def ec_focal_loss(logits, targets, alpha=0.25, gamma=2.0, label_smoothing=0.0):
+def ec_focal_loss(logits, targets, alpha=0.25, gamma=2.0, label_smoothing=0.0,
+                  class_weights=None):
     """Focal loss for multi-class EC number prediction.
 
     Handles class imbalance by down-weighting well-classified examples.
@@ -47,9 +49,12 @@ def ec_focal_loss(logits, targets, alpha=0.25, gamma=2.0, label_smoothing=0.0):
     Args:
         logits: Raw model output ``[B, C]`` (C = num_ec_classes).
         targets: Ground truth labels ``[B, C]`` (multi-hot) or ``[B]`` (class indices).
-        alpha: Balancing factor.
+        alpha: Balancing factor (uniform scalar, used when class_weights is None).
         gamma: Focusing parameter.
         label_smoothing: Label smoothing factor (0.0 = no smoothing).
+        class_weights: Optional per-class weight tensor ``[C]`` (inverse-frequency).
+            When provided, replaces the uniform alpha with per-sample weights
+            looked up from the target class.
 
     Returns:
         Scalar loss tensor.
@@ -62,7 +67,12 @@ def ec_focal_loss(logits, targets, alpha=0.25, gamma=2.0, label_smoothing=0.0):
         probs = torch.softmax(logits, dim=-1)
         pt = probs[torch.arange(probs.shape[0], device=probs.device), targets]  # [B]
         pt = pt.clamp(min=eps, max=1.0 - eps)
-        fl = alpha * (1 - pt) ** gamma * ce
+        if class_weights is not None:
+            # Per-sample weight from class_weights lookup
+            w = class_weights.to(logits.device)[targets]  # [B]
+        else:
+            w = alpha
+        fl = w * (1 - pt) ** gamma * ce
         return fl.mean()
 
     # Multi-label: targets are multi-hot [B, C]
@@ -75,7 +85,8 @@ def ec_focal_loss(logits, targets, alpha=0.25, gamma=2.0, label_smoothing=0.0):
 
 
 def mixup_ec_focal_loss(logits, targets_a, targets_b, lam,
-                        alpha=0.25, gamma=2.0, label_smoothing=0.1):
+                        alpha=0.25, gamma=2.0, label_smoothing=0.1,
+                        class_weights=None):
     """Focal loss for mixup-augmented samples.
 
     Computes a weighted combination of focal losses for the two mixed targets.
@@ -88,76 +99,18 @@ def mixup_ec_focal_loss(logits, targets_a, targets_b, lam,
         alpha: Focal loss balancing factor.
         gamma: Focal loss focusing parameter.
         label_smoothing: Label smoothing factor.
+        class_weights: Optional per-class weight tensor ``[C]``.
 
     Returns:
         Scalar loss tensor.
     """
     loss_a = ec_focal_loss(logits, targets_a, alpha=alpha, gamma=gamma,
-                           label_smoothing=label_smoothing)
+                           label_smoothing=label_smoothing,
+                           class_weights=class_weights)
     loss_b = ec_focal_loss(logits, targets_b, alpha=alpha, gamma=gamma,
-                           label_smoothing=label_smoothing)
+                           label_smoothing=label_smoothing,
+                           class_weights=class_weights)
     return lam * loss_a + (1 - lam) * loss_b
-
-
-def supcon_loss(projections, labels, temperature=0.1, exclude_singletons=True):
-    """Supervised contrastive loss with singleton-aware exclusion.
-
-    From the ECHOS benchmark (rc-20260317): SupCon variant that excludes
-    singleton-label samples from the loss denominator to avoid gradient bias
-    when many EC classes have only one representative in the batch.
-
-    Args:
-        projections: L2-normalized embeddings [B, D].
-        labels: Class labels [B].
-        temperature: Contrastive temperature (default 0.1).
-        exclude_singletons: If True, skip samples whose label appears only
-            once in the batch (no positive pairs available).
-
-    Returns:
-        Scalar loss tensor.
-    """
-    device = projections.device
-    B = projections.shape[0]
-    if B <= 1:
-        return torch.tensor(0.0, device=device, requires_grad=True)
-
-    # L2 normalize
-    projections = F.normalize(projections, dim=-1)
-
-    # Similarity matrix [B, B]
-    sim = torch.mm(projections, projections.t()) / temperature
-
-    # Mask: same label, excluding self
-    labels_eq = labels.unsqueeze(0) == labels.unsqueeze(1)  # [B, B]
-    self_mask = ~torch.eye(B, dtype=torch.bool, device=device)
-    pos_mask = labels_eq & self_mask  # [B, B]
-
-    # Count positives per sample
-    num_pos = pos_mask.float().sum(dim=1)  # [B]
-
-    if exclude_singletons:
-        # Only compute loss for samples with at least one positive pair
-        valid = num_pos > 0  # [B]
-        if valid.sum() == 0:
-            return torch.tensor(0.0, device=device, requires_grad=True)
-    else:
-        valid = torch.ones(B, dtype=torch.bool, device=device)
-
-    # Numerical stability: subtract max
-    sim_max, _ = sim.max(dim=1, keepdim=True)
-    sim = sim - sim_max.detach()
-
-    # Log-sum-exp over all negatives + positives (excluding self)
-    exp_sim = torch.exp(sim) * self_mask.float()
-    log_sum_exp = torch.log(exp_sim.sum(dim=1).clamp(min=1e-8))  # [B]
-
-    # Mean log-prob of positives
-    log_prob = sim - log_sum_exp.unsqueeze(1)  # [B, B]
-    mean_log_prob_pos = (log_prob * pos_mask.float()).sum(dim=1) / num_pos.clamp(min=1)
-
-    # Loss: only for valid (non-singleton) samples
-    loss = -(mean_log_prob_pos * valid.float()).sum() / valid.float().sum().clamp(min=1)
-    return loss
 
 
 def hierarchical_ec_loss(level_logits, targets, ec_hierarchy,
