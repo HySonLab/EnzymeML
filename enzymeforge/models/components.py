@@ -7,6 +7,7 @@ Components:
     - CofactorAwarePooling: Attention-weighted pooling conditioned on cofactor
     - SparseCofactorEncoder: Sparse-aware per-type discriminative encoding
     - HierarchicalECHead: 4-level hierarchical EC classifier (Issue #8)
+    - CosineClassifier: Normalized classifier for long-tail recognition (Kang et al., ICLR 2020)
 """
 
 import torch
@@ -390,5 +391,44 @@ class HierarchicalECHead(nn.Module):
         outputs["logits"] = outputs[f"level_{self.num_levels}"]
 
         return outputs
+
+
+class CosineClassifier(nn.Module):
+    """Cosine similarity classifier for long-tail recognition.
+
+    Replaces the standard Linear classifier with normalized weight vectors
+    and a learnable temperature, so that predictions are based on cosine
+    similarity rather than dot product. This prevents head-class weight
+    norms from dominating tail-class predictions.
+
+    Reference: Kang et al., "Decoupling Representation and Classifier for
+    Long-Tailed Recognition", ICLR 2020.
+
+    Args:
+        input_dim: Feature dimension.
+        num_classes: Number of output classes.
+        temperature: Initial temperature (learnable). Higher = softer distribution.
+    """
+
+    def __init__(self, input_dim, num_classes, temperature=0.05):
+        super(CosineClassifier, self).__init__()
+        self.weight = nn.Parameter(torch.randn(num_classes, input_dim))
+        nn.init.kaiming_uniform_(self.weight)
+        self.temperature = nn.Parameter(torch.tensor(temperature).log())
+
+    def forward(self, x):
+        """Compute cosine similarity logits.
+
+        Args:
+            x: Input features [B, D].
+
+        Returns:
+            Logits [B, num_classes] = cos(x, w) / temperature.
+        """
+        x_norm = nn.functional.normalize(x, dim=-1)
+        w_norm = nn.functional.normalize(self.weight, dim=-1)
+        # temperature = exp(log_temperature) to keep it positive
+        temp = self.temperature.exp().clamp(min=1e-4)
+        return torch.mm(x_norm, w_norm.t()) / temp
 
 
