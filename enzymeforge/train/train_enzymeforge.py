@@ -728,8 +728,8 @@ def parse_args():
         "--split",
         type=str,
         default="standard",
-        choices=["standard", "mechsplit", "matched_freq"],
-        help="Data split: 'standard' (CLEAN), 'mechsplit', or 'matched_freq'",
+        choices=["standard", "mechsplit", "mechsplit_expanded", "matched_freq"],
+        help="Data split: 'standard' (CLEAN), 'mechsplit', 'mechsplit_expanded', or 'matched_freq'",
     )
     parser.add_argument(
         "--variant",
