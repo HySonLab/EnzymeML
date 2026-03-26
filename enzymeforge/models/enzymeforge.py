@@ -360,7 +360,7 @@ class EnzymeForgePredictor(nn.Module):
             )
 
     def forward(self, embeddings, structure_feats, adj_matrix, cofactor_feats,
-                mask=None):
+                mask=None, return_features=False):
         """Forward pass producing EC class logits.
 
         Args:
@@ -435,10 +435,13 @@ class EnzymeForgePredictor(nn.Module):
         else:
             pooled = attn_out.mean(dim=1)
 
+        # Return pooled features for contrastive learning
+        if return_features:
+            return pooled
+
         # Classification
         if self.hierarchical_head is not None:
             outputs = self.hierarchical_head(pooled)
-            # NaN guard on hierarchical output
             logits = outputs.get("logits")
             if logits is not None and (torch.isnan(logits).any() or torch.isinf(logits).any()):
                 raise ValueError("Hierarchical logits contain NaNs or Infs")

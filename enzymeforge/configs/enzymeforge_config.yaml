@@ -33,6 +33,7 @@ train:
   grad_clip: 1.0
   grad_accum_steps: 16
   num_workers: 0  # main-process loading to avoid OOM from worker forks
+  loss_type: focal  # focal, sigmoid_bce (ProteInfer-style), or supcon (contrastive)
   focal_loss_alpha: 0.25
   focal_loss_gamma: 2.0
   stage2_epochs: 5  # classifier retraining epochs (Kang et al., ICLR 2020)

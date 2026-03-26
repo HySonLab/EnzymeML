@@ -7,6 +7,8 @@ Functions:
     ec_focal_loss: Multi-class EC focal loss (single-label or multi-label).
     mixup_ec_focal_loss: Focal loss for mixup-augmented samples.
     hierarchical_ec_loss: 4-level hierarchical EC loss.
+    sigmoid_focal_bce: Per-class binary focal loss (ProteInfer-style).
+    supcon_loss: Supervised contrastive loss (Khosla et al., NeurIPS 2020).
 """
 
 import torch
@@ -162,3 +164,113 @@ def hierarchical_ec_loss(level_logits, targets, ec_hierarchy,
         total_loss = total_loss + level_weights[level_idx] * level_loss
 
     return total_loss
+
+
+def sigmoid_focal_bce(logits, targets, alpha=0.25, gamma=2.0, class_weights=None):
+    """Per-class binary focal loss for independent sigmoid outputs.
+
+    ProteInfer-style (Sanderson et al., eLife 2023): treats each EC class as
+    an independent binary classification problem. Naturally handles multi-label
+    prediction and avoids softmax competition between classes.
+
+    Args:
+        logits: Raw model output ``[B, C]`` (before sigmoid).
+        targets: Class indices ``[B]`` (converted to multi-hot internally)
+            or multi-hot ``[B, C]``.
+        alpha: Focal loss balancing factor for the positive class.
+        gamma: Focusing parameter.
+        class_weights: Optional per-class weight tensor ``[C]``.
+
+    Returns:
+        Scalar loss tensor.
+    """
+    eps = 1e-6
+    C = logits.shape[-1]
+
+    # Convert single-label indices to multi-hot if needed
+    if targets.dim() == 1:
+        multi_hot = torch.zeros_like(logits)
+        multi_hot.scatter_(1, targets.unsqueeze(1), 1.0)
+        targets = multi_hot
+
+    bce = F.binary_cross_entropy_with_logits(logits, targets, reduction="none")  # [B, C]
+    probs = torch.sigmoid(logits)
+    pt = torch.where(targets == 1, probs, 1 - probs)
+    pt = pt.clamp(min=eps, max=1.0 - eps)
+
+    fl = (1 - pt) ** gamma * bce  # [B, C]
+
+    if class_weights is not None:
+        # Apply per-class weights across all samples
+        w = class_weights.to(logits.device).unsqueeze(0)  # [1, C]
+        fl = fl * w
+    else:
+        fl = fl * alpha
+
+    return fl.mean()
+
+
+def supcon_loss(features, labels, temperature=0.07):
+    """Supervised contrastive loss (SupCon).
+
+    Pulls together embeddings of the same EC class and pushes apart
+    embeddings of different classes. Used as an alternative to
+    classification loss to learn an embedding space for nearest-neighbor
+    retrieval (similar to CLEAN, Yu et al., Science 2023).
+
+    Reference: Khosla et al., "Supervised Contrastive Learning", NeurIPS 2020.
+
+    Args:
+        features: L2-normalized embeddings ``[B, D]``.
+        labels: Class indices ``[B]``.
+        temperature: Softmax temperature (lower = sharper).
+
+    Returns:
+        Scalar loss tensor.
+    """
+    device = features.device
+    B = features.shape[0]
+
+    if B <= 1:
+        return torch.tensor(0.0, device=device, requires_grad=True)
+
+    # Normalize features
+    features = F.normalize(features, dim=-1)
+
+    # Compute pairwise similarity
+    sim = torch.mm(features, features.t()) / temperature  # [B, B]
+
+    # Mask: same class = 1, different class = 0
+    labels_col = labels.unsqueeze(0)  # [1, B]
+    labels_row = labels.unsqueeze(1)  # [B, 1]
+    positive_mask = (labels_row == labels_col).float()  # [B, B]
+
+    # Remove self-similarity from mask
+    self_mask = torch.eye(B, device=device)
+    positive_mask = positive_mask - self_mask
+
+    # Count positives per anchor (skip anchors with no positives)
+    num_positives = positive_mask.sum(dim=1)  # [B]
+    has_positive = num_positives > 0
+
+    if not has_positive.any():
+        return torch.tensor(0.0, device=device, requires_grad=True)
+
+    # Log-sum-exp trick for numerical stability
+    logits_max = sim.detach().max(dim=1, keepdim=True).values
+    sim = sim - logits_max
+
+    # Denominator: sum over all non-self pairs
+    exp_sim = torch.exp(sim) * (1 - self_mask)
+    log_denom = torch.log(exp_sim.sum(dim=1, keepdim=True).clamp(min=1e-6))
+
+    # Log probability of positives
+    log_prob = sim - log_denom  # [B, B]
+
+    # Mean of log-prob over positive pairs
+    mean_log_prob = (positive_mask * log_prob).sum(dim=1) / num_positives.clamp(min=1)
+
+    # Loss: average over anchors that have at least one positive
+    loss = -mean_log_prob[has_positive].mean()
+
+    return loss

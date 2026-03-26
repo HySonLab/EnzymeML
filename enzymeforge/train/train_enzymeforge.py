@@ -25,7 +25,10 @@ from tqdm import tqdm
 # Add EnzymeML root to path for shared model components
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 from enzymeforge.train.data_loader_ec import create_dataloaders
-from enzymeforge.train.losses import ec_focal_loss, mixup_ec_focal_loss, hierarchical_ec_loss
+from enzymeforge.train.losses import (
+    ec_focal_loss, mixup_ec_focal_loss, hierarchical_ec_loss,
+    sigmoid_focal_bce, supcon_loss,
+)
 from enzymeforge.models import EnzymeForgePredictor
 from enzymeforge.utils.features_extractors import get_adjacency_matrix
 
@@ -138,7 +141,8 @@ def compute_metrics(logits, targets, num_classes):
 
 
 def validate(model, val_loader, device, num_classes, use_amp=False,
-             label_smoothing=0.0, alpha=0.25, gamma=2.0, class_weights=None):
+             label_smoothing=0.0, alpha=0.25, gamma=2.0, class_weights=None,
+             loss_type="focal"):
     """Run validation and return loss + metrics."""
     model.eval()
     total_loss = 0.0
@@ -162,9 +166,13 @@ def validate(model, val_loader, device, num_classes, use_amp=False,
                     logits = output["logits"]
                 else:
                     logits = output
-                loss = ec_focal_loss(logits, ec_labels, alpha=alpha, gamma=gamma,
-                                     label_smoothing=label_smoothing,
-                                     class_weights=class_weights)
+                if loss_type == "sigmoid_bce":
+                    loss = sigmoid_focal_bce(logits, ec_labels, alpha=alpha,
+                                             gamma=gamma, class_weights=class_weights)
+                else:
+                    loss = ec_focal_loss(logits, ec_labels, alpha=alpha, gamma=gamma,
+                                         label_smoothing=label_smoothing,
+                                         class_weights=class_weights)
             total_loss += loss.item()
 
             all_logits.append(logits.float().cpu())
@@ -398,6 +406,7 @@ def train(config_path, device_override=None, seed_override=None, resume=False,
     alpha = train_cfg.get("focal_loss_alpha", 0.25)
     gamma = train_cfg.get("focal_loss_gamma", 2.0)
     label_smoothing = train_cfg.get("label_smoothing", 0.0)
+    loss_type = train_cfg.get("loss_type", "focal")  # focal, sigmoid_bce, or supcon
 
     # Mixup and hierarchical settings from variant
     use_mixup = getattr(model, 'mixup_alpha', 0.0) > 0
@@ -464,35 +473,46 @@ def train(config_path, device_override=None, seed_override=None, resume=False,
             adj = get_adjacency_matrix(structure)
 
             with autocast(device_type="cuda", enabled=use_amp):
-                output = model(embeddings, structure, adj, cofactor, mask.bool())
-
-                if use_hier and isinstance(output, dict):
-                    # Hierarchical loss
-                    loss_a = hierarchical_ec_loss(
-                        output, targets_a, ec_hierarchy, alpha=alpha, gamma=gamma,
-                    )
-                    if lam < 1.0:
-                        loss_b = hierarchical_ec_loss(
-                            output, targets_b, ec_hierarchy, alpha=alpha, gamma=gamma,
-                        )
-                        loss = lam * loss_a + (1 - lam) * loss_b
-                    else:
-                        loss = loss_a
-                else:
+                if loss_type == "supcon":
+                    # Supervised contrastive: extract pooled features, skip classifier
+                    pooled_feats = model(embeddings, structure, adj, cofactor,
+                                         mask.bool(), return_features=True)
+                    loss = supcon_loss(pooled_feats, ec_labels, temperature=0.07)
+                elif loss_type == "sigmoid_bce":
+                    output = model(embeddings, structure, adj, cofactor, mask.bool())
                     logits = output if not isinstance(output, dict) else output["logits"]
-                    if lam < 1.0:
-                        loss = mixup_ec_focal_loss(
-                            logits, targets_a, targets_b, lam,
-                            alpha=alpha, gamma=gamma,
-                            label_smoothing=label_smoothing,
-                            class_weights=class_weights,
+                    loss = sigmoid_focal_bce(
+                        logits, ec_labels, alpha=alpha, gamma=gamma,
+                        class_weights=class_weights,
+                    )
+                else:
+                    output = model(embeddings, structure, adj, cofactor, mask.bool())
+                    if use_hier and isinstance(output, dict):
+                        loss_a = hierarchical_ec_loss(
+                            output, targets_a, ec_hierarchy, alpha=alpha, gamma=gamma,
                         )
+                        if lam < 1.0:
+                            loss_b = hierarchical_ec_loss(
+                                output, targets_b, ec_hierarchy, alpha=alpha, gamma=gamma,
+                            )
+                            loss = lam * loss_a + (1 - lam) * loss_b
+                        else:
+                            loss = loss_a
                     else:
-                        loss = ec_focal_loss(
-                            logits, ec_labels, alpha=alpha, gamma=gamma,
-                            label_smoothing=label_smoothing,
-                            class_weights=class_weights,
-                        )
+                        logits = output if not isinstance(output, dict) else output["logits"]
+                        if lam < 1.0:
+                            loss = mixup_ec_focal_loss(
+                                logits, targets_a, targets_b, lam,
+                                alpha=alpha, gamma=gamma,
+                                label_smoothing=label_smoothing,
+                                class_weights=class_weights,
+                            )
+                        else:
+                            loss = ec_focal_loss(
+                                logits, ec_labels, alpha=alpha, gamma=gamma,
+                                label_smoothing=label_smoothing,
+                                class_weights=class_weights,
+                            )
                 loss = loss / grad_accum_steps
 
             scaler.scale(loss).backward()
@@ -514,7 +534,8 @@ def train(config_path, device_override=None, seed_override=None, resume=False,
         avg_val_loss, val_metrics = validate(model, val_loader, device, num_ec_classes,
                                              use_amp=use_amp, label_smoothing=label_smoothing,
                                              alpha=alpha, gamma=gamma,
-                                             class_weights=class_weights)
+                                             class_weights=class_weights,
+                                             loss_type=loss_type)
 
         # --- Logging ---
         writer.add_scalar("Loss/train", avg_train_loss, epoch)
