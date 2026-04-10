@@ -43,11 +43,11 @@ import torch
 import torch.nn as nn
 
 from enzymeforge.models.components import (
-    AttentionPooling,
     CrossAttentionBlock,
     GearNet,
 )
 from enzymeforge_v2.bridgenet_quad import BridgeNetQuadConcat, BridgeNetQuadGated
+from enzymeforge_v2.pooling import AttentionPooling
 
 
 # Default active-site feature dimension — matches ForgeAS §4.8 / M6 FEATURE_WIDTH.
