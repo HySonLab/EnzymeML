@@ -166,7 +166,10 @@ class EnzymeForgeV2Predictor(nn.Module):
             )
 
         # --- Cross-attention + pooling (reused from v1) ---
-        self.cross_attention = CrossAttentionBlock(embed_dim, num_heads, dropout=0.1)
+        # v1's committed ``CrossAttentionBlock`` takes only ``(embed_dim, num_heads)``;
+        # dropout is baked in via the TransformerEncoderLayer default. Do not pass
+        # a ``dropout`` kwarg here — it exists only in uncommitted local v1 edits.
+        self.cross_attention = CrossAttentionBlock(embed_dim, num_heads)
         self.attention_pooling = AttentionPooling(
             embed_dim, num_heads, dropout=0.1
         )
