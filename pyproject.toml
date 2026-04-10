@@ -50,9 +50,11 @@ notebook = [
     "jupyterlab>=4.1",
     "ipywidgets>=8.1",
 ]
-chem = [
-    "rdkit-pypi>=2023.9",
-]
+# NOTE: the `chem` extra (rdkit-pypi for DRFP fingerprints) was removed
+# because nothing in the repo actually imports rdkit, and rdkit-pypi has
+# gappy wheel coverage on newer Python + Windows which breaks uv's
+# cross-platform lockfile resolution. Users who need DRFP can install
+# rdkit directly via pip/conda without going through a package extra.
 
 [tool.setuptools]
 # Package the v1 `enzymeforge` tree and the v2 `enzymeforge_v2` downstream
