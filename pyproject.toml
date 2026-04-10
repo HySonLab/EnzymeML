@@ -1,0 +1,125 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "enzymeforge"
+version = "0.1.0"
+description = "Cofactor-aware enzyme function (EC number) prediction with the MechSplit benchmark."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+    { name = "EnzymeForge contributors" },
+]
+license = { text = "MIT" }
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Operating System :: POSIX :: Linux",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+    "torch>=2.2",
+    # numpy is capped below 2.0 because the pinned requirements.txt and
+    # the legacy conda environment still use 1.26.x. Widen the cap only
+    # after a deliberate compatibility check against torch, rdkit, and
+    # biopython.
+    "numpy>=1.26,<2.0",
+    "transformers>=4.38",
+    "sentencepiece>=0.2",
+    "biopython>=1.83",
+    "pandas>=2.2",
+    "scipy>=1.12",
+    "scikit-learn>=1.4",
+    "pyyaml>=6.0",
+    "tqdm>=4.66",
+    "tensorboard>=2.16",
+    "requests>=2.31",
+    "matplotlib>=3.8",
+    "seaborn>=0.13",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.5",
+    "pytest>=8.0",
+    "pre-commit>=3.7",
+]
+notebook = [
+    "jupyterlab>=4.1",
+    "ipywidgets>=8.1",
+]
+chem = [
+    "rdkit-pypi>=2023.9",
+]
+
+[tool.setuptools]
+# Package the v1 `enzymeforge` tree and the v2 `enzymeforge_v2` downstream
+# integration layer. v2 is a small separate tree that imports from v1 as a
+# library (see enzymeforge_v2/README.md). The `new_enzyme_function_prediction`
+# subproject stays import-from-path until it stabilizes — see root CLAUDE.md,
+# Layer A2.
+packages = ["enzymeforge", "enzymeforge_v2", "enzymeforge_v2.ablation"]
+
+[tool.setuptools.package-dir]
+enzymeforge = "enzymeforge"
+enzymeforge_v2 = "enzymeforge_v2"
+"enzymeforge_v2.ablation" = "enzymeforge_v2/ablation"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = [
+    "notebooks",
+    "research_code",
+    "AutoResearchClaw",
+    "prot_t5_xl_uniref50",
+    "dssp-2.0.4",
+    "p2rank_2.5.1",
+    "*.ipynb",
+]
+
+[tool.ruff.lint]
+# We select the broad research-friendly ruleset but ignore the cosmetic
+# checks that would flood CI on existing code. The point of ruff in CI is
+# to catch real bugs (undefined names, duplicate args, syntax errors),
+# not to police style — formatter is opt-in per-file via /lint-fix.
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+    "E501",   # line-too-long — research code has wide lines on array ops
+    "E402",   # module-import-not-at-top — intentional sys.path hacks in some files
+    "F401",   # unused-import — common during refactors, low value
+    "F541",   # f-string-missing-placeholders — cosmetic
+    "F841",   # unused-variable — common during debugging / in notebooks
+    "I001",   # unsorted-imports — run the formatter locally, don't block CI
+    "UP006",  # non-pep585-annotation (List → list) — large diff to fix
+    "UP008",  # super-call-with-parameters — cosmetic
+    "UP015",  # redundant-open-modes — cosmetic
+    "UP035",  # deprecated-import (typing → collections.abc)
+    "UP045",  # non-pep604-annotation-optional — cosmetic
+    "B007",   # unused-loop-control-variable — cosmetic
+    "B905",   # zip-without-explicit-strict — minor
+    "B028",   # no-explicit-stacklevel — minor
+]
+
+[tool.ruff.format]
+# Use ruff's default formatter. Do NOT enable as a blanket pre-commit hook —
+# see CLAUDE.md "Tooling preferences" for why.
+
+[tool.pytest.ini_options]
+testpaths = [
+    "tests",
+    "new_enzyme_function_prediction/features/forgeas/tests",
+    "enzymeforge_v2/tests",
+    "enzymeforge_v2/ablation/tests",
+]
+markers = [
+    "slow: tests that take more than a few seconds (excluded from fast CI)",
+    "gpu: tests that require a CUDA-capable device (excluded from fast CI)",
+]
+filterwarnings = [
+    # Silence noisy deprecations from upstream libraries during tests.
+    "ignore::DeprecationWarning",
+    "ignore::UserWarning:torch",
+]

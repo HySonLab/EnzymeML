@@ -1,0 +1,56 @@
+# EnzymeForge v2 — active_site_predicted (M7/M8 main config, row 10)
+# ============================================================================
+#
+# Hypothesis (from new_enzyme_function_prediction/docs/forgeas_design.md §8):
+#   Adding a ForgeAS-predicted active-site modality to EnzymeForge lifts
+#   MechSplit macro F1 from ~0.52 → ~0.57-0.62 (+5 to +10 points) without
+#   using any curated M-CSA labels at inference.
+#
+# This config targets ablation row 10 of the design doc:
+#   seq + struct + cofactor + ForgeAS(frozen features, Mode 1)
+#
+# Loaded by enzymeforge_v2.train via the --config flag:
+#
+#   python -m enzymeforge_v2.train \
+#       --config enzymeforge_v2/configs/active_site_predicted.yaml \
+#       --uniprot-ids-file enzymeforge_v2/ablation/ids/train.txt \
+#       --active-site-cache-dir data/generated/forgeas_features/ \
+#       --device cuda:0
+#
+# Unknown keys (e.g. nested sections that don't map to V2TrainingConfig
+# fields) are ignored with a warning. CLI flags override YAML values.
+
+model:
+  input_dim: 1024          # ProtTrans
+  cofactor_dim: 21
+  active_site_dim: 130     # ForgeAS feature width from M6
+  embed_dim: 256
+  num_heads: 4
+  gearnet_steps: 1
+  bridge_type: concat
+  bridge_dropout: 0.2
+  classifier_dropout: 0.1
+  use_cofactor: true
+  use_active_site: true
+
+train:
+  lr: 1.0e-4
+  weight_decay: 1.0e-4
+  max_grad_norm: 1.0
+  batch_size: 4
+  epochs: 30
+  focal_alpha: 0.25
+  focal_gamma: 2.0
+  label_smoothing: 0.0
+
+data:
+  active_site_cache_dir: data/generated/forgeas_features/
+  clean_records_pkl: data/enzymeforge/processed/clean_records.pkl
+  structures_pkl: data/enzymeforge/processed/all_structures.pkl
+  cofactors_pkl: data/enzymeforge/processed/all_cofactors.pkl
+  embeddings_pt_dir: data/enzymeforge/processed/embeddings_pt
+
+misc:
+  device: cuda:0
+  seed: 42
+  output_dir: enzymeforge_v2/checkpoints/active_site_predicted

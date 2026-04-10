@@ -1,0 +1,174 @@
+# ============================================================================
+# active_site_mask.yaml — v2 Experiment 4 (active site replaces cofactor, MechSplit)
+# ============================================================================
+#
+# Hypothesis:
+#   Replacing the AlphaFill cofactor proxy with direct M-CSA catalytic
+#   residue masks lifts MechSplit macro F1 from ~0.52 → ~0.62 (+10%) by
+#   giving the model an explicit signal about the active site rather than
+#   relying on near-site cofactor binding as an implicit proxy.
+#
+# Direction: 1 (Active Site Focus) — see
+#   new_enzyme_function_prediction/docs/implementation_directions.md
+#   (the "key experiment" row in the 12-cell ablation matrix).
+#
+# Paper references for the choice:
+#   - EasIFA (Nat. Commun. 2025): +10% F1 on distant homologs with
+#     catalytic attention masks from M-CSA.
+#   - EnzymeCAGE (JACS 2025): 10 Å active-site sphere local encoding.
+#   - GraphEC (Bioinformatics 2024): residue-level weights by M-CSA distance.
+#
+# Config diff vs enzymeforge_config.yaml (base):
+#   - model.use_cofactor: true → false  (cofactor branch is disabled)
+#   - NEW section `active_site:` drives the replacement feature pipeline.
+#   - train.batch_size: unchanged (4) — active-site mask is a per-residue
+#     bool tensor, trivial memory cost.
+#   - scheduler / optimizer / seed: unchanged so the delta vs Exp 2
+#     (baseline MechSplit reproduction) is purely the feature swap.
+#
+# Expected runtime:
+#   Comparable to baseline enzymeforge (no architectural change). The
+#   feature-extraction step is one-time and cached under
+#   data/generated/active_site_mask/features/.
+#
+# Expected metric delta (from implementation_directions.md, Direction 1):
+#   - F1 MechSplit:    0.52  →  0.60 – 0.65   (+8 – 13 %)
+#   - F1 standard:     0.78  →  0.83 – 0.85   (+5 –  7 %)
+#   - Coverage:      ~60 %  →  ~90 %          (M-CSA + UniProt + P2Rank fallback)
+#
+# Status: scaffolded 2026-04-09. Feature extraction + training NOT yet run.
+# ============================================================================
+
+# Sequence encoder
+sequence_encoder:
+  type: prot_trans  # prot_trans (local) or esm-c (Forge API)
+  input_dim: 1024
+
+prot_trans:
+  path: prot_t5_xl_uniref50
+
+# Model architecture
+# KEY DIFF: use_cofactor is false — the active_site mask replaces the
+# cofactor branch at the BridgeNet input. See integration notes below.
+model:
+  embed_dim: 256
+  num_heads: 4
+  cofactor_dim: 21
+  num_ec_classes: 10  # placeholder — set based on dataset
+  gearnet_steps: 1
+  bridge_type: concat
+  use_cofactor: false      # <-- DIFF vs base (was true)
+  bridge_dropout: 0.2
+  classifier_dropout: 0.1
+  evidential_head: false
+
+# ----------------------------------------------------------------------------
+# NEW in v2: active_site feature pipeline
+# ----------------------------------------------------------------------------
+# Replaces model.use_cofactor as the "catalytic context" input to BridgeNet.
+# Integration point: enzymeforge/models/enzymeforge.py — the cofactor branch
+# becomes an active-site branch (same shape contract: [B, L, F]), so no
+# architectural changes are needed beyond swapping the feature source.
+#
+# Feature extraction pipeline (TO BE IMPLEMENTED in
+# new_enzyme_function_prediction/features/active_site.py):
+#   1. Parse M-CSA entries JSON → per-UniProt catalytic residue indices
+#   2. For each protein, build a [L] binary mask marking catalytic residues
+#   3. Expand to a [L, F] feature tensor where F encodes distance-to-site
+#      buckets (e.g. 0 Å, ≤5 Å, ≤10 Å, ≤15 Å, >15 Å → F=5), plus one-hot
+#      catalytic role (nucleophile, acid, base, electrostatic, spectator)
+#   4. Cache tensors in data/generated/active_site_mask/features/<uniprot>.pt
+# ----------------------------------------------------------------------------
+active_site:
+  enabled: true
+  # Annotation source (ordered fallback list)
+  sources:
+    - mcsa        # primary: 1,004 experimentally determined entries
+    - uniprot     # fallback: ~15k catalytic residue annotations
+    - p2rank      # last-resort: predicted binding pockets
+  mask_radius_angstroms: 10.0   # sphere around each catalytic residue
+  feature_dim: 10               # 5 distance buckets + 5 role one-hots
+  distance_buckets_angstroms: [0.0, 5.0, 10.0, 15.0, 25.0]
+
+  # Data paths (relative to project root)
+  mcsa_annotations: data/raw/mcsa/entries.json        # to be downloaded
+  uniprot_annotations: data/raw/uniprot/active_sites.tsv  # to be downloaded
+  p2rank_predictions: data/generated/active_site_mask/p2rank/
+  feature_cache_dir: data/generated/active_site_mask/features/
+
+  # Behaviour when a protein has NO annotation from any source
+  # (options: "zero" = all-zero tensor, "skip" = drop from training set,
+  #           "random" = sample random mask for robustness)
+  missing_annotation_policy: zero
+
+# Training
+train:
+  batch_size: 4
+  epochs: 100
+  lr: 0.0001
+  weight_decay: 0.0001
+  patience: 12
+  label_smoothing: 0.0
+  grad_clip: 1.0
+  grad_accum_steps: 16
+  num_workers: 0
+  loss_type: focal
+  focal_loss_alpha: 0.25
+  focal_loss_gamma: 2.0
+  ar_global_weight: 0.6
+  ar_level_weights: [0.25, 0.25, 0.25, 0.25]
+  stage2_epochs: 5
+  seed: 42
+  # Proposal overrides (all disabled — isolate the active-site delta)
+  mechcon_weight: 0.0
+  mechcon_temperature: 0.07
+  cofactor_conditioned_focal: false
+  cofocal_gamma_no_cof: 3.0
+  hierarchy_smooth_eps: 0.0
+  edl_annealing_epochs: 10
+
+# Learning rate schedule
+scheduler:
+  type: cosine
+  warmup_epochs: 3
+  min_lr: 0.000001
+
+# Data paths
+data:
+  processed_dir: data/enzymeforge/processed
+  ec:
+    train_val_path: enzymeforge/data/ec/train.pkl
+    train_val_embed_path: enzymeforge/data/ec/train_embeddings.pkl
+    train_val_struct_path: enzymeforge/data/ec/train_structures.pkl
+    test_path: enzymeforge/data/ec/test.pkl
+    test_embed_path: enzymeforge/data/ec/test_embeddings.pkl
+    test_struct_path: enzymeforge/data/ec/test_structures.pkl
+    embed_pt_dir: data/enzymeforge/processed/embeddings_pt
+    train_ratio: 0.8
+
+  # Cofactor section kept for backward compatibility with the dataloader,
+  # but features are not consumed (model.use_cofactor: false).
+  cofactor:
+    cache_dir: enzymeforge/data/cofactor_cache
+    features_path: enzymeforge/data/ec/cofactor_features.pkl
+
+  mechsplit:
+    output_dir: enzymeforge/data/mechsplit
+    similarity_threshold: 0.5
+    test_ratio: 0.2
+
+# Evaluation
+evaluate:
+  metrics: [f1_max, macro_f1, auroc, accuracy, top_k]
+  top_k_values: [1, 3, 5]
+
+# Checkpoints — SEPARATE dir so active-site runs do not overwrite baseline
+checkpoint:
+  save_dir: enzymeforge/checkpoints/active_site_mask
+  save_best: true
+
+device: cuda:0
+
+logging:
+  tensorboard_dir: enzymeforge/runs/active_site_mask
+  log_every_n_steps: 10

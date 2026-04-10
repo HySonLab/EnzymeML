@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    name: ruff + pytest (CPU)
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: "pyproject.toml"
+
+      - name: Install project (CPU torch)
+        run: |
+          uv venv
+          # Install CPU-only torch wheel to keep CI fast and cheap.
+          uv pip install --index-strategy unsafe-best-match \
+            torch==2.2.0+cpu \
+            --extra-index-url https://download.pytorch.org/whl/cpu
+          uv pip install -e ".[dev]"
+
+      - name: Ruff check
+        run: uv run ruff check .
+
+      - name: Pytest (fast suite, CPU only)
+        run: uv run pytest -q -m "not gpu and not slow"

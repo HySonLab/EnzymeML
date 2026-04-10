@@ -1,0 +1,26 @@
+# Optional pre-commit hooks. Run `pre-commit install` once to enable them locally.
+#
+# Intentionally does NOT include `ruff format` as a blanket hook: running
+# it repo-wide on existing code would produce a massive diff that collides
+# with in-flight training branches. Format only files you are actively touching.
+# See the Tooling preferences section in CLAUDE.md.
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-merge-conflict
+      - id: check-yaml
+        exclude: '^\.github/'
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.5.7
+    hooks:
+      - id: ruff
+        args: [--no-fix]
+        # Only lint .py files; notebooks are explicitly excluded in pyproject.toml.
+        files: '\.py$'

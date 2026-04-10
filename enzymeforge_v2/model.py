@@ -1,0 +1,268 @@
+"""EnzymeForge v2 predictor — focused on the ForgeAS active-site modality.
+
+This module defines :class:`EnzymeForgeV2Predictor`, a deliberately
+smaller and more focused model than the v1 ``EnzymeForgePredictor``. It
+supports the four modalities required for the v2 ablation table in
+``docs/forgeas_design.md`` §8:
+
+1. **Sequence embeddings** — ProtTrans / ESM-C / ESM-2 features ``[B, L, input_dim]``
+2. **3D structure** — backbone coordinates ``[B, L, 5, 3]`` processed by GearNet
+3. **Cofactor features** (optional) — per-residue ``[B, L, cofactor_dim]`` from AlphaFill
+4. **Active-site features** — per-residue ``[B, L, active_site_dim]`` from ForgeAS
+
+Any subset of modalities 3 and 4 can be disabled via ``use_cofactor`` /
+``use_active_site`` to run the ablation rows (baseline vs cofactor-only
+vs active-site-only vs both).
+
+## Why a new class instead of subclassing v1
+
+The v1 ``EnzymeForgePredictor`` has ~200 LOC of constructor logic handling
+9+ variants (autoregressive head, evidential head, hierarchical head,
+cosine classifier, sparse cofactor encoder, cofactor cross-attention,
+skip connections with optional gating, embedding noise, mixup). For v2
+we want a single focused architecture that does one thing well — fuse
+four modalities and classify EC. Subclassing v1 would drag in all the
+variant branches; writing a fresh class is simpler and clearer.
+
+We DO reuse the shared primitives (:class:`GearNet`,
+:class:`AttentionPooling`, :class:`CrossAttentionBlock`) via import from
+``enzymeforge.models.components``, so there is no code duplication of
+the core building blocks.
+
+## Default config
+
+Defaults mirror the ``enzymeforge`` variant from v1's ``VARIANT_PRESETS``
+(1-step GearNet, 4 attention heads, concat BridgeNet, 0.1 classifier
+dropout) plus the ForgeAS ``active_site_dim=130`` from M6.
+"""
+from __future__ import annotations
+
+from typing import Optional
+
+import torch
+import torch.nn as nn
+
+from enzymeforge.models.components import (
+    AttentionPooling,
+    CrossAttentionBlock,
+    GearNet,
+)
+from enzymeforge_v2.bridgenet_quad import BridgeNetQuadConcat, BridgeNetQuadGated
+
+
+# Default active-site feature dimension — matches ForgeAS §4.8 / M6 FEATURE_WIDTH.
+DEFAULT_ACTIVE_SITE_DIM = 130
+DEFAULT_COFACTOR_DIM = 21
+
+
+class EnzymeForgeV2Predictor(nn.Module):
+    """Four-modality EC number predictor with a ForgeAS active-site branch.
+
+    Parameters
+    ----------
+    input_dim : int
+        Sequence embedding dimension (1024 for ProtTrans, 1152 for ESM-C,
+        1280 for ESM-2 650M).
+    cofactor_dim : int
+        Per-residue cofactor feature dimension. Default 21 (AlphaFill).
+    active_site_dim : int
+        Per-residue ForgeAS feature dimension. Default 130.
+    num_ec_classes : int
+        Number of EC classes (output logits).
+    embed_dim : int
+        Common hidden dimension for all branches + fusion + pooling. Default 256.
+    num_heads : int
+        Number of attention heads in the cross-attention and pooling. Default 4.
+    gearnet_steps : int
+        Number of GearNet message-passing rounds. Default 1 (matches v1 baseline).
+    bridge_type : {"concat", "gated"}
+        BridgeNet fusion variant. Default "concat".
+    bridge_dropout : float
+        Dropout inside the fusion MLP. Default 0.2.
+    classifier_dropout : float
+        Dropout in the final classifier head. Default 0.1.
+    use_cofactor : bool
+        Include the cofactor modality. Default True (v2 ablation row with both).
+    use_active_site : bool
+        Include the active-site modality. Default True (v2 main config).
+    """
+
+    def __init__(
+        self,
+        *,
+        input_dim: int = 1024,
+        cofactor_dim: int = DEFAULT_COFACTOR_DIM,
+        active_site_dim: int = DEFAULT_ACTIVE_SITE_DIM,
+        num_ec_classes: int = 7,
+        embed_dim: int = 256,
+        num_heads: int = 4,
+        gearnet_steps: int = 1,
+        bridge_type: str = "concat",
+        bridge_dropout: float = 0.2,
+        classifier_dropout: float = 0.1,
+        use_cofactor: bool = True,
+        use_active_site: bool = True,
+    ) -> None:
+        super().__init__()
+
+        if not use_cofactor and not use_active_site:
+            # The seq+struct-only baseline doesn't need v2; rely on v1's
+            # ``baseline`` variant instead. Fail loudly rather than building
+            # a degenerate model.
+            raise ValueError(
+                "EnzymeForgeV2Predictor requires at least one of "
+                "use_cofactor / use_active_site to be True. "
+                "For the seq+struct-only baseline, use v1's `baseline` variant."
+            )
+
+        self.input_dim = input_dim
+        self.cofactor_dim = cofactor_dim
+        self.active_site_dim = active_site_dim
+        self.embed_dim = embed_dim
+        self.num_ec_classes = num_ec_classes
+        self.use_cofactor = use_cofactor
+        self.use_active_site = use_active_site
+
+        # --- Per-modality projections into the common hidden dim ---
+        self.embedding_proj = nn.Linear(input_dim, embed_dim)
+        self.structure_proj = nn.Linear(5 * 3, embed_dim)  # 5 backbone atoms × 3 coords
+        self.cofactor_proj: Optional[nn.Linear] = (
+            nn.Linear(cofactor_dim, embed_dim) if use_cofactor else None
+        )
+        self.active_site_proj: Optional[nn.Linear] = (
+            nn.Linear(active_site_dim, embed_dim) if use_active_site else None
+        )
+
+        # --- Structure encoder (GearNet, reused from v1) ---
+        self.gearnet = GearNet(
+            input_dim=embed_dim,
+            hidden_dim=embed_dim,
+            num_steps=gearnet_steps,
+        )
+
+        # --- N-branch BridgeNet fusion ---
+        num_branches = 2  # seq + struct (gearnet output)
+        if use_cofactor:
+            num_branches += 1
+        if use_active_site:
+            num_branches += 1
+        self.num_branches = num_branches
+
+        if bridge_type == "concat":
+            self.bridgenet: nn.Module = BridgeNetQuadConcat(
+                hidden_dim=embed_dim,
+                num_branches=num_branches,
+                dropout=bridge_dropout,
+            )
+        elif bridge_type == "gated":
+            self.bridgenet = BridgeNetQuadGated(
+                hidden_dim=embed_dim,
+                num_branches=num_branches,
+                dropout=bridge_dropout,
+            )
+        else:
+            raise ValueError(
+                f"bridge_type must be 'concat' or 'gated', got {bridge_type!r}"
+            )
+
+        # --- Cross-attention + pooling (reused from v1) ---
+        self.cross_attention = CrossAttentionBlock(embed_dim, num_heads, dropout=0.1)
+        self.attention_pooling = AttentionPooling(
+            embed_dim, num_heads, dropout=0.1
+        )
+
+        # --- EC classifier head ---
+        self.ec_classifier = nn.Sequential(
+            nn.Linear(embed_dim, embed_dim),
+            nn.ReLU(),
+            nn.Dropout(classifier_dropout),
+            nn.Linear(embed_dim, num_ec_classes),
+        )
+
+    # ------------------------------------------------------------------
+    # Forward
+    # ------------------------------------------------------------------
+
+    def forward(
+        self,
+        embeddings: torch.Tensor,
+        structure_feats: torch.Tensor,
+        adj_matrix: torch.Tensor,
+        cofactor_feats: Optional[torch.Tensor] = None,
+        active_site_feats: Optional[torch.Tensor] = None,
+        mask: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
+        """Produce EC class logits.
+
+        Parameters
+        ----------
+        embeddings : Tensor ``[B, L, input_dim]``
+            Sequence embeddings.
+        structure_feats : Tensor ``[B, L, 5, 3]``
+            Backbone coordinates.
+        adj_matrix : Tensor ``[B, L, L]``
+            Residue-residue adjacency for GearNet.
+        cofactor_feats : Tensor ``[B, L, cofactor_dim]`` or None
+            Optional AlphaFill cofactor features. Required if
+            ``use_cofactor=True``.
+        active_site_feats : Tensor ``[B, L, active_site_dim]`` or None
+            ForgeAS per-residue features. Required if
+            ``use_active_site=True``.
+        mask : Tensor ``[B, L]`` bool or None
+            Padding mask (True = real residue). Passed to cross-attention
+            and pooling.
+
+        Returns
+        -------
+        Tensor ``[B, num_ec_classes]`` — EC class logits.
+        """
+        B, L, _ = embeddings.shape
+
+        if self.use_cofactor and cofactor_feats is None:
+            raise ValueError(
+                "cofactor_feats is required when use_cofactor=True"
+            )
+        if self.use_active_site and active_site_feats is None:
+            raise ValueError(
+                "active_site_feats is required when use_active_site=True"
+            )
+
+        # --- Sequence branch ---
+        x_seq = self.embedding_proj(embeddings)                 # [B, L, embed_dim]
+
+        # --- Structure branch: flatten 5 × 3 → 15, project, then GearNet ---
+        struct_flat = structure_feats.reshape(B, L, -1)         # [B, L, 15]
+        x_struct = self.structure_proj(struct_flat)             # [B, L, embed_dim]
+        x_struct = self.gearnet(x_struct, adj_matrix)           # [B, L, embed_dim]
+
+        branches: list[torch.Tensor] = [x_seq, x_struct]
+
+        # --- Optional cofactor branch ---
+        if self.use_cofactor:
+            x_cofactor = self.cofactor_proj(cofactor_feats)     # [B, L, embed_dim]
+            branches.append(x_cofactor)
+
+        # --- Optional active-site branch ---
+        if self.use_active_site:
+            x_active = self.active_site_proj(active_site_feats)  # [B, L, embed_dim]
+            branches.append(x_active)
+
+        # --- N-branch fusion ---
+        fused = self.bridgenet(branches)                         # [B, L, embed_dim]
+
+        # --- Cross-attention over the fused representation ---
+        attn_out = self.cross_attention(fused, mask=mask)        # [B, L, embed_dim]
+
+        # --- Attention pooling to a per-protein vector ---
+        pooled = self.attention_pooling(attn_out, mask=mask)     # [B, embed_dim]
+
+        # --- Classifier head ---
+        logits = self.ec_classifier(pooled)                      # [B, num_ec_classes]
+        return logits
+
+    # ------------------------------------------------------------------
+    # Convenience
+    # ------------------------------------------------------------------
+
+    def num_trainable_parameters(self) -> int:
+        return sum(p.numel() for p in self.parameters() if p.requires_grad)
