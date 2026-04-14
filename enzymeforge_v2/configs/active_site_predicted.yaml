@@ -21,7 +21,7 @@
 # fields) are ignored with a warning. CLI flags override YAML values.
 
 model:
-  input_dim: 1024          # ProtTrans
+  input_dim: 1280          # ESM-2 650M
   cofactor_dim: 21
   active_site_dim: 130     # ForgeAS feature width from M6
   embed_dim: 256
@@ -48,7 +48,7 @@ data:
   clean_records_pkl: data/enzymeforge/processed/clean_records.pkl
   structures_pkl: data/enzymeforge/processed/all_structures.pkl
   cofactors_pkl: data/enzymeforge/processed/all_cofactors.pkl
-  embeddings_pt_dir: data/enzymeforge/processed/embeddings_pt
+  embeddings_pt_dir: data/generated/esm2_650m_pt
 
 misc:
   device: cuda:0
