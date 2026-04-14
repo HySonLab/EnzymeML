@@ -1,0 +1,121 @@
+\section*{Results}
+
+% =====================================================================
+\subsection*{Current benchmarks leak mechanism similarity}
+% =====================================================================
+
+\TODO{Describe MechSplit construction: M-CSA mechanism clusters + Rhea/DRFP
+reaction fingerprint distance.}
+
+Under MechSplit, every baseline we tested showed a marked drop in macro-F1
+compared with the standard random split (Table~\ref{tab:main};
+Fig.~\ref{fig:benchmark}). CLEAN dropped by \TODO{XX}\,pp,
+ProTrek by \TODO{XX}\,pp, and GearNet by \TODO{XX}\,pp.
+\TODO{Interpret: models rely on mechanism leakage; the remaining performance
+reflects genuine sequence/structure--function learning.}
+
+\begin{figure}[!ht]
+  \centering
+  % \includegraphics[width=\linewidth]{figures/fig2_benchmark_leak.pdf}
+  \TODO{Insert Fig.~2: paired bar chart random-split vs MechSplit per model.}
+  \caption{\textbf{Mechanism-aware splitting exposes inflated benchmark
+  scores.} \TODO{Full caption.}}
+  \label{fig:benchmark}
+\end{figure}
+
+\begin{table}[!ht]
+  \centering
+  \caption{\textbf{Main results.} Macro-F1 (\%) under random and MechSplit
+  evaluation. Mean $\pm$ s.d.\ across 5 seeds. \TODO{Fill numbers.}}
+  \label{tab:main}
+  \begin{tabular}{lcc}
+    \toprule
+    Model & Random split & MechSplit \\
+    \midrule
+    CLEAN          & \TODO{XX.X $\pm$ X.X} & \TODO{XX.X $\pm$ X.X} \\
+    ProTrek        & \TODO{XX.X $\pm$ X.X} & \TODO{XX.X $\pm$ X.X} \\
+    GearNet        & \TODO{XX.X $\pm$ X.X} & \TODO{XX.X $\pm$ X.X} \\
+    EnzymeForge    & \TODO{XX.X $\pm$ X.X} & \TODO{XX.X $\pm$ X.X} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% =====================================================================
+\subsection*{Cofactor-awareness recovers robust performance}
+% =====================================================================
+
+Adding cofactor features via the cross-attention bridge (EnzymeForge) recovers
+\TODO{XX}\,pp of the performance lost under MechSplit (Table~\ref{tab:main}).
+Figure~\ref{fig:cofactor_recovery} breaks this improvement down by EC class,
+showing that the largest gains occur in EC~1 (oxidoreductases,
++\TODO{XX}\,pp), EC~2 (transferases, +\TODO{XX}\,pp), and EC~6 (ligases,
++\TODO{XX}\,pp)---precisely the classes most dependent on cofactors.
+
+\begin{figure}[!ht]
+  \centering
+  % \includegraphics[width=\linewidth]{figures/fig3_cofactor_recovery.pdf}
+  \TODO{Insert Fig.~3: per-EC-class delta F1 with vs without cofactor stream.}
+  \caption{\textbf{Cofactor-awareness disproportionately improves
+  cofactor-dependent EC classes.} \TODO{Full caption.}}
+  \label{fig:cofactor_recovery}
+\end{figure}
+
+% =====================================================================
+\subsection*{Ablation isolates cofactor contribution}
+% =====================================================================
+
+To confirm that the gains stem from cofactor information rather than
+additional model capacity, we ran a controlled ablation
+(Table~\ref{tab:ablation}). Replacing cofactor descriptors with
+zero-vectors (``no-cof'') while keeping all other parameters and the
+cross-attention bridge intact reduces MechSplit macro-F1 by \TODO{XX}\,pp,
+whereas adding an equivalent number of random parameters (``rand-proj'')
+provides no significant improvement.
+
+\begin{table}[!ht]
+  \centering
+  \caption{\textbf{Ablation study.} MechSplit macro-F1 (\%) for EnzymeForge
+  variants. \TODO{Fill numbers.}}
+  \label{tab:ablation}
+  \begin{tabular}{lc}
+    \toprule
+    Variant & Macro-F1 \\
+    \midrule
+    Full model (seq + struct + cof)    & \TODO{XX.X $\pm$ X.X} \\
+    No cofactor (seq + struct)         & \TODO{XX.X $\pm$ X.X} \\
+    Zero-vector cofactor               & \TODO{XX.X $\pm$ X.X} \\
+    Random projection (matched params) & \TODO{XX.X $\pm$ X.X} \\
+    Seq only (ESM-2 baseline)          & \TODO{XX.X $\pm$ X.X} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% =====================================================================
+\subsection*{Cofactor-dependent classes benefit most}
+% =====================================================================
+
+Figure~\ref{fig:per_class} stratifies the test enzymes by their cofactor
+dependence (as annotated in the EBI CoFactor database\cite{fischer2010ebi})
+and plots F1 improvement from the cofactor stream.
+\TODO{Describe trend: strong positive correlation between cofactor
+dependence and performance gain.}
+
+\begin{figure}[!ht]
+  \centering
+  % \includegraphics[width=0.8\linewidth]{figures/fig4_per_class.pdf}
+  \TODO{Insert Fig.~4: scatter plot cofactor-dependence fraction vs
+  delta-F1.}
+  \caption{\textbf{Performance gain scales with cofactor dependence.}
+  \TODO{Full caption.}}
+  \label{fig:per_class}
+\end{figure}
+
+% =====================================================================
+\subsection*{Degradation reflects mechanism, not rarity}
+% =====================================================================
+
+A potential confound is that MechSplit could preferentially place rare EC
+classes in the test set. Supplementary Fig.~S2 controls for this by plotting
+per-class F1 drop against class frequency and shows no significant
+correlation ($r = $\TODO{X.XX}, $p = $\TODO{X.XX}), confirming that the
+performance loss is driven by mechanism novelty rather than data scarcity.

@@ -1,0 +1,63 @@
+\documentclass[10pt,a4paper]{article}
+
+% ---- Packages ----
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}                % Times-like font
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage[super,comma,sort&compress]{natbib}
+\usepackage{lineno}
+\usepackage{setspace}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{multirow}
+\usepackage{array}
+
+% ---- Nature MI style tweaks ----
+\linenumbers
+\onehalfspacing
+\captionsetup{font=small,labelfont=bf}
+
+% ---- TODO command ----
+\newcommand{\TODO}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+% ---- Title ----
+\title{%
+  Mechanism-grounded evaluation reveals cofactor-awareness\\
+  as a missing signal in enzyme function prediction%
+}
+
+\author{%
+  Han Le Hoang Ngoc\textsuperscript{1}\\[4pt]
+  \small\textsuperscript{1}HySonLab\\[2pt]
+  \small Correspondence: \texttt{hanlehngoc080601@gmail.com}
+}
+
+\date{}
+
+\begin{document}
+
+\maketitle
+
+% ---- Abstract ----
+\input{sections/abstract}
+
+% ---- Main text (target: <3,000 words) ----
+\input{sections/introduction}
+\input{sections/results}
+\input{sections/discussion}
+
+% ---- Methods ----
+\input{sections/methods}
+
+% ---- References ----
+\small
+\bibliographystyle{naturemag}
+\bibliography{references}
+
+\end{document}
