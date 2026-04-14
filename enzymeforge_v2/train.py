@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import pickle
 import sys
 from dataclasses import asdict, dataclass
@@ -72,7 +73,7 @@ class V2TrainingConfig:
     """
 
     # --- Model ---
-    input_dim: int = 1024
+    input_dim: int = 1280
     cofactor_dim: int = 21
     active_site_dim: int = DEFAULT_ACTIVE_SITE_DIM
     num_ec_classes: Optional[int] = None
@@ -91,6 +92,7 @@ class V2TrainingConfig:
     max_grad_norm: float = 1.0
     batch_size: int = 4
     epochs: int = 10
+    warmup_steps: int = 500
 
     # --- Loss ---
     focal_alpha: float = 0.25
@@ -167,10 +169,20 @@ class EnzymeForgeV2Trainer:
             weight_decay=config.weight_decay,
         )
         self.global_step = 0
+        self._nan_count = 0
+
+    def _warmup_lr(self) -> None:
+        """Apply linear warmup: scale LR from 0 → config.lr over warmup_steps."""
+        if self.config.warmup_steps <= 0 or self.global_step >= self.config.warmup_steps:
+            return
+        scale = self.global_step / self.config.warmup_steps
+        for pg in self.optimizer.param_groups:
+            pg["lr"] = self.config.lr * scale
 
     def step(self, batch: dict[str, Any]) -> V2StepResult:
         """One optimizer step on a single collated batch."""
         self.model.train()
+        self._warmup_lr()
         self.optimizer.zero_grad()
 
         logits = self.model(
@@ -191,6 +203,19 @@ class EnzymeForgeV2Trainer:
             label_smoothing=self.config.label_smoothing,
         )
 
+        loss_val = float(loss.item())
+        if not math.isfinite(loss_val):
+            self._nan_count += 1
+            if self._nan_count <= 5:
+                logger.warning(
+                    "step=%d: NaN/Inf loss detected (count=%d), skipping optimizer update",
+                    self.global_step, self._nan_count,
+                )
+            self.optimizer.zero_grad()
+            self.global_step += 1
+            return V2StepResult(loss=loss_val, batch_size=int(labels.shape[0]),
+                                lr=float(self.optimizer.param_groups[0]["lr"]))
+
         loss.backward()
         if self.config.max_grad_norm > 0:
             nn.utils.clip_grad_norm_(self.model.parameters(), self.config.max_grad_norm)
@@ -198,7 +223,7 @@ class EnzymeForgeV2Trainer:
         self.global_step += 1
 
         return V2StepResult(
-            loss=float(loss.item()),
+            loss=loss_val,
             batch_size=int(labels.shape[0]),
             lr=float(self.optimizer.param_groups[0]["lr"]),
         )
@@ -222,7 +247,7 @@ class EnzymeForgeV2Trainer:
                 )
         return history
 
-    def save_checkpoint(self, path: str | Path) -> None:
+    def save_checkpoint(self, path: str | Path, *, epoch: int = 0) -> None:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         torch.save(
@@ -230,16 +255,19 @@ class EnzymeForgeV2Trainer:
                 "model_state_dict": self.model.state_dict(),
                 "optimizer_state_dict": self.optimizer.state_dict(),
                 "global_step": self.global_step,
+                "epoch": epoch,
                 "config": asdict(self.config),
             },
             path,
         )
 
-    def load_checkpoint(self, path: str | Path) -> None:
+    def load_checkpoint(self, path: str | Path) -> dict:
+        """Load checkpoint and return the full dict (caller can read 'epoch')."""
         ckpt = torch.load(path, map_location=self.device, weights_only=False)
         self.model.load_state_dict(ckpt["model_state_dict"])
         self.optimizer.load_state_dict(ckpt["optimizer_state_dict"])
         self.global_step = int(ckpt.get("global_step", 0))
+        return ckpt
 
 
 # ---------------------------------------------------------------------------
@@ -333,16 +361,15 @@ def evaluate_on_loader(
         tp = int(((preds == c) & (targets == c)).sum().item())
         fp = int(((preds == c) & (targets != c)).sum().item())
         fn = int(((preds != c) & (targets == c)).sum().item())
-        if tp == 0 and (fp == 0 or fn == 0):
-            f1s.append(0.0)
-            continue
+        if tp + fp + fn == 0:
+            continue  # class not present in targets or preds — skip (sklearn-style)
         precision = tp / max(tp + fp, 1)
         recall = tp / max(tp + fn, 1)
         if precision + recall == 0:
             f1s.append(0.0)
         else:
             f1s.append(2 * precision * recall / (precision + recall))
-    macro_f1 = float(np.mean(f1s))
+    macro_f1 = float(np.mean(f1s)) if f1s else 0.0
 
     # Top-k accuracy (k = 1, 3, 5). Clamp k to num_classes so small C
     # doesn't break indexing.
@@ -504,7 +531,7 @@ def _default_config_paths() -> dict[str, Any]:
         "clean_records_pkl": Path("data/enzymeforge/processed/clean_records.pkl"),
         "structures_pkl": Path("data/enzymeforge/processed/all_structures.pkl"),
         "cofactors_pkl": Path("data/enzymeforge/processed/all_cofactors.pkl"),
-        "embeddings_pt_dir": Path("data/enzymeforge/processed/embeddings_pt"),
+        "embeddings_pt_dir": Path("data/generated/esm2_650m_pt"),
         "output_dir": Path("enzymeforge_v2/checkpoints"),
     }
 
@@ -592,6 +619,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     unique_ecs = sorted({r["ec"] for r in recs if "ec" in r})
     config.num_ec_classes = len(unique_ecs)
     logger.info("num_ec_classes inferred from clean_records: %d", config.num_ec_classes)
+
+    # Auto-detect embedding dimension from data (e.g. 1024 ProtTrans, 1152 ESM-C)
+    if records:
+        sample_emb = records[0].load_embedding()
+        config.input_dim = sample_emb.shape[-1]
+        logger.info("input_dim inferred from embeddings: %d", config.input_dim)
 
     dataset = EnzymeForgeV2Dataset(
         records,

@@ -47,37 +47,76 @@ DEFAULT_ACTIVE_SITE_DIM = 130
 class V2Record:
     """Minimal per-protein payload for EnzymeForge v2 training / inference.
 
+    Supports two modes:
+
+    1. **Eager** — all tensors supplied at construction. Used by tests and
+       small in-memory experiments.
+    2. **Lazy** — ``embedding`` and ``adj_matrix`` are ``None`` at
+       construction; ``embedding_path`` holds the on-disk path and
+       :meth:`load_embedding` / :meth:`compute_adj_matrix` hydrate them
+       on demand. This prevents the 36 k × ``[L, input_dim]`` + dense
+       ``[L, L]`` adjacency matrices from residing in RAM simultaneously
+       (the old eager path needed ~80+ GB, well past the 64 GB Slurm cap).
+
+    ``structure`` and ``cofactor`` stay in-memory even in lazy mode — they
+    total ~2 GB for 36 k proteins and are needed at every ``__getitem__``.
+
     Attributes
     ----------
     uniprot_id : str
-        UniProt accession used as the key for the active-site cache
-        lookup.
-    embedding : Tensor ``[L, input_dim]``
-        Sequence embeddings (ProtTrans / ESM-C / ESM-2).
+        UniProt accession used as the key for the active-site cache lookup.
     structure : Tensor ``[L, 5, 3]``
-        Backbone atom coordinates. NaNs are tolerated and produced via
-        the same pipeline as v1 (AlphaFold DB PDBs → numpy → torch).
-    adj_matrix : Tensor ``[L, L]``
-        Residue adjacency. Built via
-        ``enzymeforge.utils.features_extractors.get_adjacency_matrix``
-        or any other source that produces the v1-compatible format.
+        Backbone atom coordinates.
     cofactor : Tensor ``[L, cofactor_dim]``
-        Per-residue AlphaFill cofactor features. Still needed for the
-        ablation rows that include cofactors.
+        Per-residue AlphaFill cofactor features.
     ec_label : int
         Ground-truth EC class index for this protein.
+    embedding : Tensor ``[L, input_dim]`` or None
+        Sequence embeddings. ``None`` in lazy mode.
+    adj_matrix : Tensor ``[L, L]`` or None
+        Residue adjacency. ``None`` in lazy mode (computed on the fly).
+    embedding_path : Path or None
+        On-disk ``{uniprot_id}.pt`` tensor for lazy loading.
+    seq_length : int or None
+        Pre-computed residue count. Required in lazy mode (no embedding
+        to read ``shape[0]`` from).
     """
 
     uniprot_id: str
-    embedding: torch.Tensor
     structure: torch.Tensor
-    adj_matrix: torch.Tensor
     cofactor: torch.Tensor
     ec_label: int
+    embedding: Optional[torch.Tensor] = None
+    adj_matrix: Optional[torch.Tensor] = None
+    embedding_path: Optional[Path] = None
+    seq_length: Optional[int] = None
 
     @property
     def length(self) -> int:
-        return int(self.embedding.shape[0])
+        if self.seq_length is not None:
+            return self.seq_length
+        if self.embedding is not None:
+            return int(self.embedding.shape[0])
+        return int(self.structure.shape[0])
+
+    def load_embedding(self) -> torch.Tensor:
+        """Return the ``[L, input_dim]`` embedding, loading from disk if needed."""
+        if self.embedding is not None:
+            return self.embedding
+        if self.embedding_path is None:
+            raise ValueError(f"V2Record {self.uniprot_id}: no embedding or embedding_path")
+        emb = torch.load(self.embedding_path, map_location="cpu", weights_only=True)
+        L = self.length
+        if emb.shape[0] != L:
+            emb = emb[:L]
+        return emb.to(torch.float32)
+
+    def compute_adj_matrix(self) -> torch.Tensor:
+        """Return the ``[L, L]`` adjacency, computing from structure if needed."""
+        if self.adj_matrix is not None:
+            return self.adj_matrix
+        from enzymeforge.utils.features_extractors import get_adjacency_matrix
+        return get_adjacency_matrix(self.structure.unsqueeze(0))[0]
 
 
 # ---------------------------------------------------------------------------
@@ -157,11 +196,15 @@ class EnzymeForgeV2Dataset(Dataset):
     def __getitem__(self, idx: int) -> dict[str, Any]:
         record = self.records[idx]
         active_site = self._load_active_site(record)
+        # ``load_embedding`` and ``compute_adj_matrix`` return in-memory
+        # tensors in eager mode (tests) and load/compute on-the-fly in
+        # lazy mode (real training). The returned tensors go out of scope
+        # at the end of the DataLoader collate, keeping peak RSS bounded.
         return {
             "uniprot_id": record.uniprot_id,
-            "embedding": record.embedding,
+            "embedding": record.load_embedding(),
             "structure": record.structure,
-            "adj_matrix": record.adj_matrix,
+            "adj_matrix": record.compute_adj_matrix(),
             "cofactor": record.cofactor,
             "active_site": active_site,
             "ec_label": int(record.ec_label),
@@ -191,11 +234,15 @@ class EnzymeForgeV2Dataset(Dataset):
                 f"Active-site cache for {record.uniprot_id} has shape "
                 f"{tuple(tensor.shape)}, expected [L, {self.active_site_dim}]"
             )
-        if tensor.shape[1] != self.active_site_dim:
+        if tensor.shape[1] < self.active_site_dim:
             raise ValueError(
                 f"Active-site cache for {record.uniprot_id} has feature dim "
-                f"{tensor.shape[1]}, expected {self.active_site_dim}"
+                f"{tensor.shape[1]}, expected at least {self.active_site_dim}"
             )
+        # Truncate extra feature columns — allows the full [L, 130] cache
+        # to serve ablation rows that only need the first 2 dims (score + std).
+        if tensor.shape[1] > self.active_site_dim:
+            tensor = tensor[:, : self.active_site_dim]
 
         cache_length = int(tensor.shape[0])
         if cache_length == target_length:
@@ -340,8 +387,6 @@ def build_records_from_pickles(
       ``enzymeforge.utils.features_extractors.get_adjacency_matrix`` on
       each protein's CA coordinates.
     """
-    from enzymeforge.utils.features_extractors import get_adjacency_matrix
-
     with open(clean_records_pkl, "rb") as fh:
         records = pickle.load(fh)
     ec_by_uniprot = {r["entry"]: r["ec"] for r in records if "entry" in r and "ec" in r}
@@ -372,18 +417,27 @@ def build_records_from_pickles(
         else:
             coords = struct_tuple
 
-        embedding = torch.load(emb_path, map_location="cpu", weights_only=True)
         cofactor_feats = cofactors[uid]
         if not torch.is_tensor(cofactor_feats):
             cofactor_feats = torch.as_tensor(cofactor_feats, dtype=torch.float32)
 
-        # Trim all per-residue tensors to the min length.
-        L = min(int(embedding.shape[0]), int(coords.shape[0]), int(cofactor_feats.shape[0]))
-        embedding = embedding[:L].to(torch.float32)
+        # Peek at the embedding length from disk without keeping it
+        # resident. This bounds peak RSS to one embedding at a time
+        # instead of ~60 GB for all 36 k proteins.
+        emb_length = int(torch.load(
+            emb_path, map_location="cpu", weights_only=True
+        ).shape[0])
+
+        # Trim structure and cofactor to the min length.
+        L = min(emb_length, int(coords.shape[0]), int(cofactor_feats.shape[0]))
+        if not torch.is_tensor(coords):
+            coords = torch.as_tensor(coords, dtype=torch.float32)
         coords = coords[:L].to(torch.float32)
         cofactor_feats = cofactor_feats[:L].to(torch.float32)
 
-        adj = get_adjacency_matrix(coords.unsqueeze(0))[0]  # [L, L]
+        # Adjacency is NOT precomputed here — V2Record.compute_adj_matrix()
+        # builds it on the fly inside __getitem__. This saves ~23 GB of
+        # dense [L, L] matrices that would otherwise sit in RAM forever.
 
         ec_str = ec_by_uniprot[uid]
         ec_idx = ec_label_map.get(ec_str)
@@ -397,11 +451,11 @@ def build_records_from_pickles(
         out.append(
             V2Record(
                 uniprot_id=uid,
-                embedding=embedding,
                 structure=coords,
-                adj_matrix=adj,
                 cofactor=cofactor_feats,
                 ec_label=int(ec_idx),
+                embedding_path=emb_path,
+                seq_length=L,
             )
         )
 

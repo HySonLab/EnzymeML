@@ -59,6 +59,8 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
+import pickle
 import sys
 import time
 from dataclasses import asdict, dataclass, replace
@@ -272,6 +274,17 @@ def run_single_row(
         "duration_sec": 0.0,
     }
 
+    # --- Resume: skip rows that already have results ---
+    existing_metrics = row_output / "metrics.json"
+    if existing_metrics.exists():
+        logger.info(
+            "row %s: SKIPPED (metrics.json already exists — delete to re-run)",
+            row.name,
+        )
+        summary["status"] = "skipped_already_done"
+        summary["duration_sec"] = time.time() - start
+        return summary
+
     # --- Enabled / disabled ---
     if not row.enabled and not sweep_config.run_disabled:
         logger.info(
@@ -331,8 +344,21 @@ def run_single_row(
         )
         logger.info("row %s: loaded %d training records", row.name, len(records))
 
-        unique_ec = sorted({r.ec_label for r in records})
-        resolved_config.num_ec_classes = max(len(unique_ec), 1)
+        # num_ec_classes must cover the full label space (all unique ECs
+        # in clean_records.pkl), not just the training subset.  The label
+        # map in build_records_from_pickles assigns indices from 0..N-1
+        # over ALL records, so a training protein can have ec_label >= the
+        # count of unique training labels.
+        with open(sweep_config.clean_records_pkl, "rb") as _fh:
+            _all_recs = pickle.load(_fh)
+        _all_ecs = sorted({r["ec"] for r in _all_recs if "ec" in r})
+        resolved_config.num_ec_classes = len(_all_ecs)
+        del _all_recs, _all_ecs
+
+        # Auto-detect embedding dimension from data (e.g. 1024 ProtTrans, 1152 ESM-C)
+        if records:
+            sample_emb = records[0].load_embedding()
+            resolved_config.input_dim = sample_emb.shape[-1]
 
         active_site_cache_dir = resolved_config.active_site_cache_dir or (
             sweep_config.output_dir / "_empty_cache"
@@ -348,14 +374,37 @@ def run_single_row(
             num_workers=sweep_config.num_workers,
         )
 
-        # --- Train ---
+        # --- Train (with epoch-level resume) ---
         model = resolved_config.new_model()
         trainer = EnzymeForgeV2Trainer(model, resolved_config, device=sweep_config.device)
-        logger.info("row %s: training for %d epochs", row.name, sweep_config.epochs)
+
+        resume_ckpt = row_output / "checkpoint_resume.pt"
+        start_epoch = 0
+        if resume_ckpt.exists():
+            ckpt = trainer.load_checkpoint(resume_ckpt)
+            start_epoch = int(ckpt.get("epoch", 0)) + 1
+            logger.info(
+                "row %s: resumed from epoch %d (global_step=%d)",
+                row.name, start_epoch, trainer.global_step,
+            )
+
+        logger.info(
+            "row %s: training epochs %d-%d",
+            row.name, start_epoch + 1, sweep_config.epochs,
+        )
         history = []
-        for _ in range(sweep_config.epochs):
+        for epoch in range(start_epoch, sweep_config.epochs):
             epoch_hist = trainer.train_epoch(train_loader)
             history.extend(epoch_hist)
+            trainer.save_checkpoint(resume_ckpt, epoch=epoch)
+            if epoch_hist:
+                avg = sum(s.loss for s in epoch_hist if math.isfinite(s.loss)) / max(
+                    sum(1 for s in epoch_hist if math.isfinite(s.loss)), 1
+                )
+                logger.info(
+                    "row %s: epoch %d/%d done, mean loss=%.4f",
+                    row.name, epoch + 1, sweep_config.epochs, avg,
+                )
 
         # --- Evaluate on both splits ---
         eval_results: dict[str, dict[str, float | int]] = {}
@@ -400,7 +449,11 @@ def run_single_row(
 
         # --- Persist ---
         ckpt_path = row_output / "checkpoint.pt"
-        trainer.save_checkpoint(ckpt_path)
+        trainer.save_checkpoint(ckpt_path, epoch=sweep_config.epochs - 1)
+
+        # Remove the resume checkpoint now that training completed
+        if resume_ckpt.exists():
+            resume_ckpt.unlink()
 
         metrics_path = row_output / "metrics.json"
         metrics_path.write_text(json.dumps(
@@ -467,7 +520,7 @@ def _build_cli() -> argparse.ArgumentParser:
     parser.add_argument("--cofactors-pkl", type=Path,
                         default=Path("data/enzymeforge/processed/all_cofactors.pkl"))
     parser.add_argument("--embeddings-pt-dir", type=Path,
-                        default=Path("data/enzymeforge/processed/embeddings_pt"))
+                        default=Path("data/generated/esm2_650m_pt"))
 
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=4)
