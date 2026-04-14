@@ -1,8 +1,44 @@
+# Data & model artifacts
 data/
 prot_t5_xl_uniref50/
-venv/
-.DS_Store
+checkpoints/
+enzymeforge/checkpoints/
+new_enzyme_function_prediction/checkpoints/
+
+# Build artifacts
+*.egg-info/
 __pycache__/
 *.pyc
+*.pyo
+dist/
+build/
+
+# External tools (downloaded, not source)
+dssp-2.0.4/
+new_enzyme_function_prediction/p2rank_2.5.1/
+new_enzyme_function_prediction/p2rank_2.5.1.tar.gz
+
+# Logs & run outputs (ephemeral, reproduced by re-running)
+logs/
+enzymeforge/runs/
+new_enzyme_function_prediction/runs/
+new_enzyme_function_prediction/logs/
+autoresearch/run.log
+*.log
+
+# Scratch / temp files
+*.bak
+*.swp
+*.swo
+*~
+new-28245.fasta
+embedding_log.txt
+
+# Environment & IDE
+venv/
+.venv/
+.DS_Store
 .ipynb_checkpoints/
 node_modules/
+.claude/settings.json
+uv.lock
