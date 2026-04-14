@@ -7,7 +7,9 @@ Components:
     - CofactorAwarePooling: Attention-weighted pooling conditioned on cofactor
     - SparseCofactorEncoder: Sparse-aware per-type discriminative encoding
     - HierarchicalECHead: 4-level hierarchical EC classifier (Issue #8)
+    - AutoregressiveECHead: MAPred-style cascaded EC prediction (digit-by-digit)
     - CosineClassifier: Normalized classifier for long-tail recognition (Kang et al., ICLR 2020)
+    - EvidentialClassifier: Dirichlet-based evidential head for uncertainty quantification
 """
 
 import torch
@@ -57,14 +59,51 @@ class GearNet(nn.Module):
 # Attention
 # ---------------------------------------------------------------------------
 
+class AttentionPooling(nn.Module):
+    """Learned attention pooling over residue features.
+
+    Uses a single learned query vector that attends to all residue positions
+    via scaled dot-product attention, producing a fixed-size [B, D] output.
+    Unlike mean pooling, this preserves discriminative per-residue signal
+    by learning which positions matter for classification.
+
+    Reference: Lee et al., "Set Transformer", ICML 2019 (PMA block).
+    """
+
+    def __init__(self, embed_dim, num_heads=4, dropout=0.1):
+        super().__init__()
+        self.query = nn.Parameter(torch.randn(1, 1, embed_dim) * 0.02)
+        self.attn = nn.MultiheadAttention(
+            embed_dim, num_heads, dropout=dropout, batch_first=True,
+        )
+        self.norm = nn.LayerNorm(embed_dim)
+
+    def forward(self, x, mask=None):
+        """
+        Args:
+            x: Residue features ``[B, L, D]``.
+            mask: Boolean mask ``[B, L]`` (True = valid).
+
+        Returns:
+            Pooled features ``[B, D]``.
+        """
+        B = x.size(0)
+        q = self.query.expand(B, -1, -1)  # [B, 1, D]
+        key_padding_mask = ~mask if mask is not None else None
+        out, _ = self.attn(q, x, x, key_padding_mask=key_padding_mask)
+        out = self.norm(out.squeeze(1))  # [B, D]
+        return out
+
+
 class CrossAttentionBlock(nn.Module):
     """Transformer encoder layer used as a self-attention mechanism."""
 
-    def __init__(self, embed_dim, num_heads):
+    def __init__(self, embed_dim, num_heads, dropout=None):
         super(CrossAttentionBlock, self).__init__()
-        self.attn = nn.TransformerEncoderLayer(
-            d_model=embed_dim, nhead=num_heads, batch_first=True
-        )
+        kwargs = dict(d_model=embed_dim, nhead=num_heads, batch_first=True)
+        if dropout is not None:
+            kwargs["dropout"] = dropout
+        self.attn = nn.TransformerEncoderLayer(**kwargs)
 
     def forward(self, x, mask=None):
         key_padding_mask = ~mask if mask is not None else None
@@ -207,7 +246,7 @@ class CofactorAwarePooling(nn.Module):
         attn_scores = (q * k).sum(dim=-1) * self.scale  # [B, L]
 
         if mask is not None:
-            attn_scores = attn_scores.masked_fill(~mask, float("-inf"))
+            attn_scores = attn_scores.masked_fill(~mask, -6e4)
 
         attn_weights = torch.softmax(attn_scores, dim=-1)  # [B, L]
         pooled = (attn_weights.unsqueeze(-1) * residue_feats).sum(dim=1)  # [B, D]
@@ -393,6 +432,143 @@ class HierarchicalECHead(nn.Module):
         return outputs
 
 
+class AutoregressiveECHead(nn.Module):
+    """Dual-flow autoregressive EC classifier (HIT-EC + MAPred hybrid).
+
+    Combines two prediction flows following HIT-EC (Nature Comms 2026):
+
+    **Local flow** (MAPred-style): Predicts L1 → L2|L1 → L3|L2 → L4|L3
+    sequentially, masking invalid children at each level.  Uses teacher
+    forcing during training, autoregressive argmax at inference.
+
+    **Global flow** (HIT-EC-style): Predicts each level independently
+    from the pooled features — no cascade.  Provides a fallback that
+    prevents error propagation and keeps the validation loss finite.
+
+    The final ``logits`` key blends both flows via a learned gate:
+        ``logits = gate * local_L4 + (1 - gate) * global_L4``
+
+    References:
+        - HIT-EC (Nature Comms 2026): dual local/global flows, masked loss
+        - MAPred (Bioinformatics 2025): autoregressive digit prediction
+
+    Args:
+        input_dim: Pooled feature dimension.
+        ec_level_sizes: ``(num_L1, num_L2, num_L3, num_L4)`` class counts.
+        ec_tree: Dict of pre-built hierarchy tensors.
+        dropout: Dropout rate in level heads.
+        parent_embed_dim: Dimension of parent embedding for local flow.
+    """
+
+    def __init__(self, input_dim, ec_level_sizes, ec_tree, dropout=0.1,
+                 parent_embed_dim=64):
+        super(AutoregressiveECHead, self).__init__()
+        self.ec_level_sizes = ec_level_sizes
+        self.num_levels = len(ec_level_sizes)
+
+        # Parent→children boolean masks
+        self.register_buffer('child_mask_l1l2', ec_tree['child_mask_l1l2'])
+        self.register_buffer('child_mask_l2l3', ec_tree['child_mask_l2l3'])
+        self.register_buffer('child_mask_l3l4', ec_tree['child_mask_l3l4'])
+        self.register_buffer('full_to_levels', ec_tree['full_to_levels'])
+
+        # ---- Local flow (cascaded, parent-conditioned) ----
+        self.local_level1 = nn.Sequential(
+            nn.Linear(input_dim, input_dim // 2),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(input_dim // 2, ec_level_sizes[0]),
+        )
+        self.parent_embeddings = nn.ModuleList([
+            nn.Embedding(ec_level_sizes[i], parent_embed_dim)
+            for i in range(self.num_levels - 1)
+        ])
+        self.local_heads = nn.ModuleList()
+        for i in range(1, self.num_levels):
+            self.local_heads.append(nn.Sequential(
+                nn.Linear(input_dim + parent_embed_dim, input_dim // 2),
+                nn.GELU(),
+                nn.Dropout(dropout),
+                nn.Linear(input_dim // 2, ec_level_sizes[i]),
+            ))
+
+        # ---- Global flow (independent per-level, no cascade) ----
+        self.global_heads = nn.ModuleList()
+        for i in range(self.num_levels):
+            self.global_heads.append(nn.Sequential(
+                nn.Linear(input_dim, input_dim // 2),
+                nn.GELU(),
+                nn.Dropout(dropout),
+                nn.Linear(input_dim // 2, ec_level_sizes[i]),
+            ))
+
+        # No fusion gate — HIT-EC keeps local/global flows separate.
+        # Local flow → metrics (hierarchy-constrained argmax).
+        # Global flow → auxiliary loss (always finite, prevents cascade).
+
+    def _child_mask(self, level_idx):
+        """Return the parent→child boolean mask for level_idx → level_idx+1."""
+        return (self.child_mask_l1l2, self.child_mask_l2l3,
+                self.child_mask_l3l4)[level_idx]
+
+    def forward(self, pooled_feats, target_ec=None):
+        """Predict EC numbers via dual local+global flows.
+
+        Args:
+            pooled_feats: Pooled protein representation ``[B, D]``.
+            target_ec: Full EC class indices ``[B]`` for teacher forcing
+                (local flow, training).  ``None`` → autoregressive.
+
+        Returns:
+            Dict with:
+                ``level_1`` … ``level_4``: local-flow masked logits
+                    (for per-level metrics).
+                ``global_level_1`` … ``global_level_4``: global-flow logits
+                    (for loss, always finite).
+                ``logits``: gated blend of local + global at L4
+                    (for flat metrics / checkpoint selection).
+        """
+        outputs = {}
+        pooled_feats = pooled_feats.float()
+
+        # ---- Global flow (always runs, always finite) ----
+        for lvl in range(self.num_levels):
+            g_logits = self.global_heads[lvl](pooled_feats)
+            outputs[f'global_level_{lvl + 1}'] = g_logits
+
+        # ---- Local flow (cascaded with masking) ----
+        if target_ec is not None:
+            teacher = self.full_to_levels[target_ec]          # [B, 4]
+        else:
+            teacher = None
+
+        # Level 1 (shared between flows — no masking needed)
+        l1_logits = self.local_level1(pooled_feats)
+        outputs['level_1'] = l1_logits
+
+        parent_idx = teacher[:, 0] if teacher is not None else l1_logits.argmax(-1)
+
+        # Levels 2-4
+        for lvl in range(1, self.num_levels):
+            parent_embed = self.parent_embeddings[lvl - 1](parent_idx)
+            level_input = torch.cat([pooled_feats, parent_embed], dim=-1)
+            level_logits = self.local_heads[lvl - 1](level_input)
+
+            # Mask invalid children with large negative (not -inf, to preserve gradients)
+            mask = self._child_mask(lvl - 1)[parent_idx]
+            level_logits = level_logits.masked_fill(~mask, -6e4)
+
+            outputs[f'level_{lvl + 1}'] = level_logits
+
+            if lvl < self.num_levels - 1:
+                parent_idx = (teacher[:, lvl] if teacher is not None
+                              else level_logits.argmax(-1))
+
+        # logits = local flow L4 (hierarchy-constrained, used for metrics)
+        outputs['logits'] = outputs[f'level_{self.num_levels}']
+        return outputs
+
+
 class CosineClassifier(nn.Module):
     """Cosine similarity classifier for long-tail recognition.
 
@@ -410,7 +586,7 @@ class CosineClassifier(nn.Module):
         temperature: Initial temperature (learnable). Higher = softer distribution.
     """
 
-    def __init__(self, input_dim, num_classes, temperature=0.05):
+    def __init__(self, input_dim, num_classes, temperature=0.1):
         super(CosineClassifier, self).__init__()
         self.weight = nn.Parameter(torch.randn(num_classes, input_dim))
         nn.init.kaiming_uniform_(self.weight)
@@ -430,5 +606,52 @@ class CosineClassifier(nn.Module):
         # temperature = exp(log_temperature) to keep it positive
         temp = self.temperature.exp().clamp(min=1e-4)
         return torch.mm(x_norm, w_norm.t()) / temp
+
+
+class EvidentialClassifier(nn.Module):
+    """Dirichlet-based evidential classifier for uncertainty quantification.
+
+    Replaces standard softmax with a Dirichlet distribution over class
+    probabilities, providing calibrated epistemic vs aleatoric uncertainty
+    without ensemble overhead.  Output concentration parameters ``alpha``
+    encode evidence: higher alpha = more confident.
+
+    Inspired by HIT-EC (Nat Comm 2026) evidential deep learning for
+    trustworthy EC prediction.  First combination with cofactor-aware
+    multimodal features.
+
+    Args:
+        input_dim: Feature dimension.
+        num_classes: Number of output classes.
+        dropout: Dropout rate before output projection.
+    """
+
+    def __init__(self, input_dim, num_classes, dropout=0.1):
+        super(EvidentialClassifier, self).__init__()
+        self.head = nn.Sequential(
+            nn.Linear(input_dim, input_dim // 2),
+            nn.ReLU(),
+            nn.Dropout(dropout),
+            nn.Linear(input_dim // 2, num_classes),
+        )
+
+    def forward(self, x):
+        """Compute Dirichlet concentration parameters.
+
+        Args:
+            x: Pooled features ``[B, D]``.
+
+        Returns:
+            Dict with:
+                ``alpha``: Concentration parameters ``[B, C]`` (all > 1).
+                ``logits``: Pseudo-logits (log(alpha)) for metric compatibility.
+        """
+        # ReLU + 1 ensures alpha > 1 (uniform Dirichlet prior)
+        evidence = torch.relu(self.head(x))
+        alpha = evidence + 1.0
+        return {
+            "alpha": alpha,
+            "logits": torch.log(alpha),  # for argmax-based metrics
+        }
 
 

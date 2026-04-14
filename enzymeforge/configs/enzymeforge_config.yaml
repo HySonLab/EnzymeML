@@ -21,6 +21,7 @@ model:
   use_cofactor: true
   bridge_dropout: 0.2
   classifier_dropout: 0.1
+  evidential_head: false  # Proposal 4: EDL uncertainty head (false = disabled)
 
 # Training
 train:
@@ -36,8 +37,23 @@ train:
   loss_type: focal  # focal, sigmoid_bce (ProteInfer-style), or supcon (contrastive)
   focal_loss_alpha: 0.25
   focal_loss_gamma: 2.0
+  # Autoregressive dual-flow loss settings (HIT-EC aligned)
+  ar_global_weight: 0.6       # global flow weight (HIT-EC uses beta=0.59)
+  ar_level_weights: [0.25, 0.25, 0.25, 0.25]  # equal per-level (HIT-EC design)
   stage2_epochs: 5  # classifier retraining epochs (Kang et al., ICLR 2020)
   seed: 42
+  # --- Literature-grounded improvements (all disabled by default) ---
+  # Proposal 1: Mechanism-level contrastive loss (MechCon)
+  # Weight for MechCon loss in composite: loss = (1-w)*focal + w*mechcon
+  mechcon_weight: 0.0        # 0.0 = disabled; try 0.2 for experiments
+  mechcon_temperature: 0.07  # contrastive temperature
+  # Proposal 2: Cofactor-conditioned focal loss (CofFocal)
+  cofactor_conditioned_focal: false  # true to enable per-sample gamma
+  cofocal_gamma_no_cof: 3.0         # gamma for cofactor-absent samples
+  # Proposal 3: EC-hierarchy-aware label smoothing
+  hierarchy_smooth_eps: 0.0  # 0.0 = disabled; try 0.1 for experiments
+  # Proposal 4: Evidential deep learning (set model.evidential_head: true)
+  edl_annealing_epochs: 10   # KL annealing schedule
 
 # Learning rate schedule
 scheduler:

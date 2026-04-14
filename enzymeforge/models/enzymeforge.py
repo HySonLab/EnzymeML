@@ -3,12 +3,15 @@ import torch.nn as nn
 
 from enzymeforge.models.components import (
     GearNet,
+    AttentionPooling,
     CrossAttentionBlock,
     CofactorCrossAttention,
     CofactorAwarePooling,
     SparseCofactorEncoder,
     HierarchicalECHead,
+    AutoregressiveECHead,
     CosineClassifier,
+    EvidentialClassifier,
 )
 
 
@@ -107,9 +110,10 @@ VARIANT_PRESETS = {
         "bridge_type": "concat",
         "use_cofactor": False,
         "bridge_dropout": 0.2,
-        "classifier_dropout": 0.1,
+        "classifier_dropout": 0.2,
         "hierarchical_head": False,
         "cofactor_dropout": 0.0,
+        "mixup_alpha": 0.2,
     },
     # Proposal Section 4: EnzymeForge (baseline + cofactor only)
     "enzymeforge": {
@@ -194,6 +198,37 @@ VARIANT_PRESETS = {
     },
 }
 
+# Suffix ``_ar`` can be appended to any variant name to enable the
+# MAPred-style autoregressive cascaded head.  For example,
+# ``"enzymeforge_v3_crossattn_ar"`` uses the v3_crossattn backbone
+# with autoregressive EC prediction (L1→L2|L1→L3|L2→L4|L3).
+
+
+def _resolve_variant(name):
+    """Resolve a variant name, stripping the ``_ar`` suffix if present.
+
+    Returns ``(preset_dict, is_autoregressive)``.
+    """
+    if name in VARIANT_PRESETS:
+        preset = dict(VARIANT_PRESETS[name])  # shallow copy
+        return preset, preset.get("autoregressive_head", False)
+
+    if name.endswith("_ar"):
+        base = name[:-3]
+        if base in VARIANT_PRESETS:
+            preset = dict(VARIANT_PRESETS[base])
+            # Override heads: disable flat/hierarchical/cosine, enable AR
+            preset["autoregressive_head"] = True
+            preset["hierarchical_head"] = False
+            preset.pop("cosine_classifier", None)
+            return preset, True
+
+    raise ValueError(
+        f"Unknown variant '{name}'. "
+        f"Choose from: {list(VARIANT_PRESETS.keys())} "
+        f"(append '_ar' for autoregressive, e.g. 'enzymeforge_ar')"
+    )
+
 
 class EnzymeForgePredictor(nn.Module):
     """EC number predictor with configurable architecture variants.
@@ -225,6 +260,9 @@ class EnzymeForgePredictor(nn.Module):
         cofactor_cross_attention: "none" or "cross_attention".
         cofactor_aware_pooling: Use CofactorAwarePooling instead of masked mean.
         ec_level_sizes: EC hierarchy level sizes for hierarchical head.
+        embed_noise_std: Gaussian noise std added to embeddings during training (0=off).
+        crossattn_dropout: Explicit dropout for CrossAttentionBlock (None=PyTorch default).
+        use_skip_gate: Gate the skip connection with a learned scalar.
     """
 
     def __init__(self, input_dim=1152, cofactor_dim=21, num_ec_classes=7,
@@ -235,17 +273,15 @@ class EnzymeForgePredictor(nn.Module):
                  hierarchical_head=False, cofactor_dropout=0.0,
                  cofactor_cross_attention="none", cofactor_aware_pooling=False,
                  ec_level_sizes=None, mixup_alpha=0.0,
-                 use_structure=True, cosine_classifier=False):
+                 use_structure=True, cosine_classifier=False,
+                 autoregressive_head=False, ec_tree=None,
+                 embed_noise_std=0.0, crossattn_dropout=None,
+                 use_skip_gate=False, evidential_head=False):
         super(EnzymeForgePredictor, self).__init__()
 
         # Apply variant preset if specified
         if variant is not None:
-            if variant not in VARIANT_PRESETS:
-                raise ValueError(
-                    f"Unknown variant '{variant}'. "
-                    f"Choose from: {list(VARIANT_PRESETS.keys())}"
-                )
-            preset = VARIANT_PRESETS[variant]
+            preset, autoregressive_head = _resolve_variant(variant)
             embed_dim = preset["embed_dim"]
             num_heads = preset["num_heads"]
             gearnet_steps = preset["gearnet_steps"]
@@ -261,6 +297,10 @@ class EnzymeForgePredictor(nn.Module):
             mixup_alpha = preset.get("mixup_alpha", 0.0)
             use_structure = preset.get("use_structure", True)
             cosine_classifier = preset.get("cosine_classifier", False)
+            embed_noise_std = preset.get("embed_noise_std", embed_noise_std)
+            crossattn_dropout = preset.get("crossattn_dropout", crossattn_dropout)
+            use_skip_gate = preset.get("use_skip_gate", use_skip_gate)
+            evidential_head = preset.get("evidential_head", evidential_head)
 
         self.use_cofactor = use_cofactor
         self.use_structure = use_structure
@@ -268,9 +308,12 @@ class EnzymeForgePredictor(nn.Module):
         self.cofactor_dropout_p = cofactor_dropout
         self.use_sparse_cofactor = sparse_cofactor
         self.use_hierarchical_head = hierarchical_head
+        self.use_autoregressive_head = autoregressive_head
         self.cofactor_cross_attention_type = cofactor_cross_attention
         self.use_cofactor_aware_pooling = cofactor_aware_pooling
         self.mixup_alpha = mixup_alpha
+        self.embed_noise_std = embed_noise_std
+        self.use_skip_gate = use_skip_gate
 
         # Determine number of active branches for BridgeNet
         num_branches = sum([True, use_structure, use_cofactor])
@@ -313,7 +356,7 @@ class EnzymeForgePredictor(nn.Module):
                 dropout=bridge_dropout,
             )
 
-        self.cross_attention = CrossAttentionBlock(embed_dim, num_heads)
+        self.cross_attention = CrossAttentionBlock(embed_dim, num_heads, dropout=crossattn_dropout)
 
         # Cofactor cross-attention
         if use_cofactor and cofactor_cross_attention == "cross_attention":
@@ -323,14 +366,48 @@ class EnzymeForgePredictor(nn.Module):
         else:
             self.cofactor_cross_attn = None
 
+        # Attention pooling (replaces mean pooling to prevent feature collapse)
+        self.attention_pooling = AttentionPooling(
+            embed_dim, num_heads=num_heads, dropout=classifier_dropout,
+        )
+
+        # Skip projection: pool raw embeddings FIRST (preserves diversity),
+        # then project to embed_dim. Order matters: mean(proj(x)) collapses,
+        # but proj(mean(x)) preserves pre-trained signal.
+        self.skip_proj = nn.Linear(input_dim, embed_dim)
+        if use_skip_gate:
+            self.skip_gate = nn.Parameter(torch.tensor(0.1))
+        else:
+            self.skip_gate = None
+
         # Cofactor-aware pooling: attention-weighted by cofactor context
         if use_cofactor and cofactor_aware_pooling:
             self.cofactor_pooling = CofactorAwarePooling(embed_dim)
         else:
             self.cofactor_pooling = None
 
-        # Classification head (hierarchical, cosine, or flat)
-        if hierarchical_head and ec_level_sizes is not None:
+        # Classification head (autoregressive, hierarchical, evidential, cosine, or flat)
+        self.autoregressive_head_module = None
+        self.evidential_head_module = None
+        if autoregressive_head and ec_tree is not None and ec_level_sizes is not None:
+            self.ec_classifier = None
+            self.hierarchical_head = None
+            self.autoregressive_head_module = AutoregressiveECHead(
+                input_dim=embed_dim,
+                ec_level_sizes=ec_level_sizes,
+                ec_tree=ec_tree,
+                dropout=classifier_dropout,
+            )
+        elif evidential_head:
+            self.ec_classifier = None
+            self.hierarchical_head = None
+            self.cosine_head = None
+            self.evidential_head_module = EvidentialClassifier(
+                input_dim=embed_dim,
+                num_classes=num_ec_classes,
+                dropout=classifier_dropout,
+            )
+        elif hierarchical_head and ec_level_sizes is not None:
             self.ec_classifier = None
             self.hierarchical_head = HierarchicalECHead(
                 input_dim=embed_dim,
@@ -360,7 +437,7 @@ class EnzymeForgePredictor(nn.Module):
             )
 
     def forward(self, embeddings, structure_feats, adj_matrix, cofactor_feats,
-                mask=None, return_features=False):
+                mask=None, return_features=False, target_ec=None):
         """Forward pass producing EC class logits.
 
         Args:
@@ -369,13 +446,19 @@ class EnzymeForgePredictor(nn.Module):
             adj_matrix: Residue adjacency matrix [B, L, L].
             cofactor_feats: Per-residue cofactor features [B, L, cofactor_dim].
             mask: Boolean padding mask [B, L], True for real residues.
+            target_ec: Ground-truth EC class indices [B] for teacher forcing
+                in autoregressive mode.  None → autoregressive inference.
 
         Returns:
             EC class logits [B, num_ec_classes] (flat head), or
-            dict of level logits (hierarchical head).
+            dict of level logits (hierarchical / autoregressive head).
         """
         B, L, _ = embeddings.shape
         struct_flat = structure_feats.reshape(B, L, -1)  # [B, L, 15]
+
+        # Embedding noise (feature-space augmentation for deterministic pre-trained embeddings)
+        if self.training and self.embed_noise_std > 0:
+            embeddings = embeddings + torch.randn_like(embeddings) * self.embed_noise_std
 
         # Sequence encoding
         x_seq = self.embedding_proj(embeddings)
@@ -425,21 +508,37 @@ class EnzymeForgePredictor(nn.Module):
                 attn_out, x_cofactor, mask=mask,
             )
 
-        # Pooling: cofactor-aware attention pooling or masked mean
-        if self.cofactor_pooling is not None and x_cofactor is not None:
-            pooled = self.cofactor_pooling(attn_out, x_cofactor, mask=mask)
-        elif mask is not None:
+        # Pooling: always use AttentionPooling (cofactor signal already
+        # integrated via CofactorCrossAttention above)
+        pooled = self.attention_pooling(attn_out, mask=mask)
+
+        # Residual skip: pool RAW pre-trained embeddings FIRST (diverse),
+        # then project to embed_dim. This preserves the pre-trained signal
+        # that GearNet/BridgeNet/CrossAttention layers wash out at init.
+        if mask is not None:
             mask_float = mask.unsqueeze(-1).float()
-            masked_out = attn_out * mask_float
-            pooled = masked_out.sum(dim=1) / mask.sum(dim=1, keepdim=True).clamp(min=1).float()
+            raw_pooled = (embeddings * mask_float).sum(dim=1) / mask.sum(dim=1, keepdim=True).clamp(min=1).float()
         else:
-            pooled = attn_out.mean(dim=1)
+            raw_pooled = embeddings.mean(dim=1)
+        skip_feat = self.skip_proj(raw_pooled)
+        if self.skip_gate is not None:
+            pooled = pooled + torch.sigmoid(self.skip_gate) * skip_feat
+        else:
+            pooled = pooled + skip_feat
 
         # Return pooled features for contrastive learning
         if return_features:
             return pooled
 
         # Classification
+        if self.autoregressive_head_module is not None:
+            # Caller controls teacher forcing: pass target_ec for loss,
+            # omit for autoregressive inference metrics.
+            return self.autoregressive_head_module(pooled, target_ec=target_ec)
+
+        if self.evidential_head_module is not None:
+            return self.evidential_head_module(pooled)
+
         if self.hierarchical_head is not None:
             outputs = self.hierarchical_head(pooled)
             logits = outputs.get("logits")
