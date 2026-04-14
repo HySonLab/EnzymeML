@@ -1,0 +1,53 @@
+\section*{Introduction}
+
+% --- Paragraph 1: EC prediction importance ---
+Assigning Enzyme Commission (EC) numbers to proteins is a cornerstone task in
+computational biology, underpinning genome annotation, metabolic
+reconstruction, and biocatalyst discovery\cite{webb1992enzyme}.
+\TODO{1--2 sentences on scale: $N$ million sequences in UniProt lack
+experimental EC annotation.}
+Because experimental characterisation is slow and expensive, accurate
+computational prediction of EC numbers has become indispensable.
+
+% --- Paragraph 2: Current approaches ---
+Recent methods have reframed EC prediction as a representation-learning
+problem. Contrastive-learning approaches such as CLEAN\cite{yu2023enzyme}
+match query sequences against EC-specific prototypes, while multimodal models
+like ProTrek\cite{su2024protrek} and structure-aware encoders like
+GearNet\cite{zhang2023protein} leverage three-dimensional information.
+\TODO{Add 1 sentence on reported accuracy levels under standard splits
+(>95\% on EC-40/EC-50).}
+
+% --- Paragraph 3: Benchmark leakage problem ---
+However, these performance figures may be optimistic. Standard random or
+sequence-identity splits can place enzymes that share the same catalytic
+mechanism into both training and test partitions, allowing models to succeed
+by memorising mechanistic motifs rather than learning generalisable
+function--structure relationships.
+\TODO{Concrete example: two PLP-dependent aminotransferases from different
+folds landing in train/test under 40\% identity cutoff.}
+This \emph{mechanism leakage} has not been systematically quantified.
+
+% --- Paragraph 4: Cofactor blind spot ---
+A related blind spot concerns cofactors. Many enzyme classes---including
+oxidoreductases (EC~1), transferases (EC~2), and ligases (EC~6)---depend on
+small-molecule cofactors (NAD$^+$, PLP, ATP, CoA) whose identity is
+essential for catalytic specificity\cite{fischer2010ebi}. Yet no current EC
+predictor explicitly encodes cofactor information, treating it as latent
+signal that must be inferred indirectly from sequence or structure.
+
+% --- Paragraph 5: Our contributions ---
+In this work we make two complementary contributions.
+\textbf{First}, we construct \textbf{MechSplit}, a mechanism-aware benchmark
+that splits enzymes using M-CSA\cite{ribeiro2018mechanism} catalytic
+annotations and Rhea\cite{lombardot2019rhea} reaction fingerprints
+(DRFP\cite{probst2022reaction}), and show that all tested baselines suffer
+large performance drops (\TODO{XX}\,pp macro-F1).
+\textbf{Second}, we present \textbf{EnzymeForge}, a three-stream architecture
+that fuses sequence (ESM-2\cite{lin2023evolutionary}), structure
+(GearNet\cite{zhang2023protein}), and cofactor (AlphaFill\cite{hekkelman2023alphafill})
+features via cross-attention, recovering \TODO{XX}\,pp of the lost
+performance with the largest gains in cofactor-dependent classes.
+Together, these advances establish a more rigorous evaluation standard and
+demonstrate that cofactor-awareness is a missing but recoverable signal in
+enzyme function prediction.

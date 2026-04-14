@@ -1,0 +1,150 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage[super,comma,sort&compress]{natbib}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{longtable}
+
+\newcommand{\TODO}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thesection}{S\arabic{section}}
+
+\title{Supplementary Information:\\
+  Mechanism-grounded evaluation reveals cofactor-awareness\\
+  as a missing signal in enzyme function prediction}
+
+\author{Han Le Hoang Ngoc}
+\date{}
+
+\begin{document}
+\maketitle
+
+% =====================================================================
+\section{MechSplit construction details}
+\label{sec:supp_mechsplit}
+% =====================================================================
+
+\TODO{Detailed description of M-CSA mechanism clusters, Rhea reaction
+mapping, DRFP computation parameters, agglomerative clustering linkage and
+distance threshold selection. Include flowchart (Fig.~S1).}
+
+\begin{figure}[!ht]
+  \centering
+  % \includegraphics[width=\linewidth]{figures/figS1_mechsplit_pipeline.pdf}
+  \TODO{Insert Fig.~S1: MechSplit pipeline flowchart.}
+  \caption{\textbf{MechSplit construction pipeline.}}
+  \label{fig:supp_mechsplit}
+\end{figure}
+
+% =====================================================================
+\section{Frequency vs.\ degradation control}
+\label{sec:supp_freq}
+% =====================================================================
+
+\TODO{Scatter plot of per-class F1 drop (random $\to$ MechSplit) vs class
+frequency. Report Spearman $\rho$ and $p$-value. Confirm no significant
+correlation.}
+
+\begin{figure}[!ht]
+  \centering
+  % \includegraphics[width=0.7\linewidth]{figures/figS2_freq_vs_drop.pdf}
+  \TODO{Insert Fig.~S2.}
+  \caption{\textbf{Performance degradation is not driven by class rarity.}}
+  \label{fig:supp_freq}
+\end{figure}
+
+% =====================================================================
+\section{AlphaFill cofactor coverage analysis}
+\label{sec:supp_alphafill}
+% =====================================================================
+
+\TODO{Report fraction of dataset with AlphaFill cofactor annotations. Break
+down by EC top-level class. Discuss missing-cofactor fallback strategy and
+its effect on performance.}
+
+% =====================================================================
+\section{Cofactor descriptor details}
+\label{sec:supp_cofactor_desc}
+% =====================================================================
+
+\TODO{Full list of cofactor SMILES in the curated dictionary. Morgan
+fingerprint parameters. RDKit descriptor list. One-hot class definitions.
+Dimensionality breakdown table.}
+
+% =====================================================================
+\section{Model architecture details}
+\label{sec:supp_arch}
+% =====================================================================
+
+\TODO{Full architecture diagram (Fig.~S3). Layer dimensions, activation
+functions, dropout rates, FiLM conditioning equations. Parameter count
+breakdown by stream and bridge.}
+
+\begin{figure}[!ht]
+  \centering
+  % \includegraphics[width=\linewidth]{figures/figS3_architecture.pdf}
+  \TODO{Insert Fig.~S3: detailed architecture diagram.}
+  \caption{\textbf{EnzymeForge architecture.}}
+  \label{fig:supp_arch}
+\end{figure}
+
+% =====================================================================
+\section{Hyperparameter sensitivity}
+\label{sec:supp_hparam}
+% =====================================================================
+
+\TODO{Grid/random search results for key hyperparameters: learning rate,
+focal loss $\gamma$, number of cross-attention layers, number of attention
+heads, cofactor descriptor dimensionality. Include Table~S1.}
+
+% =====================================================================
+\section{Per-class performance tables}
+\label{sec:supp_perclass}
+% =====================================================================
+
+\TODO{Full per-EC-class F1 table for all models under both random and
+MechSplit splits. Include Table~S2 (could be multi-page longtable).}
+
+% =====================================================================
+\section{Confusion matrices}
+\label{sec:supp_confusion}
+% =====================================================================
+
+\TODO{Confusion matrices at EC level 1 for EnzymeForge vs best baseline
+under MechSplit (Fig.~S4a,b). Highlight off-diagonal entries that improve
+with cofactor stream.}
+
+% =====================================================================
+\section{Training convergence}
+\label{sec:supp_convergence}
+% =====================================================================
+
+\TODO{Training and validation loss/F1 curves across epochs for EnzymeForge
+and ablation variants (Fig.~S5). Report epoch of best validation
+performance. Discuss convergence speed differences.}
+
+% =====================================================================
+\section{Sequence identity distribution}
+\label{sec:supp_seqid}
+% =====================================================================
+
+\TODO{Histogram of maximum sequence identity between each test protein and
+its nearest training neighbour, under both random and MechSplit (Fig.~S6).
+Confirm that MechSplit does not trivially reduce sequence identity but
+instead removes mechanism overlap at comparable identity levels.}
+
+\bibliographystyle{naturemag}
+\bibliography{references}
+
+\end{document}
