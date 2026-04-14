@@ -124,7 +124,7 @@ def collect_scores_and_labels(
 
     for example in examples:
         graph = example.graph.to(device)
-        esm = example.esm_embedding.to(device)
+        esm = example.load_esm().to(device)
         out = model(esm, graph, return_ec=False, return_mlm=False)
         scores_parts.append(out.catalytic_scores.detach().cpu().numpy().reshape(-1))
         labels_parts.append(example.catalytic_labels.detach().cpu().numpy().reshape(-1))
@@ -201,7 +201,7 @@ class ForgeASFeatureExtractor:
             raise ValueError(f"num_mc_passes must be ≥ 1, got {n}")
 
         graph = example.graph.to(self.device)
-        esm = example.esm_embedding.to(self.device)
+        esm = example.load_esm().to(self.device)
 
         prev_training = self.model.training
         self.model.train()  # enable dropout; ForgeAS has no BN, so this is safe
@@ -395,20 +395,6 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     label_builder = CatalyticLabelBuilder.from_pickle(args.uniprot_active_pkl)
 
-    examples = _build_training_examples(
-        config,
-        uniprot_ids,
-        label_builder=label_builder,
-        structures=structures,
-        sequences=sequences,
-        ec_by_uniprot=ec_by_uniprot,
-    )
-    logger.info("Built %d usable examples", len(examples))
-
-    if not examples:
-        logger.error("No usable examples — check inputs.")
-        return 2
-
     extractor = ForgeASFeatureExtractor(
         model,
         calibrator=calibrator,
@@ -420,7 +406,59 @@ def main(argv: Optional[list[str]] = None) -> int:
         ),
     )
 
-    result = extractor.extract_to_cache(examples)
+    # Chunked build + extract to keep peak RSS bounded.
+    #
+    # Holding all ~42k ProteinGraph objects in memory simultaneously costs
+    # roughly 1 MB per graph (edge_index + edge_rbf + edge_quat +
+    # edge_sep_emb) which easily pushes past the 64 GB Slurm cgroup limit.
+    # The ESM tensors are already lazy-loaded via `esm_path` — the graphs
+    # are now the dominant resident cost. Chunking the outer loop bounds
+    # peak RSS at (shared pickles + CHUNK_SIZE graphs) ≈ a few GB.
+    import gc
+
+    CHUNK_SIZE = 5000
+    saved_total: list[str] = []
+    skipped_total: list[str] = []
+    num_built_total = 0
+
+    for chunk_start in range(0, len(uniprot_ids), CHUNK_SIZE):
+        chunk_ids = uniprot_ids[chunk_start : chunk_start + CHUNK_SIZE]
+        logger.info(
+            "Processing chunk %d-%d / %d",
+            chunk_start, chunk_start + len(chunk_ids), len(uniprot_ids),
+        )
+        chunk_examples = _build_training_examples(
+            config,
+            chunk_ids,
+            label_builder=label_builder,
+            structures=structures,
+            sequences=sequences,
+            ec_by_uniprot=ec_by_uniprot,
+        )
+        logger.info("  built %d usable examples in this chunk", len(chunk_examples))
+        num_built_total += len(chunk_examples)
+
+        if chunk_examples:
+            chunk_result = extractor.extract_to_cache(chunk_examples)
+            saved_total.extend(chunk_result["saved"])
+            skipped_total.extend(chunk_result["skipped"])
+
+        # Release every graph/example from the finished chunk before the
+        # next one is built. `gc.collect()` is defensive — PyTorch tensors
+        # are released via refcount decrement, but a cycle-collector sweep
+        # guarantees the edge-index / edge-feature buffers are reclaimed.
+        del chunk_examples
+        gc.collect()
+
+    result = {"saved": saved_total, "skipped": skipped_total}
+    logger.info(
+        "All chunks done — total built %d, saved %d, skipped %d",
+        num_built_total, len(saved_total), len(skipped_total),
+    )
+
+    if num_built_total == 0:
+        logger.error("No usable examples — check inputs.")
+        return 2
 
     # Write a manifest summarizing the run.
     args.output_dir.mkdir(parents=True, exist_ok=True)
