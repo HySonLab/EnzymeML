@@ -9,6 +9,9 @@ Functions:
     hierarchical_ec_loss: 4-level hierarchical EC loss.
     sigmoid_focal_bce: Per-class binary focal loss (ProteInfer-style).
     supcon_loss: Supervised contrastive loss (Khosla et al., NeurIPS 2020).
+    mechcon_loss: Mechanism-level contrastive loss at EC level-1/level-2.
+    hierarchy_aware_smooth: EC-hierarchy-aware label smoothing matrix.
+    edl_loss: Evidential deep learning loss (Dirichlet-based).
 """
 
 import torch
@@ -42,7 +45,8 @@ def focal_loss(logits, targets, mask, alpha=0.25, gamma=2.0):
 
 
 def ec_focal_loss(logits, targets, alpha=0.25, gamma=2.0, label_smoothing=0.0,
-                  class_weights=None):
+                  class_weights=None, cofactor_present=None,
+                  cofocal_gamma_no_cof=3.0, hierarchy_smooth_matrix=None):
     """Focal loss for multi-class EC number prediction.
 
     Handles class imbalance by down-weighting well-classified examples.
@@ -57,6 +61,14 @@ def ec_focal_loss(logits, targets, alpha=0.25, gamma=2.0, label_smoothing=0.0,
         class_weights: Optional per-class weight tensor ``[C]`` (inverse-frequency).
             When provided, replaces the uniform alpha with per-sample weights
             looked up from the target class.
+        cofactor_present: Optional boolean tensor ``[B]`` indicating whether each
+            sample has cofactor annotations.  When provided, enables CofFocal:
+            gamma stays at ``gamma`` for cofactor-present samples and increases
+            to ``cofocal_gamma_no_cof`` for cofactor-absent samples (harder mining).
+        cofocal_gamma_no_cof: Gamma for cofactor-absent samples (default 3.0).
+        hierarchy_smooth_matrix: Optional ``[C, C]`` row-normalized soft-target
+            matrix from ``hierarchy_aware_smooth()``.  When provided, replaces
+            uniform label smoothing with EC-hierarchy-aware smoothing.
 
     Returns:
         Scalar loss tensor.
@@ -64,8 +76,21 @@ def ec_focal_loss(logits, targets, alpha=0.25, gamma=2.0, label_smoothing=0.0,
     eps = 1e-6
     if targets.dim() == 1:
         # Single-label: targets are class indices [B]
-        ce = F.cross_entropy(logits, targets, reduction="none",
-                             label_smoothing=label_smoothing)  # [B]
+
+        # EC-hierarchy-aware label smoothing (Proposal 3)
+        if hierarchy_smooth_matrix is not None and label_smoothing > 0:
+            # Build soft targets: (1 - eps) * one_hot + eps * hierarchy_row
+            C = logits.shape[-1]
+            one_hot = torch.zeros_like(logits).scatter_(1, targets.unsqueeze(1), 1.0)
+            smooth_targets = hierarchy_smooth_matrix.to(logits.device)[targets]  # [B, C]
+            soft_targets = (1.0 - label_smoothing) * one_hot + label_smoothing * smooth_targets
+            # Manual cross-entropy with soft targets
+            log_probs = torch.log_softmax(logits, dim=-1)
+            ce = -(soft_targets * log_probs).sum(dim=-1)  # [B]
+        else:
+            ce = F.cross_entropy(logits, targets, reduction="none",
+                                 label_smoothing=label_smoothing)  # [B]
+
         probs = torch.softmax(logits, dim=-1)
         pt = probs[torch.arange(probs.shape[0], device=probs.device), targets]  # [B]
         pt = pt.clamp(min=eps, max=1.0 - eps)
@@ -74,7 +99,14 @@ def ec_focal_loss(logits, targets, alpha=0.25, gamma=2.0, label_smoothing=0.0,
             w = class_weights.to(logits.device)[targets]  # [B]
         else:
             w = alpha
-        fl = w * (1 - pt) ** gamma * ce
+
+        # CofFocal: per-sample gamma based on cofactor availability (Proposal 2)
+        if cofactor_present is not None:
+            gamma_vec = torch.where(cofactor_present, gamma,
+                                    cofocal_gamma_no_cof)  # [B]
+            fl = w * (1 - pt) ** gamma_vec * ce
+        else:
+            fl = w * (1 - pt) ** gamma * ce
         return fl.mean()
 
     # Multi-label: targets are multi-hot [B, C]
@@ -164,6 +196,73 @@ def hierarchical_ec_loss(level_logits, targets, ec_hierarchy,
         total_loss = total_loss + level_weights[level_idx] * level_loss
 
     return total_loss
+
+
+def autoregressive_ec_loss(level_logits, target_ec, full_to_levels,
+                           level_weights=(0.25, 0.25, 0.25, 0.25),
+                           alpha=0.25, gamma=2.0, class_weights=None,
+                           global_weight=0.6):
+    """Dual-flow focal loss for the AutoregressiveECHead.
+
+    Combines losses from two prediction flows following HIT-EC design:
+
+    **Local flow** (``level_1`` … ``level_4``): cascaded masked logits with
+    teacher forcing — trains the autoregressive path.
+
+    **Global flow** (``global_level_1`` … ``global_level_4``): independent
+    per-level predictions — always finite, prevents error cascade.
+
+    Total loss = (1 - global_weight) * local_loss + global_weight * global_loss
+
+    Args:
+        level_logits: Dict with local (``level_*``) and global
+            (``global_level_*``) logits from ``AutoregressiveECHead``.
+        target_ec: Full EC class indices ``[B]``.
+        full_to_levels: ``[num_EC, 4]`` tensor mapping full EC index to
+            per-level indices.
+        level_weights: Loss weight per level (should sum to 1).
+        alpha: Focal loss alpha.
+        gamma: Focal loss gamma.
+        class_weights: Optional per-class weights ``[num_EC]`` for level 4.
+        global_weight: Weight for the global flow loss (0.6 = 60% global,
+            aligned with HIT-EC beta=0.59).
+
+    Returns:
+        Scalar loss tensor (always finite).
+    """
+    device = target_ec.device
+    targets_per_level = full_to_levels.to(device)[target_ec]  # [B, 4]
+
+    local_loss = torch.tensor(0.0, device=device, requires_grad=True)
+    global_loss = torch.tensor(0.0, device=device, requires_grad=True)
+
+    for lvl in range(4):
+        targets = targets_per_level[:, lvl]
+        cw = class_weights if lvl == 3 else None
+
+        # Local flow (cascaded, masked logits — may have -1e9 at target
+        # when parent prediction was wrong and target is masked out)
+        local_key = f'level_{lvl + 1}'
+        if local_key in level_logits:
+            logits = level_logits[local_key]
+            # Only include samples where the target class is valid (not masked)
+            target_logit = logits[torch.arange(logits.size(0), device=device), targets]
+            valid = target_logit > -5e4  # threshold between real logits and -6e4 mask
+            if valid.any():
+                local_loss = local_loss + level_weights[lvl] * ec_focal_loss(
+                    logits[valid], targets[valid], alpha=alpha, gamma=gamma,
+                    class_weights=cw,
+                )
+
+        # Global flow (independent, always finite)
+        global_key = f'global_level_{lvl + 1}'
+        if global_key in level_logits:
+            global_loss = global_loss + level_weights[lvl] * ec_focal_loss(
+                level_logits[global_key], targets, alpha=alpha, gamma=gamma,
+                class_weights=cw,
+            )
+
+    return (1 - global_weight) * local_loss + global_weight * global_loss
 
 
 def sigmoid_focal_bce(logits, targets, alpha=0.25, gamma=2.0, class_weights=None):
@@ -273,4 +372,160 @@ def supcon_loss(features, labels, temperature=0.07):
     # Loss: average over anchors that have at least one positive
     loss = -mean_log_prob[has_positive].mean()
 
+    return loss
+
+
+# ---------------------------------------------------------------------------
+# Proposal 1: Mechanism-Level Contrastive Loss (MechCon)
+# ---------------------------------------------------------------------------
+
+def mechcon_loss(features, labels, full_to_levels, temperature=0.07,
+                 level_weights=(0.5, 0.5)):
+    """Mechanism-level contrastive loss at EC level-1 and level-2.
+
+    Multi-granularity supervised contrastive loss that pulls together enzymes
+    sharing the same reaction type (level-1) or substrate class (level-2),
+    creating mechanism-invariant representations that transfer to unseen EC
+    numbers within the same mechanism class.
+
+    Inspired by CLEAN-Contact (2024) and ProtDETR (ICLR 2025), but operates
+    at mechanism granularity rather than full-EC granularity.
+
+    Args:
+        features: L2-normalized pooled embeddings ``[B, D]``.
+        labels: Full EC class indices ``[B]``.
+        full_to_levels: ``[num_EC, 4]`` tensor mapping full EC to per-level indices.
+        temperature: Contrastive temperature.
+        level_weights: Weights for level-1 and level-2 contrastive losses.
+
+    Returns:
+        Scalar loss tensor.
+    """
+    device = features.device
+    per_level = full_to_levels.to(device)[labels]  # [B, 4]
+    total = torch.tensor(0.0, device=device, requires_grad=True)
+    for lvl, w in enumerate(level_weights):
+        if w <= 0:
+            continue
+        level_labels = per_level[:, lvl]  # [B]
+        sc = supcon_loss(features, level_labels, temperature=temperature)
+        total = total + w * sc
+    return total
+
+
+# ---------------------------------------------------------------------------
+# Proposal 3: EC-Hierarchy-Aware Label Smoothing
+# ---------------------------------------------------------------------------
+
+def hierarchy_aware_smooth(ec_hierarchy, num_classes):
+    """Precompute a ``[C, C]`` hierarchy-aware smoothing matrix.
+
+    Each row ``i`` encodes how similar class ``i`` is to every other class
+    based on shared EC prefix depth:
+        - Same level-3 prefix (X.Y.Z.*): similarity = 3/4
+        - Same level-2 prefix (X.Y.*.*): similarity = 2/4
+        - Same level-1 prefix (X.*.*.*): similarity = 1/4
+        - Different level-1:             similarity = 0
+
+    Rows are normalized to sum to 1 (excluding self). When used with
+    ``label_smoothing > 0``, this redistributes probability mass
+    proportionally to EC hierarchy distance instead of uniformly.
+
+    Inspired by GraphEC (Nat Comm 2024) label diffusion, but uses the EC
+    tree directly (free, already built) instead of expensive BLAST homology.
+
+    Args:
+        ec_hierarchy: Dict ``{full_ec_idx: (l1, l2, l3, l4)}`` from
+            ``build_ec_hierarchy()``.
+        num_classes: Total number of EC classes.
+
+    Returns:
+        Row-normalized similarity matrix ``[C, C]`` (float32 CPU tensor).
+    """
+    sim = torch.zeros(num_classes, num_classes, dtype=torch.float32)
+
+    # Pre-extract hierarchy tuples for all classes
+    hier = {}
+    for idx, levels in ec_hierarchy.items():
+        if idx < num_classes:
+            hier[idx] = levels
+
+    for i in range(num_classes):
+        if i not in hier:
+            continue
+        li = hier[i]
+        for j in range(num_classes):
+            if i == j or j not in hier:
+                continue
+            lj = hier[j]
+            # Count shared prefix depth
+            if li[0] == lj[0]:
+                if li[1] == lj[1]:
+                    if li[2] == lj[2]:
+                        sim[i, j] = 3.0 / 4.0
+                    else:
+                        sim[i, j] = 2.0 / 4.0
+                else:
+                    sim[i, j] = 1.0 / 4.0
+
+    # Row-normalize (each row sums to 1, excluding self)
+    row_sums = sim.sum(dim=1, keepdim=True).clamp(min=1e-8)
+    sim = sim / row_sums
+
+    return sim
+
+
+# ---------------------------------------------------------------------------
+# Proposal 4: Evidential Deep Learning Loss
+# ---------------------------------------------------------------------------
+
+def edl_loss(alpha_params, targets, num_classes, epoch=0, annealing_epochs=10):
+    """Evidential deep learning loss for uncertainty-aware EC prediction.
+
+    Uses a Dirichlet distribution over class probabilities to provide
+    calibrated uncertainty (epistemic vs aleatoric) without ensemble overhead.
+
+    Loss = E[CE] + KL(Dir(alpha) || Dir(1)) with annealing.
+
+    Inspired by HIT-EC (Nat Comm 2026) evidential deep learning for
+    trustworthy EC prediction.
+
+    Args:
+        alpha_params: Dirichlet concentration parameters ``[B, C]``
+            (output of EvidentialClassifier, all > 0).
+        targets: Class indices ``[B]``.
+        num_classes: Number of classes.
+        epoch: Current training epoch (for KL annealing).
+        annealing_epochs: Number of epochs to anneal KL weight from 0 to 1.
+
+    Returns:
+        Scalar loss tensor.
+    """
+    device = alpha_params.device
+    B = alpha_params.shape[0]
+
+    # One-hot encode targets
+    one_hot = torch.zeros(B, num_classes, device=device)
+    one_hot.scatter_(1, targets.unsqueeze(1), 1.0)
+
+    S = alpha_params.sum(dim=-1, keepdim=True)  # Dirichlet strength [B, 1]
+
+    # Expected cross-entropy under Dirichlet
+    expected_ce = (one_hot * (torch.digamma(S) - torch.digamma(alpha_params))).sum(dim=-1)
+
+    # KL divergence: Dir(alpha) || Dir(1)
+    # Remove evidence for the correct class to avoid penalizing correct predictions
+    alpha_tilde = alpha_params - one_hot + 1.0  # remove true-class evidence
+    alpha_tilde = alpha_tilde.clamp(min=1.0)
+    S_tilde = alpha_tilde.sum(dim=-1, keepdim=True)
+
+    kl = (torch.lgamma(S_tilde) - torch.lgamma(torch.tensor(num_classes, dtype=torch.float32, device=device))
+          - torch.lgamma(alpha_tilde).sum(dim=-1, keepdim=True)
+          + ((alpha_tilde - 1.0) * (torch.digamma(alpha_tilde) - torch.digamma(S_tilde))).sum(dim=-1, keepdim=True))
+    kl = kl.squeeze(-1)
+
+    # Annealing coefficient for KL
+    annealing = min(1.0, epoch / max(annealing_epochs, 1))
+
+    loss = (expected_ce + annealing * kl).mean()
     return loss
