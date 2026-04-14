@@ -18,15 +18,24 @@ import torch
 from tqdm import tqdm
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+from enzymeforge.evaluate.metrics import compute_metrics
 from enzymeforge.models import EnzymeForgePredictor
 from enzymeforge.train.data_loader_ec import create_dataloaders
+from enzymeforge.train.train_enzymeforge import build_ec_hierarchy, build_ec_tree
 from enzymeforge.utils.features_extractors import get_adjacency_matrix
 
 logger = logging.getLogger(__name__)
 
 
-def load_checkpoint(path, device):
+def load_checkpoint(path, device, variant_override=None):
     """Load model and config from checkpoint.
+
+    Args:
+        path: Checkpoint ``.pt`` path.
+        device: Target device string.
+        variant_override: If provided, use this variant name instead of the
+            one stored in the checkpoint config (useful when the training
+            script did not persist the variant).
 
     Returns:
         ``(model, config, config_path)``
@@ -38,13 +47,37 @@ def load_checkpoint(path, device):
     model_cfg = config["model"]
     seq_cfg = config["sequence_encoder"]
 
-    variant = model_cfg.get("variant")
+    # Infer input_dim from state_dict when config is stale
+    state_dict = checkpoint["model_state_dict"]
+    if "embedding_proj.weight" in state_dict:
+        actual_input_dim = state_dict["embedding_proj.weight"].shape[1]
+        if seq_cfg["input_dim"] != actual_input_dim:
+            logger.warning(
+                "Config input_dim=%d != checkpoint weight dim=%d; using %d",
+                seq_cfg["input_dim"], actual_input_dim, actual_input_dim,
+            )
+            seq_cfg["input_dim"] = actual_input_dim
+
+    variant = variant_override or model_cfg.get("variant")
+
+    # Build EC hierarchy/tree if needed (required for hierarchical/AR heads)
+    ec_level_sizes = None
+    ec_tree = None
+    if variant and config_path:
+        _, ec_level_sizes = build_ec_hierarchy(config_path)
+        tree, ar_sizes = build_ec_tree(config_path)
+        if ar_sizes is not None:
+            ec_tree = tree
+            ec_level_sizes = ar_sizes
+
     if variant:
         model = EnzymeForgePredictor(
             input_dim=seq_cfg["input_dim"],
             cofactor_dim=model_cfg.get("cofactor_dim", 21),
             num_ec_classes=model_cfg["num_ec_classes"],
             variant=variant,
+            ec_level_sizes=ec_level_sizes,
+            ec_tree=ec_tree,
         )
     else:
         model = EnzymeForgePredictor(
@@ -59,7 +92,7 @@ def load_checkpoint(path, device):
             bridge_dropout=model_cfg.get("bridge_dropout", 0.2),
             classifier_dropout=model_cfg.get("classifier_dropout", 0.1),
         )
-    model.load_state_dict(checkpoint["model_state_dict"])
+    model.load_state_dict(state_dict)
     model.to(device)
     model.eval()
 
@@ -69,11 +102,21 @@ def load_checkpoint(path, device):
 def evaluate_loader(model, loader, device, num_classes):
     """Run evaluation on a single data loader.
 
+    Handles both standard models (return tensor) and AR models (return dict
+    with ``global_level_4`` logits and per-level outputs).
+
     Returns:
         Dict with ``aggregate`` and ``per_class`` metrics.
     """
+    use_ar = (getattr(model, 'use_autoregressive_head', False)
+              and model.autoregressive_head_module is not None)
+
     all_logits = []
     all_targets = []
+    level_logits = {lvl: [] for lvl in range(1, 5)} if use_ar else None
+    ar_full_to_levels = None
+    if use_ar:
+        ar_full_to_levels = model.autoregressive_head_module.full_to_levels
 
     with torch.no_grad():
         for embeddings, ec_labels, mask, structure, cofactor in tqdm(loader, desc="Evaluating"):
@@ -85,7 +128,20 @@ def evaluate_loader(model, loader, device, num_classes):
             structure = structure.reshape(structure.size(0), structure.size(1), 5, 3)
             adj = get_adjacency_matrix(structure)
 
-            logits = model(embeddings, structure, adj, cofactor, mask.bool())
+            output = model(embeddings, structure, adj, cofactor, mask.bool())
+
+            if isinstance(output, dict):
+                if use_ar and "global_level_4" in output:
+                    logits = output["global_level_4"]
+                else:
+                    logits = output["logits"]
+                if use_ar:
+                    for lvl in range(1, 5):
+                        key = f"global_level_{lvl}"
+                        if key in output:
+                            level_logits[lvl].append(output[key].cpu())
+            else:
+                logits = output
 
             all_logits.append(logits.cpu())
             all_targets.append(ec_labels.cpu())
@@ -93,96 +149,26 @@ def evaluate_loader(model, loader, device, num_classes):
     logits = torch.cat(all_logits)
     targets = torch.cat(all_targets)
 
-    return _compute_full_metrics(logits, targets, num_classes)
-
-
-def _compute_full_metrics(logits, targets, num_classes):
-    """Compute aggregate and per-class metrics for single-label classification."""
-    preds = logits.argmax(dim=-1)
-    accuracy = (preds == targets).float().mean().item()
-
-    per_class = {}
-    f1_scores = []
-
-    for c in range(num_classes):
-        tp = ((preds == c) & (targets == c)).float().sum().item()
-        fp = ((preds == c) & (targets != c)).float().sum().item()
-        fn = ((preds != c) & (targets == c)).float().sum().item()
-        support = int((targets == c).sum().item())
-
-        precision = tp / max(tp + fp, 1e-8)
-        recall = tp / max(tp + fn, 1e-8)
-        f1 = 2 * precision * recall / max(precision + recall, 1e-8)
-        f1_scores.append(f1)
-
-        per_class[f"class_{c}"] = {
-            "precision": round(precision, 4),
-            "recall": round(recall, 4),
-            "f1": round(f1, 4),
-            "support": support,
-        }
-
-    macro_f1 = sum(f1_scores) / max(len(f1_scores), 1)
-
-    # Top-k accuracy
-    top_k_acc = {}
-    for k in [1, 3, 5]:
-        if k <= num_classes:
-            top_k_preds = logits.topk(k, dim=-1).indices
-            hits = (top_k_preds == targets.unsqueeze(-1)).any(dim=-1).float().mean().item()
-            top_k_acc[f"top_{k}"] = round(hits, 4)
-
-    # AUROC (one-vs-rest)
-    auroc_scores = _compute_auroc_ovr(logits, targets, num_classes)
-    macro_auroc = sum(auroc_scores.values()) / max(len(auroc_scores), 1) if auroc_scores else 0.0
-
-    for c_name, auc_val in auroc_scores.items():
-        if c_name in per_class:
-            per_class[c_name]["auroc"] = round(auc_val, 4)
-
-    return {
-        "aggregate": {
-            "accuracy": round(accuracy, 4),
-            "macro_f1": round(macro_f1, 4),
-            "f1_max": round(max(f1_scores) if f1_scores else 0.0, 4),
-            "macro_auroc": round(macro_auroc, 4),
-            **top_k_acc,
-        },
-        "per_class": per_class,
+    metrics = compute_metrics(logits, targets, num_classes,
+                              per_class=True, auroc=True)
+    per_class_data = metrics.pop("per_class", {})
+    results = {
+        "aggregate": {k: round(v, 4) if isinstance(v, float) else v
+                      for k, v in metrics.items()},
+        "per_class": per_class_data,
     }
 
+    # Add per-level accuracy for AR models
+    if use_ar and ar_full_to_levels is not None:
+        targets_per_level = ar_full_to_levels[targets]
+        for lvl in range(1, 5):
+            if level_logits[lvl]:
+                lvl_logits = torch.cat(level_logits[lvl])
+                lvl_preds = lvl_logits.argmax(dim=-1)
+                lvl_acc = (lvl_preds == targets_per_level[:, lvl - 1]).float().mean().item()
+                results["aggregate"][f"acc_L{lvl}"] = round(lvl_acc, 4)
 
-def _compute_auroc_ovr(logits, targets, num_classes):
-    """Compute one-vs-rest AUROC per class via trapezoidal rule."""
-    probs = torch.softmax(logits, dim=-1)
-    auroc = {}
-
-    for c in range(num_classes):
-        y_true = (targets == c).float()
-        y_score = probs[:, c]
-
-        if y_true.sum() == 0 or y_true.sum() == len(y_true):
-            continue
-
-        sorted_indices = y_score.argsort(descending=True)
-        sorted_true = y_true[sorted_indices]
-
-        tps = sorted_true.cumsum(0)
-        fps = (1 - sorted_true).cumsum(0)
-
-        total_pos = y_true.sum()
-        total_neg = len(y_true) - total_pos
-
-        tpr = tps / total_pos.clamp(min=1)
-        fpr = fps / total_neg.clamp(min=1)
-
-        tpr = torch.cat([torch.zeros(1), tpr])
-        fpr = torch.cat([torch.zeros(1), fpr])
-
-        auc = torch.trapezoid(tpr, fpr).item()
-        auroc[f"class_{c}"] = auc
-
-    return auroc
+    return results
 
 
 def parse_args():
@@ -218,6 +204,13 @@ def parse_args():
         default=None,
         help="Path to MechSplit config YAML (optional)",
     )
+    parser.add_argument(
+        "--variant",
+        type=str,
+        default=None,
+        help="Model variant override (e.g. 'baseline_ar', 'enzymeforge_v4_ar'). "
+             "Use when the checkpoint config does not store the variant.",
+    )
     return parser.parse_args()
 
 
@@ -226,7 +219,9 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
 
     device_str = args.device or "cpu"
-    model, config, saved_config_path = load_checkpoint(args.checkpoint, device_str)
+    model, config, saved_config_path = load_checkpoint(
+        args.checkpoint, device_str, variant_override=args.variant,
+    )
 
     config_path = args.config or saved_config_path
     if config_path is None:
@@ -242,10 +237,17 @@ if __name__ == "__main__":
     standard_metrics = evaluate_loader(model, loaders["test"], device_str, num_ec_classes)
     results["standard_split"] = standard_metrics
 
+    agg = standard_metrics["aggregate"]
+    level_str = ""
+    if any(k.startswith("acc_L") for k in agg):
+        levels = ", ".join(f"L{i}={agg.get(f'acc_L{i}', 0):.4f}" for i in range(1, 5))
+        level_str = f" | levels=[{levels}]"
     tqdm.write(
         f"Standard split — "
-        f"macro-F1: {standard_metrics['aggregate']['macro_f1']} | "
-        f"accuracy: {standard_metrics['aggregate']['accuracy']}"
+        f"macro-F1: {agg['macro_f1']} | "
+        f"F1-max: {agg['f1_max']} | "
+        f"accuracy: {agg['accuracy']}"
+        f"{level_str}"
     )
 
     # --- MechSplit (if provided) ---

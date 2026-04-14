@@ -47,7 +47,7 @@ from enzymeforge.models.components import (
     GearNet,
 )
 from enzymeforge_v2.bridgenet_quad import BridgeNetQuadConcat, BridgeNetQuadGated
-from enzymeforge_v2.pooling import AttentionPooling
+from enzymeforge.models.components import AttentionPooling
 
 
 # Default active-site feature dimension — matches ForgeAS §4.8 / M6 FEATURE_WIDTH.
@@ -90,7 +90,7 @@ class EnzymeForgeV2Predictor(nn.Module):
     def __init__(
         self,
         *,
-        input_dim: int = 1024,
+        input_dim: int = 1280,
         cofactor_dim: int = DEFAULT_COFACTOR_DIM,
         active_site_dim: int = DEFAULT_ACTIVE_SITE_DIM,
         num_ec_classes: int = 7,
