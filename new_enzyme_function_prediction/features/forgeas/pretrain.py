@@ -169,21 +169,60 @@ class TrainingConfig:
 class ProteinExample:
     """Single training example for ForgeAS pretraining.
 
-    All tensors are CPU-resident at construction. ``ForgeASTrainer`` is
-    responsible for moving them to the training device at step time.
+    All non-ESM tensors are CPU-resident at construction. ``ForgeASTrainer``
+    is responsible for moving them to the training device at step time.
+
+    The ESM embedding can be supplied in two ways:
+
+    1. **In-memory (``esm_embedding``)** — a ``[L, esm_dim]`` tensor is held
+       on the example for its lifetime. This is the eager path used by the
+       tests, where embeddings are synthetic and cheap.
+    2. **Lazy (``esm_path``)** — a path to a ``{uniprot_id}.pt`` file on
+       disk; the tensor is loaded on demand via :meth:`load_esm` inside the
+       training step and released as soon as the forward pass is done.
+       This is the real-training path — eager loading 36 k × ``[L, 1280]``
+       ESM tensors would blow past the 64 GB Slurm memory cap.
+
+    Exactly one of ``esm_embedding`` / ``esm_path`` must be provided.
     """
 
     uniprot_id: str
     sequence: str
     ec_label: str
     backbone_coords: torch.Tensor   # [L, 5, 3]
-    esm_embedding: torch.Tensor     # [L, esm_dim]
     catalytic_labels: torch.Tensor  # [L] float {0.0, 1.0}
     graph: ProteinGraph             # built from sequence + coords
+    esm_embedding: Optional[torch.Tensor] = None  # [L, esm_dim], eager path
+    esm_path: Optional[Path] = None               # lazy path to {uid}.pt
+
+    def __post_init__(self) -> None:
+        if (self.esm_embedding is None) == (self.esm_path is None):
+            raise ValueError(
+                "ProteinExample requires exactly one of "
+                "esm_embedding / esm_path to be provided"
+            )
 
     @property
     def length(self) -> int:
         return self.graph.num_nodes
+
+    def load_esm(self) -> torch.Tensor:
+        """Return the ``[L, esm_dim]`` tensor, loading from disk if needed.
+
+        The returned tensor is truncated to :attr:`length` to stay aligned
+        with the graph / backbone coords (the on-disk cache may be longer
+        if the original structure was shorter than the sequence).
+        """
+        if self.esm_embedding is not None:
+            esm = self.esm_embedding
+        else:
+            assert self.esm_path is not None  # enforced by __post_init__
+            esm = torch.load(self.esm_path, map_location="cpu", weights_only=True)
+        # Defensive truncation — build_training_examples already aligns
+        # lengths, but lazy path skips that step and defers to here.
+        if esm.shape[0] != self.length:
+            esm = esm[: self.length]
+        return esm
 
     @classmethod
     def from_components(
@@ -193,19 +232,24 @@ class ProteinExample:
         sequence: str,
         ec_label: str,
         backbone_coords: torch.Tensor,
-        esm_embedding: torch.Tensor,
         catalytic_labels: torch.Tensor,
+        esm_embedding: Optional[torch.Tensor] = None,
+        esm_path: Optional[Path] = None,
     ) -> ProteinExample:
-        """Build a :class:`ProteinExample` including its :class:`ProteinGraph`."""
+        """Build a :class:`ProteinExample` including its :class:`ProteinGraph`.
+
+        Exactly one of ``esm_embedding`` / ``esm_path`` must be provided.
+        """
         graph = build_protein_graph(sequence, backbone_coords)
         return cls(
             uniprot_id=uniprot_id,
             sequence=sequence,
             ec_label=ec_label,
             backbone_coords=backbone_coords,
-            esm_embedding=esm_embedding,
             catalytic_labels=catalytic_labels,
             graph=graph,
+            esm_embedding=esm_embedding,
+            esm_path=esm_path,
         )
 
 
@@ -498,7 +542,11 @@ class ForgeASTrainer:
         :meth:`virtual_batch_step`, not here.
         """
         graph = example.graph.to(self.device)
-        esm = example.esm_embedding.to(self.device)
+        # ``load_esm()`` returns the in-memory tensor if the example was
+        # built eagerly (tests) or lazy-loads it from disk otherwise
+        # (real training). The reference goes out of scope at the end of
+        # this method, so lazy-loaded tensors are freed after each protein.
+        esm = example.load_esm().to(self.device)
         cat_labels = example.catalytic_labels.to(self.device)
         ca = example.backbone_coords[:, ATOM_CA, :].to(self.device)
 
@@ -744,12 +792,18 @@ def _build_training_examples(
         if not esm_path.exists():
             logger.warning("skipping %s: ESM cache missing (%s)", uid, esm_path)
             continue
-        esm = torch.load(esm_path, map_location="cpu", weights_only=True)
 
-        length = min(len(pdb_seq), int(coords.shape[0]), int(esm.shape[0]))
+        # Read only the length from the cached tensor, then drop the
+        # reference so Python reclaims the ~L*1280*4 bytes before the
+        # next iteration. Keeping 36 k of these resident is what pushed
+        # the job past the 64 GB Slurm cgroup limit.
+        esm_length = int(torch.load(
+            esm_path, map_location="cpu", weights_only=True
+        ).shape[0])
+
+        length = min(len(pdb_seq), int(coords.shape[0]), esm_length)
         pdb_seq = pdb_seq[:length]
         coords = coords[:length]
-        esm = esm[:length]
 
         labels = label_builder.build(uid, length)
         example = ProteinExample.from_components(
@@ -757,7 +811,7 @@ def _build_training_examples(
             sequence=pdb_seq,
             ec_label=ec_by_uniprot[uid],
             backbone_coords=coords,
-            esm_embedding=esm,
+            esm_path=esm_path,
             catalytic_labels=labels,
         )
         examples.append(example)
@@ -831,6 +885,14 @@ def main(argv: Optional[list[str]] = None) -> int:
     if not examples:
         logger.error("No usable training examples — check ESM cache dir.")
         return 2
+
+    # Drop the heavy upstream caches now that every example has its own
+    # compact view (backbone coords tensor + esm_path + graph). The
+    # structures pickle is 1.7 GB and the records list another few hundred
+    # MB; both are pure overhead once the examples list is populated.
+    import gc
+    del structures, sequences, records, ec_by_uniprot, label_builder
+    gc.collect()
 
     # Set up the model + trainer.
     model = config.new_model()
