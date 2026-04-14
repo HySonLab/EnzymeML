@@ -1,0 +1,45 @@
+# EnzymeForge - Pinned dependencies for reproducibility
+# Install: pip install -r requirements.txt
+
+# Core ML
+torch==2.2.0
+numpy==1.26.4
+
+# Sequence embeddings
+transformers==4.38.2
+sentencepiece==0.2.0
+
+# Protein structure parsing
+biopython==1.83
+
+# Data processing
+pandas==2.2.1
+scipy==1.12.0
+scikit-learn==1.4.1
+
+# Config / serialization
+pyyaml==6.0.1
+
+# Logging / progress
+tqdm==4.66.2
+tensorboard==2.16.2
+
+# HTTP
+requests==2.31.0
+
+# Visualization
+matplotlib==3.8.3
+seaborn==0.13.2
+
+# Chemistry (for DRFP fingerprints)
+rdkit-pypi==2023.9.5
+
+# Testing
+pytest==8.0.2
+
+# Jupyter (for notebooks)
+jupyterlab==4.1.2
+ipywidgets==8.1.2
+
+# Accelerated training (optional)
+# accelerate==0.27.2
