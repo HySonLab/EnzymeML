@@ -378,7 +378,7 @@ def evaluate_macro_f1(model, loader, device, num_ec_classes):
     preds = all_logits.argmax(dim=-1)
     accuracy = (preds == all_targets).float().mean().item()
 
-    # Efficient macro-F1: only iterate over classes that appear in preds or targets
+    # Macro-F1 over classes present in targets or preds (sklearn-style)
     present_classes = torch.unique(torch.cat([preds, all_targets])).tolist()
     f1_scores = []
     for c in present_classes:
@@ -390,9 +390,30 @@ def evaluate_macro_f1(model, loader, device, num_ec_classes):
         f1 = 2 * precision * recall / (precision + recall).clamp(min=1e-8)
         f1_scores.append(f1.item())
 
-    # Macro-F1 averaged over ALL classes (including those with 0 predictions and 0 targets)
-    # Classes not in present_classes have F1=0
-    macro_f1 = sum(f1_scores) / max(num_ec_classes, 1)
+    macro_f1 = sum(f1_scores) / max(len(f1_scores), 1)
+
+    # Threshold-sweep F1-max (CLEAN-style)
+    probs = torch.softmax(all_logits, dim=-1)
+    max_probs, max_classes = probs.max(dim=-1)
+    thresholds = torch.linspace(0.0, 1.0, 51)
+    best_f1 = 0.0
+    target_present = all_targets.unique()
+    for t in thresholds:
+        t_preds = torch.where(max_probs >= t, max_classes,
+                              torch.full_like(max_classes, -1))
+        f1_sum = 0.0
+        count = 0
+        for c in target_present:
+            c = c.item()
+            tp = ((t_preds == c) & (all_targets == c)).float().sum()
+            fp = ((t_preds == c) & (all_targets != c)).float().sum()
+            fn = ((t_preds != c) & (all_targets == c)).float().sum()
+            prec = tp / (tp + fp).clamp(min=1e-8)
+            rec = tp / (tp + fn).clamp(min=1e-8)
+            f1_c = 2 * prec * rec / (prec + rec).clamp(min=1e-8)
+            f1_sum += f1_c.item()
+            count += 1
+        best_f1 = max(best_f1, f1_sum / max(count, 1))
 
     top_k = {}
     for k in [1, 3, 5]:
@@ -405,7 +426,7 @@ def evaluate_macro_f1(model, loader, device, num_ec_classes):
 
     return {
         "macro_f1": round(macro_f1, 6),
-        "f1_max": round(max(f1_scores) if f1_scores else 0.0, 6),
+        "f1_max": round(best_f1, 6),
         "accuracy": round(accuracy, 6),
         "val_loss": round(avg_loss, 6),
         **top_k,

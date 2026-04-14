@@ -11,6 +11,10 @@ import time
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+try:
+    from torch.amp import GradScaler, autocast
+except ImportError:
+    from torch.cuda.amp import GradScaler, autocast
 
 from prepare import (
     TIME_BUDGET, SEED, COFACTOR_DIM,
@@ -196,23 +200,57 @@ t_start = time.time()
 torch.manual_seed(SEED)
 torch.cuda.manual_seed_all(SEED)
 if torch.cuda.is_available():
-    torch.backends.cudnn.deterministic = True
-    torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.deterministic = False
+    torch.backends.cudnn.benchmark = True
+    torch.set_float32_matmul_precision("high")  # TF32 on Ampere+
 
 device = get_device()
 print(f"Device: {device}")
 print(f"Time budget: {TIME_BUDGET}s ({TIME_BUDGET / 60:.0f} min)")
 
-# Data — increase num_workers for faster I/O
+# Data
 from torch.utils.data import DataLoader
 from prepare import collate_fn
 
 loaders = create_dataloaders(batch_size=BATCH_SIZE)
-# Re-wrap train loader with more workers for parallel .pt file loading
+
+# Replace the uncached embed_dict with a cached version (matches enzymeforge v1).
+# prepare.py's LazyEmbeddingDict has no cache → ~58K torch.load() disk reads/epoch.
+# Adding a 10K-entry LRU cache avoids re-reading the same .pt files each epoch.
+class CachedEmbeddingDict:
+    """Drop-in replacement with LRU cache for prepare.py's LazyEmbeddingDict."""
+    def __init__(self, base_dict, cache_size=10000):
+        self._base = base_dict
+        self.embed_dir = base_dict.embed_dir
+        self._cache = {}
+        self._cache_order = []
+        self._cache_size = cache_size
+    def __contains__(self, key):
+        return key in self._base
+    def __getitem__(self, key):
+        if key in self._cache:
+            return self._cache[key]
+        tensor = self._base[key]
+        if len(self._cache) >= self._cache_size:
+            oldest = self._cache_order.pop(0)
+            self._cache.pop(oldest, None)
+        self._cache[key] = tensor
+        self._cache_order.append(key)
+        return tensor
+    def keys(self):
+        return self._base.keys()
+    def __len__(self):
+        return len(self._base)
+
+_cached_embed = CachedEmbeddingDict(loaders["train"].dataset.embed_dict)
+loaders["train"].dataset.embed_dict = _cached_embed
+loaders["val"].dataset.embed_dict = _cached_embed
+loaders["test"].dataset.embed_dict = _cached_embed
+
+# num_workers=0: single process keeps the LRU cache warm (matches enzymeforge config)
 train_loader = DataLoader(
     loaders["train"].dataset, batch_size=BATCH_SIZE, shuffle=True,
-    collate_fn=collate_fn, num_workers=4, pin_memory=True,
-    persistent_workers=True,
+    collate_fn=collate_fn, num_workers=0, pin_memory=True,
 )
 val_loader = loaders["val"]
 test_loader = loaders["test"]
@@ -237,6 +275,8 @@ print(f"Parameters: {num_params:,} ({num_params / 1e6:.1f}M)")
 optimizer = torch.optim.AdamW(
     model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY,
 )
+use_amp = False  # Disabled: AMP caused NaN with 5106-class focal loss (exp 4)
+scaler = GradScaler("cuda", enabled=use_amp)
 
 # ---------------------------------------------------------------------------
 # Training loop (time-budgeted)
@@ -264,18 +304,19 @@ while True:
     for embeddings, ec_labels, mask, structure, cofactor in train_loader:
         t0 = time.time()
 
-        embeddings = embeddings.to(device)
-        ec_labels = ec_labels.to(device)
-        mask = mask.to(device).float()
-        structure = structure.to(device).float()
-        cofactor = cofactor.to(device).float()
+        embeddings = embeddings.to(device, non_blocking=True)
+        ec_labels = ec_labels.to(device, non_blocking=True)
+        mask = mask.to(device, non_blocking=True).float()
+        structure = structure.to(device, non_blocking=True).float()
+        cofactor = cofactor.to(device, non_blocking=True).float()
 
         structure = structure.reshape(structure.size(0), structure.size(1), 5, 3)
         adj = get_adjacency_matrix(structure)
         adj = torch.nan_to_num(adj, nan=0.0)
 
-        logits = model(embeddings, structure, adj, cofactor, mask.bool())
-        loss = ec_focal_loss(logits, ec_labels)
+        with autocast(device_type="cuda", enabled=use_amp):
+            logits = model(embeddings, structure, adj, cofactor, mask.bool())
+            loss = ec_focal_loss(logits, ec_labels)
 
         loss_val = loss.item()
         if math.isnan(loss_val) or loss_val > 100:
@@ -285,9 +326,11 @@ while True:
             continue
 
         optimizer.zero_grad()
-        loss.backward()
+        scaler.scale(loss).backward()
+        scaler.unscale_(optimizer)
         torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=GRAD_CLIP)
-        optimizer.step()
+        scaler.step(optimizer)
+        scaler.update()
 
         epoch_loss += loss_val
         epoch_steps += 1
