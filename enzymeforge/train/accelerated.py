@@ -32,8 +32,10 @@ from torch.utils.data import DataLoader, DistributedSampler
 from tqdm import tqdm
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+from enzymeforge.evaluate.metrics import compute_metrics
 from enzymeforge.models import EnzymeForgePredictor
 from enzymeforge.train.data_loader_ec import enzymeforge_collate_fn
+from enzymeforge.train.losses import ec_focal_loss
 from enzymeforge.utils.features_extractors import get_adjacency_matrix
 
 logger = logging.getLogger(__name__)
@@ -408,7 +410,7 @@ class TrainingEngine:
 
             with torch.amp.autocast("cuda", dtype=self.amp_dtype, enabled=cfg.use_amp):
                 logits = model(embeddings, structure, adj, cofactor, mask.bool())
-                loss = _focal_loss_ec(
+                loss = ec_focal_loss(
                     logits, ec_labels, alpha=cfg.focal_alpha, gamma=cfg.focal_gamma,
                 )
                 loss = loss / cfg.grad_accum_steps
@@ -448,7 +450,7 @@ class TrainingEngine:
 
             with torch.amp.autocast("cuda", dtype=self.amp_dtype, enabled=cfg.use_amp):
                 logits = model(embeddings, structure, adj, cofactor, mask.bool())
-                loss = _focal_loss_ec(
+                loss = ec_focal_loss(
                     logits, ec_labels, alpha=cfg.focal_alpha, gamma=cfg.focal_gamma,
                 )
 
@@ -470,75 +472,9 @@ class TrainingEngine:
             all_logits = torch.cat(gathered_logits)
             all_targets = torch.cat(gathered_targets)
 
-        metrics = _compute_metrics(all_logits, all_targets, cfg.num_ec_classes)
+        metrics = compute_metrics(all_logits, all_targets, cfg.num_ec_classes,
+                                  ece=True, micro_f1=True, coverage=True)
         return avg_loss, metrics
-
-
-def _focal_loss_ec(logits, targets, alpha=0.25, gamma=2.0):
-    """Focal loss for single-label EC classification."""
-    ce = nn.functional.cross_entropy(logits, targets, reduction="none")
-    pt = torch.exp(-ce)
-    focal = alpha * (1 - pt) ** gamma * ce
-    return focal.mean()
-
-
-def _compute_metrics(logits, targets, num_classes):
-    """Compute micro-F1, macro-F1, accuracy, ECE, coverage."""
-    preds = logits.argmax(dim=-1)
-    accuracy = (preds == targets).float().mean().item()
-
-    # Per-class F1
-    per_class_f1 = []
-    tp_total, fp_total, fn_total = 0, 0, 0
-
-    for c in range(num_classes):
-        tp = ((preds == c) & (targets == c)).float().sum().item()
-        fp = ((preds == c) & (targets != c)).float().sum().item()
-        fn = ((preds != c) & (targets == c)).float().sum().item()
-
-        tp_total += tp
-        fp_total += fp
-        fn_total += fn
-
-        prec = tp / max(tp + fp, 1e-8)
-        rec = tp / max(tp + fn, 1e-8)
-        f1 = 2 * prec * rec / max(prec + rec, 1e-8) if (prec + rec) > 0 else 0.0
-        per_class_f1.append(f1)
-
-    micro_prec = tp_total / max(tp_total + fp_total, 1e-8)
-    micro_rec = tp_total / max(tp_total + fn_total, 1e-8)
-    micro_f1 = 2 * micro_prec * micro_rec / max(micro_prec + micro_rec, 1e-8)
-
-    macro_f1 = sum(per_class_f1) / max(len(per_class_f1), 1)
-
-    # Coverage: fraction of classes with F1 > 0.5
-    coverage = sum(1 for f1 in per_class_f1 if f1 > 0.5) / max(num_classes, 1)
-
-    # ECE (Expected Calibration Error) — 10 bins
-    probs = torch.softmax(logits, dim=-1)
-    confidences, predicted = probs.max(dim=-1)
-    correct = (predicted == targets).float()
-
-    ece = 0.0
-    n_bins = 10
-    for i in range(n_bins):
-        lo = i / n_bins
-        hi = (i + 1) / n_bins
-        in_bin = (confidences > lo) & (confidences <= hi)
-        if in_bin.sum() > 0:
-            bin_acc = correct[in_bin].mean().item()
-            bin_conf = confidences[in_bin].mean().item()
-            ece += in_bin.float().sum().item() * abs(bin_acc - bin_conf)
-    ece /= max(len(targets), 1)
-
-    return {
-        "micro_f1": round(micro_f1, 6),
-        "macro_f1": round(macro_f1, 6),
-        "accuracy": round(accuracy, 6),
-        "ece": round(ece, 6),
-        "coverage": round(coverage, 6),
-        "per_class_f1": [round(f, 4) for f in per_class_f1],
-    }
 
 
 def run_multi_seed(
