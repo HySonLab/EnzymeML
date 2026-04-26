@@ -27,7 +27,28 @@ from enzymeforge.utils.features_extractors import get_adjacency_matrix
 logger = logging.getLogger(__name__)
 
 
-def load_checkpoint(path, device, variant_override=None):
+def _infer_num_ec_classes(state_dict):
+    """Infer num_ec_classes from checkpoint state_dict.
+
+    Checks the output layer of ec_classifier, cosine_head, or evidential_head.
+    Returns the inferred count, or None if not inferrable.
+    """
+    # Flat classifier: ec_classifier.3.weight has shape [num_ec_classes, hidden]
+    key = "ec_classifier.3.weight"
+    if key in state_dict:
+        return state_dict[key].shape[0]
+    # Cosine classifier: cosine_head.weight has shape [num_ec_classes, hidden]
+    key = "cosine_head.weight"
+    if key in state_dict:
+        return state_dict[key].shape[0]
+    # Evidential head: evidential_head_module.output.weight
+    key = "evidential_head_module.output.weight"
+    if key in state_dict:
+        return state_dict[key].shape[0]
+    return None
+
+
+def load_checkpoint(path, device, variant_override=None, num_ec_classes_override=None):
     """Load model and config from checkpoint.
 
     Args:
@@ -36,6 +57,8 @@ def load_checkpoint(path, device, variant_override=None):
         variant_override: If provided, use this variant name instead of the
             one stored in the checkpoint config (useful when the training
             script did not persist the variant).
+        num_ec_classes_override: If provided, use this instead of the value
+            in the checkpoint config.
 
     Returns:
         ``(model, config, config_path)``
@@ -58,6 +81,21 @@ def load_checkpoint(path, device, variant_override=None):
             )
             seq_cfg["input_dim"] = actual_input_dim
 
+    # Infer num_ec_classes: CLI override > state_dict inference > config value
+    if num_ec_classes_override is not None:
+        num_ec_classes = num_ec_classes_override
+    else:
+        inferred = _infer_num_ec_classes(state_dict)
+        if inferred is not None and inferred != model_cfg.get("num_ec_classes"):
+            logger.warning(
+                "Config num_ec_classes=%s != checkpoint weight dim=%d; using %d",
+                model_cfg.get("num_ec_classes"), inferred, inferred,
+            )
+            num_ec_classes = inferred
+        else:
+            num_ec_classes = inferred or model_cfg["num_ec_classes"]
+    model_cfg["num_ec_classes"] = num_ec_classes
+
     variant = variant_override or model_cfg.get("variant")
 
     # Build EC hierarchy/tree if needed (required for hierarchical/AR heads)
@@ -74,7 +112,7 @@ def load_checkpoint(path, device, variant_override=None):
         model = EnzymeForgePredictor(
             input_dim=seq_cfg["input_dim"],
             cofactor_dim=model_cfg.get("cofactor_dim", 21),
-            num_ec_classes=model_cfg["num_ec_classes"],
+            num_ec_classes=num_ec_classes,
             variant=variant,
             ec_level_sizes=ec_level_sizes,
             ec_tree=ec_tree,
@@ -83,7 +121,7 @@ def load_checkpoint(path, device, variant_override=None):
         model = EnzymeForgePredictor(
             input_dim=seq_cfg["input_dim"],
             cofactor_dim=model_cfg.get("cofactor_dim", 21),
-            num_ec_classes=model_cfg["num_ec_classes"],
+            num_ec_classes=num_ec_classes,
             embed_dim=model_cfg.get("embed_dim", 256),
             num_heads=model_cfg.get("num_heads", 4),
             gearnet_steps=model_cfg.get("gearnet_steps", 1),
@@ -92,7 +130,14 @@ def load_checkpoint(path, device, variant_override=None):
             bridge_dropout=model_cfg.get("bridge_dropout", 0.2),
             classifier_dropout=model_cfg.get("classifier_dropout", 0.1),
         )
-    model.load_state_dict(state_dict)
+
+    # Load with strict=False to handle architecture drift (missing/unexpected keys)
+    missing, unexpected = model.load_state_dict(state_dict, strict=False)
+    if missing:
+        logger.warning("Missing keys in checkpoint (new components): %s", missing)
+    if unexpected:
+        logger.warning("Unexpected keys in checkpoint (removed components): %s", unexpected)
+
     model.to(device)
     model.eval()
 
@@ -211,6 +256,12 @@ def parse_args():
         help="Model variant override (e.g. 'baseline_ar', 'enzymeforge_v4_ar'). "
              "Use when the checkpoint config does not store the variant.",
     )
+    parser.add_argument(
+        "--num-ec-classes",
+        type=int,
+        default=None,
+        help="Override num_ec_classes (auto-inferred from checkpoint by default)",
+    )
     return parser.parse_args()
 
 
@@ -221,6 +272,7 @@ if __name__ == "__main__":
     device_str = args.device or "cpu"
     model, config, saved_config_path = load_checkpoint(
         args.checkpoint, device_str, variant_override=args.variant,
+        num_ec_classes_override=args.num_ec_classes,
     )
 
     config_path = args.config or saved_config_path
