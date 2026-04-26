@@ -424,8 +424,15 @@ def train(config_path, device_override=None, seed_override=None, resume=False,
 
     # Use num_ec_classes and input_dim from data if available (processed format),
     # otherwise fall back to config values
-    num_ec_classes = loaders.pop("num_ec_classes", model_cfg["num_ec_classes"])
+    num_ec_classes = loaders.pop("num_ec_classes", model_cfg.get("num_ec_classes"))
     input_dim = loaders.pop("input_dim", seq_cfg["input_dim"])
+    if num_ec_classes is None:
+        raise ValueError(
+            "num_ec_classes could not be determined. Ensure ec_mapping.pkl exists "
+            "in data.processed_dir or set model.num_ec_classes in config."
+        )
+    # Persist auto-detected value into config so checkpoints carry it
+    model_cfg["num_ec_classes"] = num_ec_classes
 
     # --- Performance ---
     torch.set_float32_matmul_precision("high")  # allow TF32 on Ampere+
@@ -528,7 +535,11 @@ def train(config_path, device_override=None, seed_override=None, resume=False,
             resume_path = save_path
     if resume_path:
         ckpt = torch.load(resume_path, map_location=device, weights_only=False)
-        model.load_state_dict(ckpt["model_state_dict"])
+        missing, unexpected = model.load_state_dict(ckpt["model_state_dict"], strict=False)
+        if missing:
+            logger.warning("Missing keys on resume (new components, randomly initialized): %s", missing)
+        if unexpected:
+            logger.warning("Unexpected keys on resume (removed components, ignored): %s", unexpected)
         optimizer.load_state_dict(ckpt["optimizer_state_dict"])
         if "scheduler_state_dict" in ckpt:
             try:
@@ -809,7 +820,7 @@ def train(config_path, device_override=None, seed_override=None, resume=False,
         # Reload best checkpoint from stage 1
         if os.path.exists(save_path):
             ckpt = torch.load(save_path, map_location=device, weights_only=False)
-            model.load_state_dict(ckpt["model_state_dict"])
+            model.load_state_dict(ckpt["model_state_dict"], strict=False)
 
         # Freeze everything except classifier head
         for name, param in model.named_parameters():

@@ -11,7 +11,7 @@ model:
   embed_dim: 256
   num_heads: 4
   cofactor_dim: 21
-  num_ec_classes: 10
+  num_ec_classes: null  # auto-detected from ec_mapping.pkl
   gearnet_steps: 1
   bridge_type: concat
   use_cofactor: true
