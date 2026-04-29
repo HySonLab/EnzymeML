@@ -56,14 +56,16 @@ from new_enzyme_function_prediction.features.forgeas.graph import (
     ProteinGraph,
 )
 
-# Import GATConv lazily — raise a helpful error only if StructureBranch is
-# actually instantiated. This lets tests for the sequence branch alone run
-# in environments without torch_geometric.
+# Import PyG conv layers lazily — raise a helpful error only if
+# StructureBranch is actually instantiated. This lets tests for the
+# sequence branch alone run in environments without torch_geometric.
 try:
     from torch_geometric.nn import GATConv as _GATConv
+    from torch_geometric.nn import TransformerConv as _TransformerConv
     _PYG_IMPORT_ERROR: Optional[Exception] = None
 except ImportError as _err:  # pragma: no cover - exercised only in degraded envs
     _GATConv = None  # type: ignore[assignment]
+    _TransformerConv = None  # type: ignore[assignment]
     _PYG_IMPORT_ERROR = _err
 
 
@@ -128,7 +130,25 @@ class StructureBranch(nn.Module):
 
     Assembles per-edge features (RBF + quaternion + learned seq-sep embedding),
     projects node inputs to the hidden dimension, and runs a stack of
-    ``GATConv`` layers with residual connections and LayerNorm.
+    GNN layers with residual connections and LayerNorm.
+
+    Supports two convolution types via ``conv_type``:
+
+    - ``"gat"`` (default): ``GATConv`` — edge features injected as additive
+      attention bias. Lighter, matches the original ForgeAS design.
+    - ``"transformer"``: ``TransformerConv`` — edge features modulate the
+      attention *value* computation (not just the score). Richer edge→node
+      information flow, matching GraphEC's architecture.
+
+    Optionally includes two GraphEC-inspired enhancements:
+
+    - **Global context gating** (``use_context_gate``): after each GNN layer,
+      mean-pool all node features into a protein-level vector, pass through
+      a sigmoid MLP, and gate each node's features. Gives each residue
+      awareness of global protein context.
+    - **Edge update MLP** (``use_edge_update``): after each GNN layer, update
+      edge features via ``MLP([h_src || e_ij || h_dst])``, allowing spatial
+      relationships to evolve across message-passing rounds.
 
     Expects the ``ProteinGraph`` produced by
     :func:`forgeas.graph.build_protein_graph`.
@@ -145,6 +165,9 @@ class StructureBranch(nn.Module):
         seq_sep_embed_dim: int = DEFAULT_SEQ_SEP_EMBED_DIM,
         max_seq_sep: int = DEFAULT_MAX_SEQ_SEP,
         dropout: float = DEFAULT_DROPOUT,
+        use_context_gate: bool = False,
+        use_edge_update: bool = False,
+        conv_type: str = "gat",
     ) -> None:
         super().__init__()
         if _GATConv is None:
@@ -157,6 +180,14 @@ class StructureBranch(nn.Module):
             raise ValueError(
                 f"hidden_dim ({hidden_dim}) must be divisible by num_heads ({num_heads})"
             )
+        if conv_type not in ("gat", "transformer"):
+            raise ValueError(
+                f"conv_type must be 'gat' or 'transformer', got {conv_type!r}"
+            )
+
+        self.conv_type = conv_type
+        self.use_context_gate = use_context_gate
+        self.use_edge_update = use_edge_update
 
         # Learnable embedding for the shifted sequence separation index.
         # Vocabulary size is 2 * max_seq_sep + 1 (see graph.py §edge_seq_sep).
@@ -167,26 +198,62 @@ class StructureBranch(nn.Module):
         # Project raw node features (48-d: AA + BLOSUM + DSSP) to hidden_dim.
         self.node_proj = nn.Linear(node_input_dim, hidden_dim)
 
-        # Stacked GATConv layers. Each one outputs hidden_dim total
+        # Stacked GNN layers. Each outputs hidden_dim total
         # (num_heads × per_head_dim), so we can apply a residual connection.
         per_head_dim = hidden_dim // num_heads
         self.gat_layers = nn.ModuleList()
         self.layer_norms = nn.ModuleList()
         for _ in range(num_layers):
-            self.gat_layers.append(
-                _GATConv(
-                    in_channels=hidden_dim,
-                    out_channels=per_head_dim,
-                    heads=num_heads,
-                    edge_dim=self.edge_feature_dim,
-                    dropout=dropout,
-                    add_self_loops=False,  # self-loops already in graph.edge_index
-                    concat=True,
+            if conv_type == "transformer":
+                self.gat_layers.append(
+                    _TransformerConv(
+                        in_channels=hidden_dim,
+                        out_channels=per_head_dim,
+                        heads=num_heads,
+                        edge_dim=self.edge_feature_dim,
+                        dropout=dropout,
+                        concat=True,
+                    )
                 )
-            )
+            else:
+                self.gat_layers.append(
+                    _GATConv(
+                        in_channels=hidden_dim,
+                        out_channels=per_head_dim,
+                        heads=num_heads,
+                        edge_dim=self.edge_feature_dim,
+                        dropout=dropout,
+                        add_self_loops=False,
+                        concat=True,
+                    )
+                )
             self.layer_norms.append(nn.LayerNorm(hidden_dim))
 
         self.dropout = nn.Dropout(dropout)
+
+        # GraphEC-inspired: global context gating per layer.
+        # sigmoid(MLP(mean(h_V))) ⊙ h_V — gives each residue awareness of
+        # global protein context (e.g., protein size, overall fold class).
+        if use_context_gate:
+            self.context_gates = nn.ModuleList()
+            for _ in range(num_layers):
+                self.context_gates.append(nn.Sequential(
+                    nn.Linear(hidden_dim, hidden_dim),
+                    nn.Sigmoid(),
+                ))
+
+        # GraphEC-inspired: edge update MLP per layer.
+        # e_ij^{l+1} = MLP([h_i || e_ij || h_j]) — lets edge features
+        # evolve with the node representations across GNN layers.
+        if use_edge_update:
+            self.edge_mlps = nn.ModuleList()
+            for _ in range(num_layers):
+                self.edge_mlps.append(nn.Sequential(
+                    nn.Linear(2 * hidden_dim + self.edge_feature_dim, hidden_dim),
+                    nn.GELU(),
+                    nn.Dropout(dropout),
+                    nn.Linear(hidden_dim, self.edge_feature_dim),
+                ))
 
     def _build_edge_features(self, graph: ProteinGraph) -> torch.Tensor:
         """Concatenate RBF + quaternion + embedded seq-sep into ``[E, edge_feature_dim]``."""
@@ -198,12 +265,26 @@ class StructureBranch(nn.Module):
         x = self.node_proj(graph.node_features)         # [L, hidden_dim]
         edge_attr = self._build_edge_features(graph)    # [E, edge_feature_dim]
 
-        for gat, norm in zip(self.gat_layers, self.layer_norms):
+        for layer_idx, (gat, norm) in enumerate(zip(self.gat_layers, self.layer_norms)):
             residual = x
             x = gat(x, graph.edge_index, edge_attr=edge_attr)  # [L, hidden_dim]
             x = F.gelu(x)
             x = self.dropout(x)
             x = norm(x + residual)
+
+            # Global context gating: sigmoid(MLP(mean(h))) ⊙ h
+            if self.use_context_gate:
+                context = x.mean(dim=0, keepdim=True)  # [1, hidden_dim]
+                gate = self.context_gates[layer_idx](context)  # [1, hidden_dim]
+                x = x * gate  # broadcast [L, hidden_dim]
+
+            # Edge update: e_ij = MLP([h_i || e_ij || h_j])
+            if self.use_edge_update:
+                src, dst = graph.edge_index  # [E], [E]
+                edge_input = torch.cat([
+                    x[src], edge_attr, x[dst],
+                ], dim=-1)  # [E, 2*hidden_dim + edge_feature_dim]
+                edge_attr = self.edge_mlps[layer_idx](edge_input)  # [E, edge_feature_dim]
 
         return x
 
@@ -353,6 +434,10 @@ class ForgeASModel(nn.Module):
         orient_dim: int = DEFAULT_ORIENT_DIM,
         seq_sep_embed_dim: int = DEFAULT_SEQ_SEP_EMBED_DIM,
         max_seq_sep: int = DEFAULT_MAX_SEQ_SEP,
+        zero_structure: bool = False,
+        use_context_gate: bool = False,
+        use_edge_update: bool = False,
+        conv_type: str = "gat",
     ) -> None:
         super().__init__()
 
@@ -361,6 +446,7 @@ class ForgeASModel(nn.Module):
         self.active_site_dim = active_site_dim
         self.ec_embed_dim = ec_embed_dim
         self.num_aa = num_aa
+        self.zero_structure = zero_structure
 
         # Sequence branch — linear projection of precomputed ESM embeddings.
         self.seq_proj = nn.Linear(esm_dim, hidden_dim)
@@ -376,6 +462,9 @@ class ForgeASModel(nn.Module):
             seq_sep_embed_dim=seq_sep_embed_dim,
             max_seq_sep=max_seq_sep,
             dropout=dropout,
+            use_context_gate=use_context_gate,
+            use_edge_update=use_edge_update,
+            conv_type=conv_type,
         )
 
         # Cross-modal fusion — two cross-attention blocks.
@@ -448,11 +537,15 @@ class ForgeASModel(nn.Module):
         # Branch 1: sequence (projection only).
         seq_feat = self.seq_proj(esm_embeddings)  # [L, hidden_dim]
 
-        # Branch 2: structure.
-        struct_feat = self.structure_branch(graph)  # [L, hidden_dim]
+        if self.zero_structure:
+            # Skip GNN + cross-attention entirely — seq-only ablation.
+            fused = seq_feat
+        else:
+            # Branch 2: structure.
+            struct_feat = self.structure_branch(graph)  # [L, hidden_dim]
 
-        # Cross-modal fusion.
-        fused = self.fusion(seq_feat, struct_feat)  # [L, hidden_dim]
+            # Cross-modal fusion.
+            fused = self.fusion(seq_feat, struct_feat)  # [L, hidden_dim]
 
         # Active-site embedding on unit sphere.
         proj = self.embed_norm(self.embed_proj(fused))   # [L, active_site_dim]

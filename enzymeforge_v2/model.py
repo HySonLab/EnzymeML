@@ -43,11 +43,13 @@ import torch
 import torch.nn as nn
 
 from enzymeforge.models.components import (
+    AttentionPooling,
+    AutoregressiveECHead,
     CrossAttentionBlock,
+    EvidentialClassifier,
     GearNet,
 )
 from enzymeforge_v2.bridgenet_quad import BridgeNetQuadConcat, BridgeNetQuadGated
-from enzymeforge.models.components import AttentionPooling
 
 
 # Default active-site feature dimension — matches ForgeAS §4.8 / M6 FEATURE_WIDTH.
@@ -102,6 +104,10 @@ class EnzymeForgeV2Predictor(nn.Module):
         classifier_dropout: float = 0.1,
         use_cofactor: bool = True,
         use_active_site: bool = True,
+        autoregressive_head: bool = False,
+        use_edl: bool = False,
+        ec_tree: Optional[dict] = None,
+        ec_level_sizes: Optional[tuple] = None,
     ) -> None:
         super().__init__()
 
@@ -129,8 +135,29 @@ class EnzymeForgeV2Predictor(nn.Module):
         self.cofactor_proj: Optional[nn.Linear] = (
             nn.Linear(cofactor_dim, embed_dim) if use_cofactor else None
         )
-        self.active_site_proj: Optional[nn.Linear] = (
-            nn.Linear(active_site_dim, embed_dim) if use_active_site else None
+
+        # Active-site projection: split scalar channels (prob + uncertainty)
+        # from the 128-d embedding to avoid 75:1 magnitude ratio in a shared
+        # linear.  The two sub-projections are summed after projection.
+        if use_active_site:
+            self._as_scalar_dim = 2  # col 0: catalytic prob, col 1: MC uncertainty
+            self._as_embed_dim = active_site_dim - 2  # cols 2:130, unit-norm 128-d
+            self.active_site_scalar_proj = nn.Linear(self._as_scalar_dim, embed_dim)
+            self.active_site_embed_proj = nn.Linear(self._as_embed_dim, embed_dim)
+        else:
+            self.active_site_scalar_proj = None
+            self.active_site_embed_proj = None
+
+        # Per-branch LayerNorm applied *after* projection, *before* fusion.
+        # Equalizes activation magnitudes across modalities (seq ~0.16 std,
+        # cofactor ~0.25 std, active-site ~0.10 std without this).
+        self.seq_norm = nn.LayerNorm(embed_dim)
+        self.struct_norm = nn.LayerNorm(embed_dim)
+        self.cofactor_norm: Optional[nn.Module] = (
+            nn.LayerNorm(embed_dim) if use_cofactor else None
+        )
+        self.active_site_norm: Optional[nn.Module] = (
+            nn.LayerNorm(embed_dim) if use_active_site else None
         )
 
         # --- Structure encoder (GearNet, reused from v1) ---
@@ -175,12 +202,35 @@ class EnzymeForgeV2Predictor(nn.Module):
         )
 
         # --- EC classifier head ---
-        self.ec_classifier = nn.Sequential(
-            nn.Linear(embed_dim, embed_dim),
-            nn.ReLU(),
-            nn.Dropout(classifier_dropout),
-            nn.Linear(embed_dim, num_ec_classes),
-        )
+        self.autoregressive_head = autoregressive_head
+        self.use_edl = use_edl
+        if autoregressive_head:
+            if ec_tree is None or ec_level_sizes is None:
+                raise ValueError(
+                    "autoregressive_head=True requires ec_tree and ec_level_sizes"
+                )
+            self.ar_head = AutoregressiveECHead(
+                input_dim=embed_dim,
+                ec_level_sizes=ec_level_sizes,
+                ec_tree=ec_tree,
+                dropout=classifier_dropout,
+            )
+            self.ec_classifier = None
+        elif use_edl:
+            self.ar_head = None
+            self.ec_classifier = EvidentialClassifier(
+                input_dim=embed_dim,
+                num_classes=num_ec_classes,
+                dropout=classifier_dropout,
+            )
+        else:
+            self.ar_head = None
+            self.ec_classifier = nn.Sequential(
+                nn.Linear(embed_dim, embed_dim),
+                nn.ReLU(),
+                nn.Dropout(classifier_dropout),
+                nn.Linear(embed_dim, num_ec_classes),
+            )
 
     # ------------------------------------------------------------------
     # Forward
@@ -194,7 +244,11 @@ class EnzymeForgeV2Predictor(nn.Module):
         cofactor_feats: Optional[torch.Tensor] = None,
         active_site_feats: Optional[torch.Tensor] = None,
         mask: Optional[torch.Tensor] = None,
-    ) -> torch.Tensor:
+        return_features: bool = False,
+        return_both: bool = False,
+        return_attention: bool = False,
+        target_ec: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor | dict | tuple:
         """Produce EC class logits.
 
         Parameters
@@ -231,37 +285,74 @@ class EnzymeForgeV2Predictor(nn.Module):
             )
 
         # --- Sequence branch ---
-        x_seq = self.embedding_proj(embeddings)                 # [B, L, embed_dim]
+        x_seq = self.seq_norm(self.embedding_proj(embeddings))   # [B, L, embed_dim]
 
         # --- Structure branch: flatten 5 × 3 → 15, project, then GearNet ---
-        struct_flat = structure_feats.reshape(B, L, -1)         # [B, L, 15]
-        x_struct = self.structure_proj(struct_flat)             # [B, L, embed_dim]
-        x_struct = self.gearnet(x_struct, adj_matrix)           # [B, L, embed_dim]
+        struct_flat = structure_feats.reshape(B, L, -1)          # [B, L, 15]
+        x_struct = self.structure_proj(struct_flat)              # [B, L, embed_dim]
+        x_struct = self.struct_norm(self.gearnet(x_struct, adj_matrix))  # [B, L, embed_dim]
 
         branches: list[torch.Tensor] = [x_seq, x_struct]
 
         # --- Optional cofactor branch ---
         if self.use_cofactor:
-            x_cofactor = self.cofactor_proj(cofactor_feats)     # [B, L, embed_dim]
+            x_cofactor = self.cofactor_norm(
+                self.cofactor_proj(cofactor_feats)
+            )                                                    # [B, L, embed_dim]
             branches.append(x_cofactor)
 
-        # --- Optional active-site branch ---
+        # --- Optional active-site branch (split scalar + embedding) ---
         if self.use_active_site:
-            x_active = self.active_site_proj(active_site_feats)  # [B, L, embed_dim]
+            as_scalar = active_site_feats[..., :2]               # [B, L, 2]
+            as_embed = active_site_feats[..., 2:]                # [B, L, 128]
+            x_active = (
+                self.active_site_scalar_proj(as_scalar)
+                + self.active_site_embed_proj(as_embed)
+            )                                                    # [B, L, embed_dim]
+            x_active = self.active_site_norm(x_active)
             branches.append(x_active)
 
         # --- N-branch fusion ---
-        fused = self.bridgenet(branches)                         # [B, L, embed_dim]
+        gate_weights = None
+        if return_attention and isinstance(self.bridgenet, BridgeNetQuadGated):
+            fused, gate_weights = self.bridgenet(branches, return_gates=True)
+        else:
+            fused = self.bridgenet(branches)                     # [B, L, embed_dim]
 
         # --- Cross-attention over the fused representation ---
         attn_out = self.cross_attention(fused, mask=mask)        # [B, L, embed_dim]
 
         # --- Attention pooling to a per-protein vector ---
-        pooled = self.attention_pooling(attn_out, mask=mask)     # [B, embed_dim]
+        pool_attn_weights = None
+        if return_attention:
+            pooled, pool_attn_weights = self.attention_pooling(
+                attn_out, mask=mask, return_attention=True,
+            )
+        else:
+            pooled = self.attention_pooling(attn_out, mask=mask)  # [B, embed_dim]
+
+        # --- Return pooled features only (for contrastive loss etc.) ---
+        if return_features:
+            return pooled
 
         # --- Classifier head ---
-        logits = self.ec_classifier(pooled)                      # [B, num_ec_classes]
-        return logits
+        if self.autoregressive_head:
+            output = self.ar_head(pooled, target_ec=target_ec)
+        else:
+            output = self.ec_classifier(pooled)                  # [B, num_ec_classes]
+
+        if return_attention:
+            attn_info = {
+                "pool_attn": pool_attn_weights,  # [B, 1, L] or None
+                "gate_weights": gate_weights,     # [B, L, N] or None (concat has no gates)
+            }
+            if return_both:
+                return output, pooled, attn_info
+            return output, attn_info
+
+        if return_both:
+            return output, pooled
+        return output
 
     # ------------------------------------------------------------------
     # Convenience
