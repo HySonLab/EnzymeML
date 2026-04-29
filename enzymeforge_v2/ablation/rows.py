@@ -110,7 +110,7 @@ class AblationRow:
 
 
 # ---------------------------------------------------------------------------
-# The 26 rows (0 through 25)
+# The 33 rows (0 through 32)
 # ---------------------------------------------------------------------------
 
 ROWS: list[AblationRow] = [
@@ -704,6 +704,180 @@ ROWS: list[AblationRow] = [
             "EDL head without ForgeAS features. Compare against row 0 "
             "(flat focal) to isolate the EDL contribution, and against "
             "row 24 to see ForgeAS + EDL interaction."
+        ),
+    ),
+
+    # -----------------------------------------------------------------------
+    # Row 26 — Label diffusion (GraphEC-inspired post-processing)
+    # -----------------------------------------------------------------------
+    AblationRow(
+        index=26,
+        name="diffusion_forgeas",
+        description="ForgeAS + label diffusion post-processing (standard split only).",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "use_label_diffusion": True,
+            "label_diffusion_lam": 1.0,
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=True,
+        notes=(
+            "Post-hoc label diffusion (GraphEC, Nat Comm 2024): refine model "
+            "predictions using DIAMOND blastp homology against training set. "
+            "Standard split ONLY — MechSplit has zero EC overlap so homologs "
+            "propagate wrong labels. Reuses existing forgeas_full_frozen "
+            "checkpoint; no retraining needed."
+        ),
+    ),
+
+    # -----------------------------------------------------------------------
+    # Rows 27-29 — GraphEC GNN & MAPred two-phase pretraining experiments
+    # -----------------------------------------------------------------------
+    AblationRow(
+        index=27,
+        name="graphec_gnn_scalar",
+        description="ForgeAS pretrained with GraphEC GNN enhancements, scalar only.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "active_site_dim": 2,
+        },
+        active_site_cache_subdir="forgeas_features_graphec_gnn",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_features_graphec_gnn",
+        ],
+        enabled=False,
+        notes=(
+            "Requires ForgeAS pretraining with --conv-type transformer "
+            "--use-context-gate --use-edge-update, then feature extraction "
+            "to data/generated/forgeas_features_graphec_gnn/. ~3h GPU."
+        ),
+    ),
+    AblationRow(
+        index=28,
+        name="ar_graphec_gnn_scalar",
+        description="AR head + ForgeAS scalar (GraphEC GNN pretrained).",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "active_site_dim": 2,
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir="forgeas_features_graphec_gnn",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_features_graphec_gnn",
+        ],
+        enabled=False,
+        notes=(
+            "Best MechSplit combo (AR + scalar) with improved ForgeAS "
+            "pretrained using GraphEC's TransformerConv + context gate + "
+            "edge update. Compare against row 22 (ar_scalar_forgeas)."
+        ),
+    ),
+    AblationRow(
+        index=29,
+        name="two_phase_ar_scalar",
+        description="ForgeAS two-phase pretrained (triplet-first) + AR + scalar.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "active_site_dim": 2,
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir="forgeas_features_two_phase",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_features_two_phase",
+        ],
+        enabled=False,
+        notes=(
+            "ForgeAS pretrained with --phase1-epochs 10 (triplet-only for "
+            "10 epochs, then all losses for 20 epochs). MAPred (Briefings "
+            "in Bioinf, 2025) shows phase separation improves EC embedding "
+            "clustering quality. Compare against row 22."
+        ),
+    ),
+
+    # -----------------------------------------------------------------------
+    # Rows 30-31 — Sigmoid BCE loss (GraphEC/ProteInfer-style)
+    # -----------------------------------------------------------------------
+    AblationRow(
+        index=30,
+        name="sigmoid_forgeas",
+        description="Sigmoid BCE loss + ForgeAS (per-class independent, no softmax).",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "loss_type": "sigmoid_bce",
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=True,
+        notes=(
+            "Replaces softmax focal loss with per-class sigmoid BCE "
+            "(GraphEC/ProteInfer-style). With 73% of training ECs having "
+            "<=5 samples, sigmoid avoids 5106-way softmax competition "
+            "that dilutes predictions for well-represented classes. "
+            "Compare against row 10 (same features, softmax focal)."
+        ),
+    ),
+    AblationRow(
+        index=31,
+        name="sigmoid_baseline",
+        description="Sigmoid BCE loss, no ForgeAS — loss-type ablation.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": False,
+            "loss_type": "sigmoid_bce",
+        },
+        active_site_cache_subdir=None,
+        required_artifacts=[],
+        enabled=True,
+        notes=(
+            "Sigmoid BCE without ForgeAS. Compare against row 0 "
+            "(softmax focal baseline) to isolate the loss function effect."
+        ),
+    ),
+    AblationRow(
+        index=32,
+        name="sigmoid_ar_forgeas",
+        description="Sigmoid BCE + AR head + ForgeAS scalar — best combo candidate.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "active_site_dim": 2,
+            "loss_type": "sigmoid_bce",
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=True,
+        notes=(
+            "Combines sigmoid BCE (avoids softmax dilution) with AR head "
+            "(hierarchical prediction) and scalar ForgeAS (best on "
+            "MechSplit). Expected to be the best overall combination."
         ),
     ),
 ]
