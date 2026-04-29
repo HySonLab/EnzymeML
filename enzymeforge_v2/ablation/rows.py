@@ -110,7 +110,7 @@ class AblationRow:
 
 
 # ---------------------------------------------------------------------------
-# The 12 rows (0 through 11)
+# The 26 rows (0 through 25)
 # ---------------------------------------------------------------------------
 
 ROWS: list[AblationRow] = [
@@ -295,7 +295,7 @@ ROWS: list[AblationRow] = [
             "forgeas_main_checkpoint",
             "forgeas_features_det",
         ],
-        enabled=True,
+        enabled=False,
         notes=(
             "Reuses the main ForgeAS checkpoint but re-runs feature "
             "extraction with --num-mc-passes 1 so the uncertainty column "
@@ -373,6 +373,337 @@ ROWS: list[AblationRow] = [
             "as auxiliary losses. Requires code changes in "
             "enzymeforge_v2/model.py to accept a ForgeAS submodule — not "
             "yet implemented. Disabled by default."
+        ),
+    ),
+
+    # -----------------------------------------------------------------------
+    # Rows 12-17 — v2 training improvements (AR head, contrastive, stage 2)
+    # -----------------------------------------------------------------------
+    AblationRow(
+        index=12,
+        name="ar_baseline",
+        description="Autoregressive EC head, no ForgeAS active-site features.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": False,
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir=None,
+        required_artifacts=[],
+        enabled=True,
+        notes=(
+            "Tests the AR head (local+global dual flow) in isolation "
+            "against the flat classifier baseline (row 0). No ForgeAS "
+            "artifacts needed."
+        ),
+    ),
+    AblationRow(
+        index=13,
+        name="ar_forgeas",
+        description="Autoregressive EC head + full ForgeAS features.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=True,
+        notes=(
+            "Combines the AR head with full ForgeAS features. Expected to "
+            "improve MechSplit acc_L1/L2 significantly since the AR head "
+            "can predict coarse EC levels even when L4 is unseen."
+        ),
+    ),
+    AblationRow(
+        index=14,
+        name="mechcon_forgeas",
+        description="MechCon contrastive co-training (w=0.3) + ForgeAS.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "contrastive_weight": 0.3,
+            "contrastive_type": "mechcon",
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=True,
+        notes=(
+            "Mechanism-level contrastive loss pulls together enzymes "
+            "sharing the same L1/L2 EC prefix. Works well with small "
+            "batch sizes (bs=4) because L1 has only 7 classes."
+        ),
+    ),
+    AblationRow(
+        index=15,
+        name="mechcon_ar_forgeas",
+        description="MechCon + AR head + ForgeAS — all improvements combined.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "autoregressive_head": True,
+            "contrastive_weight": 0.3,
+            "contrastive_type": "mechcon",
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=False,
+        notes=(
+            "Combined AR head + MechCon contrastive + ForgeAS. Tests "
+            "whether the improvements are complementary."
+        ),
+    ),
+    AblationRow(
+        index=16,
+        name="stage2_forgeas",
+        description="Stage 2 class-balanced classifier retraining (5 ep) + ForgeAS.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "stage2_epochs": 5,
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=True,
+        notes=(
+            "After stage 1, freeze backbone and retrain classifier with "
+            "class-balanced sampling to debias toward rare EC classes."
+        ),
+    ),
+    AblationRow(
+        index=17,
+        name="stage2_ar_forgeas",
+        description="Stage 2 + AR head + ForgeAS.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "autoregressive_head": True,
+            "stage2_epochs": 5,
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=False,
+        notes=(
+            "Combines AR head + stage 2 class-balanced retraining + "
+            "ForgeAS features."
+        ),
+    ),
+
+    # -----------------------------------------------------------------------
+    # Rows 18-21 — Gated fusion experiments
+    # -----------------------------------------------------------------------
+    AblationRow(
+        index=18,
+        name="gated_baseline",
+        description="Gated fusion (3-modality), no ForgeAS — gated vs concat baseline.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": False,
+            "bridge_type": "gated",
+        },
+        active_site_cache_subdir=None,
+        required_artifacts=[],
+        enabled=True,
+        notes=(
+            "Tests gated fusion vs concat for the 3-modality baseline "
+            "(seq + struct + cofactor). Uses existing BridgeNetQuadGated. "
+            "Compare against row 0 to isolate the effect of gated fusion."
+        ),
+    ),
+    AblationRow(
+        index=19,
+        name="gated_forgeas",
+        description="Gated fusion + full ForgeAS — primary gated hypothesis.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "bridge_type": "gated",
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=True,
+        notes=(
+            "Primary hypothesis: gated fusion fixes ForgeAS dilution seen "
+            "with concat (row 10). Gated attention can upweight ForgeAS "
+            "where it helps coarse-level prediction and downweight it "
+            "for proteins without active-site signal."
+        ),
+    ),
+    AblationRow(
+        index=20,
+        name="gated_ar_baseline",
+        description="Gated fusion + AR head, no ForgeAS (50 epochs).",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": False,
+            "bridge_type": "gated",
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir=None,
+        required_artifacts=[],
+        enabled=True,
+        notes=(
+            "Gated fusion + AR head for the 3-modality case. Tests whether "
+            "gated fusion and AR head are complementary improvements. "
+            "50 epochs to allow AR head to converge."
+        ),
+    ),
+    AblationRow(
+        index=21,
+        name="gated_ar_forgeas",
+        description="Gated fusion + AR head + ForgeAS (50 epochs) — best expected.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "bridge_type": "gated",
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=True,
+        notes=(
+            "Best expected combination: gated fusion to handle ForgeAS "
+            "dilution + AR head for hierarchical EC prediction + full "
+            "ForgeAS features. 50 epochs for AR convergence."
+        ),
+    ),
+
+    # -----------------------------------------------------------------------
+    # Rows 22-23 — Post-sweep P0 experiments from analyst recommendations
+    # -----------------------------------------------------------------------
+    AblationRow(
+        index=22,
+        name="ar_scalar_forgeas",
+        description="AR head + ForgeAS scalar only (128-d embedding dropped).",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "active_site_dim": 2,
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=True,
+        notes=(
+            "Combines the two independently best components: AR head "
+            "(+7pp f1_L1 on MechSplit) and scalar-only ForgeAS (+5.7pp "
+            "f1_L1). Drops the 128-d embedding that hurts OOD-EC "
+            "generalization. Expected +9.5-11pp f1_L1 on MechSplit."
+        ),
+    ),
+    AblationRow(
+        index=23,
+        name="mechcon_low_weight",
+        description="MechCon contrastive (w=0.1) + ForgeAS — reduced contrastive weight.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "contrastive_weight": 0.1,
+            "contrastive_type": "mechcon",
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=True,
+        notes=(
+            "Row 14 (mechcon_forgeas, w=0.3) showed non-converging "
+            "contrastive loss causing gradient interference with focal "
+            "loss. Reducing to w=0.1 treats contrastive as a regularizer "
+            "rather than a co-equal objective."
+        ),
+    ),
+
+    # -----------------------------------------------------------------------
+    # Rows 24-25 — EDL (Evidential Deep Learning) from HIT-EC
+    # -----------------------------------------------------------------------
+    AblationRow(
+        index=24,
+        name="edl_forgeas",
+        description="EDL uncertainty head + ForgeAS (HIT-EC-inspired).",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "use_edl": True,
+            "edl_annealing_epochs": 10,
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=True,
+        notes=(
+            "Replaces the flat MLP classifier with a Dirichlet-based "
+            "evidential classifier (HIT-EC, Nat Comm 2026). Outputs "
+            "calibrated uncertainty without ensemble overhead. The EDL "
+            "loss anneals the KL regularizer over 10 epochs. Compare "
+            "against row 10 (same features, focal loss) to isolate the "
+            "effect of evidential learning."
+        ),
+    ),
+    AblationRow(
+        index=25,
+        name="edl_baseline",
+        description="EDL uncertainty head, no ForgeAS — EDL-only ablation.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": False,
+            "use_edl": True,
+            "edl_annealing_epochs": 10,
+        },
+        active_site_cache_subdir=None,
+        required_artifacts=[],
+        enabled=True,
+        notes=(
+            "EDL head without ForgeAS features. Compare against row 0 "
+            "(flat focal) to isolate the EDL contribution, and against "
+            "row 24 to see ForgeAS + EDL interaction."
         ),
     ),
 ]

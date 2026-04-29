@@ -35,6 +35,7 @@ import json
 import logging
 import math
 import pickle
+import random
 import sys
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -46,7 +47,13 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 
-from enzymeforge.train.losses import ec_focal_loss
+from enzymeforge.train.losses import (
+    autoregressive_ec_loss,
+    ec_focal_loss,
+    edl_loss,
+    mechcon_loss,
+    supcon_loss,
+)
 from enzymeforge_v2.data_loader import (
     EnzymeForgeV2Dataset,
     build_records_from_pickles,
@@ -55,6 +62,19 @@ from enzymeforge_v2.data_loader import (
 from enzymeforge_v2.model import DEFAULT_ACTIVE_SITE_DIM, EnzymeForgeV2Predictor
 
 logger = logging.getLogger(__name__)
+
+
+def seed_everything(seed: int) -> None:
+    """Set all random seeds for full reproducibility.
+
+    Covers Python stdlib, numpy, PyTorch CPU/CUDA, and cuDNN.
+    """
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
 
 
 # ---------------------------------------------------------------------------
@@ -88,16 +108,45 @@ class V2TrainingConfig:
 
     # --- Optimizer ---
     lr: float = 1e-4
+    min_lr: float = 1e-6
     weight_decay: float = 1e-4
     max_grad_norm: float = 1.0
-    batch_size: int = 4
-    epochs: int = 10
+    batch_size: int = 16
+    gradient_accumulation_steps: int = 4
+    epochs: int = 30
     warmup_steps: int = 500
+    patience: int = 5
+    num_workers: int = 4
 
     # --- Loss ---
     focal_alpha: float = 0.25
     focal_gamma: float = 2.0
-    label_smoothing: float = 0.0
+    label_smoothing: float = 0.1
+
+    # --- Validation / early stopping ---
+    val_fraction: float = 0.1
+
+    # --- Autoregressive head ---
+    autoregressive_head: bool = False
+    ar_global_weight: float = 0.6
+    ec_tree: Optional[dict] = None
+    ec_level_sizes: Optional[tuple] = None
+
+    # --- EDL (Evidential Deep Learning) ---
+    use_edl: bool = False
+    edl_annealing_epochs: int = 10
+
+    # --- Contrastive co-training ---
+    contrastive_weight: float = 0.0
+    contrastive_type: str = "none"  # "none", "supcon", "mechcon"
+    contrastive_temperature: float = 0.07
+
+    # --- Modality dropout (DPFunc-style) ---
+    active_site_dropout_prob: float = 0.15
+
+    # --- Stage 2 (class-balanced classifier retraining) ---
+    stage2_epochs: int = 0
+    stage2_lr_factor: float = 0.1
 
     # --- Paths ---
     active_site_cache_dir: Optional[Path] = None
@@ -134,6 +183,10 @@ class V2TrainingConfig:
             classifier_dropout=self.classifier_dropout,
             use_cofactor=self.use_cofactor,
             use_active_site=self.use_active_site,
+            autoregressive_head=self.autoregressive_head,
+            use_edl=self.use_edl,
+            ec_tree=self.ec_tree,
+            ec_level_sizes=self.ec_level_sizes,
         )
 
 
@@ -170,38 +223,143 @@ class EnzymeForgeV2Trainer:
         )
         self.global_step = 0
         self._nan_count = 0
+        self._accum_steps = max(config.gradient_accumulation_steps, 1)
+        self._micro_step = 0  # tracks micro-steps within an accumulation window
+        self.current_epoch = 0
+        # Best metric tracking for early stopping
+        self.best_val_metric: float = float("-inf")
+        self.epochs_without_improvement: int = 0
+        self.best_model_state: dict | None = None
 
-    def _warmup_lr(self) -> None:
-        """Apply linear warmup: scale LR from 0 → config.lr over warmup_steps."""
-        if self.config.warmup_steps <= 0 or self.global_step >= self.config.warmup_steps:
-            return
-        scale = self.global_step / self.config.warmup_steps
+    def reset_schedule(self) -> None:
+        """Reset global_step and early-stopping state for a fresh run.
+
+        Must be called when starting a new training run from scratch,
+        even if the model weights are loaded from a prior checkpoint.
+        Prevents the resume bug where ``global_step > total_steps``
+        clamps the cosine schedule to ``min_lr`` from step 0.
+        """
+        self.global_step = 0
+        self._micro_step = 0
+        self._nan_count = 0
+        self.current_epoch = 0
+        self.best_val_metric = float("-inf")
+        self.epochs_without_improvement = 0
+
+    def _update_lr(self, total_steps: int) -> None:
+        """Linear warmup then cosine decay to min_lr."""
+        if self.global_step < self.config.warmup_steps:
+            # Linear warmup
+            scale = self.global_step / max(self.config.warmup_steps, 1)
+            lr = self.config.lr * scale
+        else:
+            # Cosine decay — use steps *since warmup ended* over the
+            # remaining budget.  Clamp progress to [0, 1] to handle
+            # edge cases where total_steps is underestimated.
+            decay_budget = max(total_steps - self.config.warmup_steps, 1)
+            progress = (self.global_step - self.config.warmup_steps) / decay_budget
+            progress = min(progress, 1.0)
+            lr = self.config.min_lr + 0.5 * (self.config.lr - self.config.min_lr) * (
+                1.0 + math.cos(math.pi * progress)
+            )
         for pg in self.optimizer.param_groups:
-            pg["lr"] = self.config.lr * scale
+            pg["lr"] = lr
 
-    def step(self, batch: dict[str, Any]) -> V2StepResult:
-        """One optimizer step on a single collated batch."""
+    def step(self, batch: dict[str, Any], *, total_steps: int = 0) -> V2StepResult:
+        """One micro-step: forward + scaled backward.
+
+        The optimizer only steps every ``gradient_accumulation_steps``
+        micro-steps, giving an effective batch size of
+        ``batch_size * gradient_accumulation_steps``.
+        """
         self.model.train()
-        self._warmup_lr()
-        self.optimizer.zero_grad()
+        self._update_lr(total_steps)
 
-        logits = self.model(
+        labels = batch["ec_labels"].to(self.device)
+        use_contrastive = (
+            self.config.contrastive_weight > 0
+            and self.config.contrastive_type != "none"
+        )
+
+        # --- Modality dropout (DPFunc-style): zero out active-site feats
+        # per-sample with probability p during training.  Prevents the model
+        # from learning to suppress the noisy 4th branch and forces the
+        # fusion module to work with partial information. ---
+        as_feats = None
+        if self.config.use_active_site:
+            as_feats = batch["active_site"].to(self.device)
+            p = self.config.active_site_dropout_prob
+            if self.model.training and p > 0:
+                drop_mask = torch.rand(as_feats.shape[0], device=self.device) < p
+                if drop_mask.any():
+                    as_feats = as_feats.clone()
+                    as_feats[drop_mask] = 0.0
+
+        fwd_kwargs = dict(
             embeddings=batch["embedding"].to(self.device),
             structure_feats=batch["structure"].to(self.device),
             adj_matrix=batch["adj_matrix"].to(self.device),
             cofactor_feats=batch["cofactor"].to(self.device) if self.config.use_cofactor else None,
-            active_site_feats=batch["active_site"].to(self.device) if self.config.use_active_site else None,
+            active_site_feats=as_feats,
             mask=batch["mask"].to(self.device),
+            return_both=use_contrastive,
         )
-        labels = batch["ec_labels"].to(self.device)
+        if self.config.autoregressive_head:
+            fwd_kwargs["target_ec"] = labels
 
-        loss = ec_focal_loss(
-            logits,
-            labels,
-            alpha=self.config.focal_alpha,
-            gamma=self.config.focal_gamma,
-            label_smoothing=self.config.label_smoothing,
-        )
+        output = self.model(**fwd_kwargs)
+
+        if use_contrastive:
+            output, pooled = output
+
+        # Compute primary loss
+        if self.config.autoregressive_head and isinstance(output, dict):
+            loss = autoregressive_ec_loss(
+                output,
+                labels,
+                self.model.ar_head.full_to_levels,
+                alpha=self.config.focal_alpha,
+                gamma=self.config.focal_gamma,
+                global_weight=self.config.ar_global_weight,
+            )
+        elif self.config.use_edl and isinstance(output, dict):
+            loss = edl_loss(
+                output["alpha"],
+                labels,
+                num_classes=self.config.num_ec_classes,
+                epoch=self.current_epoch,
+                annealing_epochs=self.config.edl_annealing_epochs,
+            )
+            # Replace output with logits for downstream metrics
+            output = output["logits"]
+        else:
+            loss = ec_focal_loss(
+                output,
+                labels,
+                alpha=self.config.focal_alpha,
+                gamma=self.config.focal_gamma,
+                label_smoothing=self.config.label_smoothing,
+            )
+
+        # Add contrastive loss
+        if use_contrastive:
+            if self.config.contrastive_type == "supcon":
+                c_loss = supcon_loss(
+                    pooled, labels,
+                    temperature=self.config.contrastive_temperature,
+                )
+            elif self.config.contrastive_type == "mechcon":
+                c_loss = mechcon_loss(
+                    pooled, labels,
+                    full_to_levels=self.model.ar_head.full_to_levels
+                    if self.config.autoregressive_head
+                    else self.config.ec_tree["full_to_levels"],
+                    temperature=self.config.contrastive_temperature,
+                )
+            else:
+                c_loss = torch.tensor(0.0, device=self.device)
+            w = self.config.contrastive_weight
+            loss = (1 - w) * loss + w * c_loss
 
         loss_val = float(loss.item())
         if not math.isfinite(loss_val):
@@ -211,16 +369,26 @@ class EnzymeForgeV2Trainer:
                     "step=%d: NaN/Inf loss detected (count=%d), skipping optimizer update",
                     self.global_step, self._nan_count,
                 )
-            self.optimizer.zero_grad()
-            self.global_step += 1
+            self._micro_step += 1
+            if self._micro_step >= self._accum_steps:
+                self.optimizer.zero_grad()
+                self._micro_step = 0
+                self.global_step += 1
             return V2StepResult(loss=loss_val, batch_size=int(labels.shape[0]),
                                 lr=float(self.optimizer.param_groups[0]["lr"]))
 
-        loss.backward()
-        if self.config.max_grad_norm > 0:
-            nn.utils.clip_grad_norm_(self.model.parameters(), self.config.max_grad_norm)
-        self.optimizer.step()
-        self.global_step += 1
+        # Scale loss by accumulation steps so the mean gradient is correct
+        scaled_loss = loss / self._accum_steps
+        scaled_loss.backward()
+
+        self._micro_step += 1
+        if self._micro_step >= self._accum_steps:
+            if self.config.max_grad_norm > 0:
+                nn.utils.clip_grad_norm_(self.model.parameters(), self.config.max_grad_norm)
+            self.optimizer.step()
+            self.optimizer.zero_grad()
+            self._micro_step = 0
+            self.global_step += 1
 
         return V2StepResult(
             loss=loss_val,
@@ -233,18 +401,154 @@ class EnzymeForgeV2Trainer:
         loader: Iterable[dict[str, Any]],
         *,
         log_interval: Optional[int] = None,
+        total_steps: int = 0,
     ) -> list[V2StepResult]:
         """Iterate over one epoch worth of batches; return per-step history."""
         interval = log_interval if log_interval is not None else self.config.log_every_n_steps
+        self.optimizer.zero_grad()  # ensure clean gradients at epoch start
         history: list[V2StepResult] = []
         for batch_idx, batch in enumerate(loader):
-            result = self.step(batch)
+            result = self.step(batch, total_steps=total_steps)
             history.append(result)
             if interval and interval > 0 and batch_idx % interval == 0:
                 logger.info(
                     "step=%d loss=%.4f lr=%.2e bs=%d",
                     self.global_step, result.loss, result.lr, result.batch_size,
                 )
+        # Flush any remaining accumulated gradients at end of epoch
+        if self._micro_step > 0:
+            if self.config.max_grad_norm > 0:
+                nn.utils.clip_grad_norm_(self.model.parameters(), self.config.max_grad_norm)
+            self.optimizer.step()
+            self.optimizer.zero_grad()
+            self._micro_step = 0
+            self.global_step += 1
+        return history
+
+    def check_early_stop(
+        self, metric: float, *, higher_is_better: bool = True
+    ) -> bool:
+        """Return True if training should stop (no improvement for ``patience`` epochs).
+
+        When ``higher_is_better=True`` (e.g. val macro F1), improvement means
+        the metric increased. When False (e.g. val loss), improvement means
+        the metric decreased.
+        """
+        improved = (
+            metric > self.best_val_metric
+            if higher_is_better
+            else metric < self.best_val_metric
+        )
+        if improved:
+            self.best_val_metric = metric
+            self.epochs_without_improvement = 0
+            import copy
+            self.best_model_state = copy.deepcopy(self.model.state_dict())
+            return False
+        self.epochs_without_improvement += 1
+        return self.epochs_without_improvement >= self.config.patience
+
+    def restore_best_model(self) -> None:
+        """Restore the model weights from the best validation checkpoint."""
+        if self.best_model_state is not None:
+            self.model.load_state_dict(self.best_model_state)
+            logger.info("Restored best model state (val_metric=%.4f)", self.best_val_metric)
+
+    def run_stage2(
+        self,
+        train_loader: DataLoader,
+        val_loader: Optional[Iterable[dict[str, Any]]] = None,
+        *,
+        idx_to_ec: dict[int, str] | None = None,
+    ) -> list[V2StepResult]:
+        """Stage 2: freeze backbone, retrain classifier with class-balanced sampling.
+
+        Parameters
+        ----------
+        train_loader : DataLoader
+            Training loader (its dataset must have ``records`` for label extraction).
+        val_loader : optional
+            Validation loader for logging.
+        idx_to_ec : optional
+            For hierarchical eval during stage 2.
+
+        Returns
+        -------
+        Combined step history from all stage-2 epochs.
+        """
+        from collections import Counter
+        from torch.utils.data import WeightedRandomSampler
+
+        stage2_epochs = self.config.stage2_epochs
+        if stage2_epochs <= 0:
+            return []
+
+        logger.info("Stage 2: freezing backbone, retraining classifier for %d epochs", stage2_epochs)
+
+        # Freeze everything except classifier head
+        head_params = set()
+        if self.model.ar_head is not None:
+            for p in self.model.ar_head.parameters():
+                head_params.add(id(p))
+        elif self.model.ec_classifier is not None:
+            for p in self.model.ec_classifier.parameters():
+                head_params.add(id(p))
+
+        for p in self.model.parameters():
+            if id(p) not in head_params:
+                p.requires_grad_(False)
+
+        # Build class-balanced sampler
+        dataset = train_loader.dataset
+        label_counts: Counter[int] = Counter()
+        for rec in dataset.records:
+            label_counts[rec.ec_label] += 1
+        weights = [1.0 / max(label_counts[rec.ec_label], 1) for rec in dataset.records]
+        sampler = WeightedRandomSampler(weights, num_samples=len(weights), replacement=True)
+
+        _nw = self.config.num_workers
+        balanced_loader = DataLoader(
+            dataset,
+            batch_size=train_loader.batch_size or self.config.batch_size,
+            sampler=sampler,
+            collate_fn=enzymeforge_v2_collate,
+            num_workers=_nw,
+            pin_memory=("cuda" in self.config.device),
+            persistent_workers=(_nw > 0),
+        )
+
+        # New optimizer for unfrozen params only
+        stage2_lr = self.config.lr * self.config.stage2_lr_factor
+        unfrozen = [p for p in self.model.parameters() if p.requires_grad]
+        stage2_optimizer = torch.optim.AdamW(unfrozen, lr=stage2_lr, weight_decay=self.config.weight_decay)
+        old_optimizer = self.optimizer
+        self.optimizer = stage2_optimizer
+
+        total_steps = len(dataset) // max(self.config.batch_size, 1) * stage2_epochs
+        history: list[V2StepResult] = []
+        for ep in range(stage2_epochs):
+            ep_hist = self.train_epoch(balanced_loader, total_steps=total_steps)
+            history.extend(ep_hist)
+            if ep_hist:
+                avg = sum(s.loss for s in ep_hist if math.isfinite(s.loss)) / max(
+                    sum(1 for s in ep_hist if math.isfinite(s.loss)), 1
+                )
+                logger.info("stage2 epoch %d/%d mean loss=%.4f", ep + 1, stage2_epochs, avg)
+            if val_loader is not None:
+                val_metrics = evaluate_on_loader(
+                    self.model, val_loader,
+                    device=self.device,
+                    use_cofactor=self.config.use_cofactor,
+                    use_active_site=self.config.use_active_site,
+                    idx_to_ec=idx_to_ec,
+                )
+                logger.info("stage2 epoch %d val macro_f1=%.4f", ep + 1, val_metrics.macro_f1)
+
+        # Unfreeze all
+        for p in self.model.parameters():
+            p.requires_grad_(True)
+        self.optimizer = old_optimizer
+        logger.info("Stage 2 complete, all params unfrozen")
         return history
 
     def save_checkpoint(self, path: str | Path, *, epoch: int = 0) -> None:
@@ -257,6 +561,9 @@ class EnzymeForgeV2Trainer:
                 "global_step": self.global_step,
                 "epoch": epoch,
                 "config": asdict(self.config),
+                "best_val_metric": self.best_val_metric,
+                "epochs_without_improvement": self.epochs_without_improvement,
+                "best_model_state": self.best_model_state,
             },
             path,
         )
@@ -267,6 +574,23 @@ class EnzymeForgeV2Trainer:
         self.model.load_state_dict(ckpt["model_state_dict"])
         self.optimizer.load_state_dict(ckpt["optimizer_state_dict"])
         self.global_step = int(ckpt.get("global_step", 0))
+        # Backward compat: old checkpoints used "best_val_loss"
+        self.best_val_metric = float(
+            ckpt.get("best_val_metric", ckpt.get("best_val_loss", float("-inf")))
+        )
+        self.epochs_without_improvement = int(ckpt.get("epochs_without_improvement", 0))
+        # Restore best_model_state so restore_best_model() works after resume
+        self.best_model_state = ckpt.get("best_model_state", None)
+        if self.best_model_state is not None:
+            logger.info(
+                "Loaded best_model_state from checkpoint (best_val_metric=%.4f)",
+                self.best_val_metric,
+            )
+        else:
+            logger.warning(
+                "Checkpoint has no best_model_state; restore_best_model() will "
+                "use current weights. Consider re-running from scratch."
+            )
         return ckpt
 
 
@@ -281,19 +605,120 @@ class EvalMetrics:
     num_samples: int
     accuracy: float
     macro_f1: float
+    f1_max: float
     top_1: float
     top_3: float
     top_5: float
+    acc_L1: float | None = None
+    acc_L2: float | None = None
+    acc_L3: float | None = None
+    acc_L4: float | None = None
+    f1_L1: float | None = None
+    f1_L2: float | None = None
+    f1_L3: float | None = None
 
     def to_dict(self) -> dict[str, float | int]:
-        return {
+        d: dict[str, float | int] = {
             "num_samples": self.num_samples,
             "accuracy": self.accuracy,
             "macro_f1": self.macro_f1,
+            "f1_max": self.f1_max,
             "top_1": self.top_1,
             "top_3": self.top_3,
             "top_5": self.top_5,
         }
+        for lvl in range(1, 5):
+            val = getattr(self, f"acc_L{lvl}")
+            if val is not None:
+                d[f"acc_L{lvl}"] = val
+        for lvl in range(1, 4):
+            val = getattr(self, f"f1_L{lvl}")
+            if val is not None:
+                d[f"f1_L{lvl}"] = val
+        return d
+
+
+def _build_level_map(
+    idx_to_ec: dict[int, str], num_classes: int
+) -> torch.Tensor:
+    """Build ``[num_classes, 4]`` tensor mapping each class index to per-level indices.
+
+    Given an EC like ``"2.7.11.1"``, level prefixes are ``"2"``, ``"2.7"``,
+    ``"2.7.11"``, ``"2.7.11.1"``.  Each unique prefix at a given level gets a
+    distinct integer index so that ``level_map[pred, lvl] == level_map[target, lvl]``
+    iff they share the same EC prefix at that depth.
+    """
+    level_prefixes: list[list[str]] = []
+    for i in range(num_classes):
+        ec = idx_to_ec.get(i, "0.0.0.0")
+        parts = ec.split(".")
+        while len(parts) < 4:
+            parts.append("0")
+        level_prefixes.append([".".join(parts[: k + 1]) for k in range(4)])
+
+    level_map = torch.zeros(num_classes, 4, dtype=torch.long)
+    for lvl in range(4):
+        vocab: dict[str, int] = {}
+        for i in range(num_classes):
+            prefix = level_prefixes[i][lvl]
+            if prefix not in vocab:
+                vocab[prefix] = len(vocab)
+            level_map[i, lvl] = vocab[prefix]
+    return level_map
+
+
+def _macro_f1_from_labels(
+    preds: torch.Tensor, targets: torch.Tensor
+) -> float:
+    """Compute macro F1 over arbitrary integer labels (sklearn-style)."""
+    all_labels = targets.unique()
+    f1s: list[float] = []
+    for c in all_labels.tolist():
+        tp = int(((preds == c) & (targets == c)).sum().item())
+        fp = int(((preds == c) & (targets != c)).sum().item())
+        fn = int(((preds != c) & (targets == c)).sum().item())
+        if tp + fp + fn == 0:
+            continue
+        precision = tp / max(tp + fp, 1)
+        recall = tp / max(tp + fn, 1)
+        if precision + recall == 0:
+            f1s.append(0.0)
+        else:
+            f1s.append(2 * precision * recall / (precision + recall))
+    return float(np.mean(f1s)) if f1s else 0.0
+
+
+def _threshold_sweep_f1_max(
+    probs: torch.Tensor, targets: torch.Tensor, num_thresholds: int = 51
+) -> float:
+    """CLEAN-style threshold-sweep F1-max.
+
+    Sweeps confidence thresholds on softmax probabilities and returns the
+    macro-F1 at the optimal threshold. Samples whose max probability falls
+    below the threshold are treated as incorrect (pred = -1).
+    """
+    max_probs, max_classes = probs.max(dim=-1)
+    thresholds = torch.linspace(0.0, 1.0, num_thresholds)
+    present = targets.unique()
+    best_f1 = 0.0
+    for t in thresholds:
+        preds = torch.where(
+            max_probs >= t, max_classes, torch.full_like(max_classes, -1)
+        )
+        f1_sum = 0.0
+        count = 0
+        for c in present:
+            c_val = c.item()
+            tp = ((preds == c_val) & (targets == c_val)).float().sum()
+            fp = ((preds == c_val) & (targets != c_val)).float().sum()
+            fn = ((preds != c_val) & (targets == c_val)).float().sum()
+            precision = tp / (tp + fp).clamp(min=1e-8)
+            recall = tp / (tp + fn).clamp(min=1e-8)
+            f1 = 2 * precision * recall / (precision + recall).clamp(min=1e-8)
+            f1_sum += f1.item()
+            count += 1
+        best_f1 = max(best_f1, f1_sum / max(count, 1))
+    return best_f1
 
 
 @torch.no_grad()
@@ -304,6 +729,7 @@ def evaluate_on_loader(
     device: torch.device | str = "cpu",
     use_cofactor: bool = True,
     use_active_site: bool = True,
+    idx_to_ec: dict[int, str] | None = None,
 ) -> EvalMetrics:
     """Run a trained v2 model on a DataLoader and return macro F1 + top-k accuracy.
 
@@ -318,6 +744,11 @@ def evaluate_on_loader(
     use_cofactor, use_active_site : bool
         Whether to pass the respective modality tensors to the model.
         Must match the flags the model was trained with.
+    idx_to_ec : dict mapping class index → EC string, optional
+        When provided, hierarchical accuracy (``acc_L1``–``acc_L4``) and
+        hierarchical macro F1 (``f1_L1``–``f1_L3``) are computed.  This is
+        essential for MechSplit where train/test EC sets are disjoint and
+        exact-match metrics are always 0.
 
     Returns
     -------
@@ -332,7 +763,7 @@ def evaluate_on_loader(
     all_targets: list[torch.Tensor] = []
 
     for batch in loader:
-        logits = model(
+        output = model(
             embeddings=batch["embedding"].to(device),
             structure_feats=batch["structure"].to(device),
             adj_matrix=batch["adj_matrix"].to(device),
@@ -340,12 +771,17 @@ def evaluate_on_loader(
             active_site_feats=batch["active_site"].to(device) if use_active_site else None,
             mask=batch["mask"].to(device),
         )
+        # AR head returns a dict; extract flat logits
+        if isinstance(output, dict):
+            logits = output["logits"]
+        else:
+            logits = output
         probs = torch.softmax(logits, dim=-1).detach().cpu()
         all_probs.append(probs)
         all_targets.append(batch["ec_labels"].detach().cpu())
 
     if not all_probs:
-        return EvalMetrics(0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        return EvalMetrics(0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
     probs = torch.cat(all_probs, dim=0)                          # [N, C]
     targets = torch.cat(all_targets, dim=0)                      # [N]
@@ -356,20 +792,10 @@ def evaluate_on_loader(
 
     # Macro F1: mean of per-class F1 scores, hand-computed to avoid a
     # hard dependency on scikit-learn just for this one metric.
-    f1s: list[float] = []
-    for c in range(num_classes):
-        tp = int(((preds == c) & (targets == c)).sum().item())
-        fp = int(((preds == c) & (targets != c)).sum().item())
-        fn = int(((preds != c) & (targets == c)).sum().item())
-        if tp + fp + fn == 0:
-            continue  # class not present in targets or preds — skip (sklearn-style)
-        precision = tp / max(tp + fp, 1)
-        recall = tp / max(tp + fn, 1)
-        if precision + recall == 0:
-            f1s.append(0.0)
-        else:
-            f1s.append(2 * precision * recall / (precision + recall))
-    macro_f1 = float(np.mean(f1s)) if f1s else 0.0
+    macro_f1 = _macro_f1_from_labels(preds, targets)
+
+    # CLEAN-style threshold-sweep F1-max
+    f1_max = _threshold_sweep_f1_max(probs, targets)
 
     # Top-k accuracy (k = 1, 3, 5). Clamp k to num_classes so small C
     # doesn't break indexing.
@@ -380,13 +806,158 @@ def evaluate_on_loader(
         correct = (topk == targets.unsqueeze(-1)).any(dim=-1)
         top_k_vals[k] = float(correct.float().mean().item())
 
+    # Hierarchical accuracy + F1 (acc_L1–L4, f1_L1–L3)
+    hier: dict[str, float] = {}
+    if idx_to_ec is not None:
+        level_map = _build_level_map(idx_to_ec, num_classes)   # [C, 4]
+        pred_levels = level_map[preds]                          # [N, 4]
+        target_levels = level_map[targets]                      # [N, 4]
+        for lvl in range(4):
+            hier[f"acc_L{lvl + 1}"] = float(
+                (pred_levels[:, lvl] == target_levels[:, lvl]).float().mean().item()
+            )
+        # Macro F1 at coarser levels (L1–L3); L4 = exact-match macro_f1
+        for lvl in range(3):
+            hier[f"f1_L{lvl + 1}"] = _macro_f1_from_labels(
+                pred_levels[:, lvl], target_levels[:, lvl]
+            )
+
     return EvalMetrics(
         num_samples=n,
         accuracy=accuracy,
         macro_f1=macro_f1,
+        f1_max=f1_max,
         top_1=top_k_vals[1],
         top_3=top_k_vals[3],
         top_5=top_k_vals[5],
+        acc_L1=hier.get("acc_L1"),
+        acc_L2=hier.get("acc_L2"),
+        acc_L3=hier.get("acc_L3"),
+        acc_L4=hier.get("acc_L4"),
+        f1_L1=hier.get("f1_L1"),
+        f1_L2=hier.get("f1_L2"),
+        f1_L3=hier.get("f1_L3"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Ensemble evaluation (GraphEC-inspired: 5-fold model averaging)
+# ---------------------------------------------------------------------------
+
+
+def ensemble_evaluate(
+    models: list[EnzymeForgeV2Predictor],
+    loader: Iterable[dict[str, Any]],
+    *,
+    device: torch.device | str = "cpu",
+    use_cofactor: bool = True,
+    use_active_site: bool = True,
+    idx_to_ec: dict[int, str] | None = None,
+) -> EvalMetrics:
+    """Evaluate an ensemble of models by averaging their softmax outputs.
+
+    This implements GraphEC's 5-fold ensemble strategy: each model produces
+    independent softmax probabilities, and the final prediction is the
+    element-wise mean. Typically yields +1-2% F1 over single-model eval.
+
+    Parameters
+    ----------
+    models : list[EnzymeForgeV2Predictor]
+        List of trained models (e.g., from different seeds or CV folds).
+    loader : iterable
+        Yields collated batches.
+    device, use_cofactor, use_active_site, idx_to_ec
+        Same as :func:`evaluate_on_loader`.
+
+    Returns
+    -------
+    :class:`EvalMetrics`
+    """
+    device = torch.device(device)
+    for m in models:
+        m.to(device)
+        m.eval()
+
+    all_probs: list[torch.Tensor] = []
+    all_targets: list[torch.Tensor] = []
+
+    # Materialize loader so we can iterate it K times
+    batches = list(loader)
+
+    for batch in batches:
+        batch_probs_sum = None
+        for model in models:
+            output = model(
+                embeddings=batch["embedding"].to(device),
+                structure_feats=batch["structure"].to(device),
+                adj_matrix=batch["adj_matrix"].to(device),
+                cofactor_feats=batch["cofactor"].to(device) if use_cofactor else None,
+                active_site_feats=batch["active_site"].to(device) if use_active_site else None,
+                mask=batch["mask"].to(device),
+            )
+            if isinstance(output, dict):
+                logits = output["logits"]
+            else:
+                logits = output
+            probs = torch.softmax(logits, dim=-1).detach().cpu()
+            if batch_probs_sum is None:
+                batch_probs_sum = probs
+            else:
+                batch_probs_sum = batch_probs_sum + probs
+
+        # Average across models
+        avg_probs = batch_probs_sum / len(models)
+        all_probs.append(avg_probs)
+        all_targets.append(batch["ec_labels"].detach().cpu())
+
+    if not all_probs:
+        return EvalMetrics(0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+
+    probs = torch.cat(all_probs, dim=0)
+    targets = torch.cat(all_targets, dim=0)
+    n, num_classes = int(probs.shape[0]), int(probs.shape[1])
+    preds = probs.argmax(dim=-1)
+
+    accuracy = float((preds == targets).float().mean().item())
+    macro_f1 = _macro_f1_from_labels(preds, targets)
+    f1_max = _threshold_sweep_f1_max(probs, targets)
+
+    top_k_vals: dict[int, float] = {}
+    for k in (1, 3, 5):
+        k_eff = min(k, num_classes)
+        topk = probs.topk(k_eff, dim=-1).indices
+        correct = (topk == targets.unsqueeze(-1)).any(dim=-1)
+        top_k_vals[k] = float(correct.float().mean().item())
+
+    hier: dict[str, float] = {}
+    if idx_to_ec is not None:
+        level_map = _build_level_map(idx_to_ec, num_classes)
+        pred_levels = level_map[preds]
+        target_levels = level_map[targets]
+        for lvl in range(4):
+            hier[f"acc_L{lvl + 1}"] = float(
+                (pred_levels[:, lvl] == target_levels[:, lvl]).float().mean().item()
+            )
+        for lvl in range(3):
+            hier[f"f1_L{lvl + 1}"] = _macro_f1_from_labels(
+                pred_levels[:, lvl], target_levels[:, lvl]
+            )
+
+    return EvalMetrics(
+        num_samples=n,
+        accuracy=accuracy,
+        macro_f1=macro_f1,
+        f1_max=f1_max,
+        top_1=top_k_vals[1],
+        top_3=top_k_vals[3],
+        top_5=top_k_vals[5],
+        acc_L1=hier.get("acc_L1"),
+        acc_L2=hier.get("acc_L2"),
+        acc_L3=hier.get("acc_L3"),
+        acc_L4=hier.get("acc_L4"),
+        f1_L1=hier.get("f1_L1"),
+        f1_L2=hier.get("f1_L2"),
+        f1_L3=hier.get("f1_L3"),
     )
 
 
@@ -591,7 +1162,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             "(pass it as a CLI flag, set it in a --config YAML, or use --no-active-site)."
         )
 
-    torch.manual_seed(config.seed)
+    seed_everything(config.seed)
 
     logger.info("Loading UniProt IDs: %s", config.uniprot_ids_file)
     uniprot_ids = [
@@ -601,24 +1172,25 @@ def main(argv: Optional[list[str]] = None) -> int:
     ]
     logger.info("Loaded %d UniProt IDs", len(uniprot_ids))
 
+    # Load the canonical ec_mapping.pkl (5,106 single-EC classes) to ensure
+    # compatibility with the sweep driver and v1 evaluation.
+    ec_mapping_pkl = config.clean_records_pkl.parent / "ec_mapping.pkl"
+    with open(ec_mapping_pkl, "rb") as fh:
+        _ec_mapping = pickle.load(fh)
+    ec_to_idx: dict[str, int] = _ec_mapping["ec_to_idx"]
+    idx_to_ec: dict[int, str] = {v: k for k, v in ec_to_idx.items()}
+    config.num_ec_classes = _ec_mapping["num_classes"]
+    logger.info("num_ec_classes from ec_mapping.pkl: %d", config.num_ec_classes)
+
     records = build_records_from_pickles(
         uniprot_ids,
         clean_records_pkl=config.clean_records_pkl,
         structures_pkl=config.structures_pkl,
         cofactors_pkl=config.cofactors_pkl,
         embeddings_pt_dir=config.embeddings_pt_dir,
+        ec_label_map=ec_to_idx,
     )
     logger.info("Built %d V2Record objects", len(records))
-
-    # Derive num_ec_classes from the data before building the model.
-    # This is the ONLY place num_ec_classes is set in the real CLI path —
-    # the V2TrainingConfig dataclass defaults it to None to prevent the
-    # silent "7-class landmine" if anyone builds a model without doing this.
-    with open(config.clean_records_pkl, "rb") as fh:
-        recs = pickle.load(fh)
-    unique_ecs = sorted({r["ec"] for r in recs if "ec" in r})
-    config.num_ec_classes = len(unique_ecs)
-    logger.info("num_ec_classes inferred from clean_records: %d", config.num_ec_classes)
 
     # Auto-detect embedding dimension from data (e.g. 1024 ProtTrans, 1152 ESM-C)
     if records:
@@ -626,19 +1198,47 @@ def main(argv: Optional[list[str]] = None) -> int:
         config.input_dim = sample_emb.shape[-1]
         logger.info("input_dim inferred from embeddings: %d", config.input_dim)
 
-    dataset = EnzymeForgeV2Dataset(
-        records,
-        active_site_cache_dir=config.active_site_cache_dir
-        or (config.output_dir / "_empty_cache"),
+    n_val = max(1, int(len(records) * config.val_fraction))
+    rng = torch.Generator().manual_seed(config.seed)
+    perm = torch.randperm(len(records), generator=rng).tolist()
+    val_indices = perm[:n_val]
+    train_indices = perm[n_val:]
+
+    train_records = [records[i] for i in train_indices]
+    val_records = [records[i] for i in val_indices]
+    logger.info("Train/val split: %d train, %d val", len(train_records), len(val_records))
+
+    cache_dir = config.active_site_cache_dir or (config.output_dir / "_empty_cache")
+    train_dataset = EnzymeForgeV2Dataset(
+        train_records,
+        active_site_cache_dir=cache_dir,
         active_site_dim=config.active_site_dim,
         missing_policy="zero",
     )
-    loader = DataLoader(
-        dataset,
+    val_dataset = EnzymeForgeV2Dataset(
+        val_records,
+        active_site_cache_dir=cache_dir,
+        active_site_dim=config.active_site_dim,
+        missing_policy="zero",
+    )
+    _nw = config.num_workers
+    train_loader = DataLoader(
+        train_dataset,
         batch_size=config.batch_size,
         shuffle=True,
         collate_fn=enzymeforge_v2_collate,
-        num_workers=0,
+        num_workers=_nw,
+        pin_memory=("cuda" in config.device),
+        persistent_workers=(_nw > 0),
+    )
+    val_loader = DataLoader(
+        val_dataset,
+        batch_size=config.batch_size,
+        shuffle=False,
+        collate_fn=enzymeforge_v2_collate,
+        num_workers=_nw,
+        pin_memory=("cuda" in config.device),
+        persistent_workers=(_nw > 0),
     )
 
     model = config.new_model()
@@ -648,24 +1248,54 @@ def main(argv: Optional[list[str]] = None) -> int:
     )
 
     trainer = EnzymeForgeV2Trainer(model, config)
+    total_steps = len(train_dataset) // max(config.batch_size, 1) * config.epochs
 
     for epoch in range(config.epochs):
         logger.info("=== Epoch %d/%d ===", epoch + 1, config.epochs)
-        history = trainer.train_epoch(loader)
+        trainer.current_epoch = epoch
+        history = trainer.train_epoch(train_loader, total_steps=total_steps)
         if history:
-            avg_loss = sum(s.loss for s in history) / len(history)
+            avg_loss = sum(s.loss for s in history if math.isfinite(s.loss)) / max(
+                sum(1 for s in history if math.isfinite(s.loss)), 1
+            )
             logger.info("epoch %d mean loss: %.4f", epoch + 1, avg_loss)
+
+        # Validation
+        val_metrics = evaluate_on_loader(
+            model, val_loader,
+            device=config.device,
+            use_cofactor=config.use_cofactor,
+            use_active_site=config.use_active_site,
+            idx_to_ec=idx_to_ec,
+        )
+        logger.info(
+            "epoch %d val: macro_f1=%.4f acc=%.4f top1=%.4f",
+            epoch + 1, val_metrics.macro_f1, val_metrics.accuracy, val_metrics.top_1,
+        )
+
+        if trainer.check_early_stop(val_metrics.macro_f1, higher_is_better=True):
+            logger.info(
+                "Early stopping at epoch %d (no improvement for %d epochs)",
+                epoch + 1, config.patience,
+            )
+            break
+
+    trainer.restore_best_model()
 
     config.output_dir.mkdir(parents=True, exist_ok=True)
     ckpt_path = config.output_dir / "enzymeforge_v2_pretrained.pt"
-    trainer.save_checkpoint(ckpt_path)
+    trainer.save_checkpoint(ckpt_path, epoch=epoch + 1)
     logger.info("Wrote checkpoint: %s", ckpt_path)
 
     summary = {
         "finished_at": datetime.now(timezone.utc).isoformat(),
         "num_records": len(records),
+        "num_train": len(train_records),
+        "num_val": len(val_records),
         "num_ec_classes": config.num_ec_classes,
         "final_step": trainer.global_step,
+        "best_val_macro_f1": trainer.best_val_metric,
+        "epochs_trained": epoch + 1,
     }
     (config.output_dir / "train_summary.json").write_text(
         json.dumps(summary, indent=2, default=str)
