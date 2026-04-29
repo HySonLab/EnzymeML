@@ -52,6 +52,7 @@ from enzymeforge.train.losses import (
     ec_focal_loss,
     edl_loss,
     mechcon_loss,
+    sigmoid_focal_bce,
     supcon_loss,
 )
 from enzymeforge_v2.data_loader import (
@@ -119,6 +120,7 @@ class V2TrainingConfig:
     num_workers: int = 4
 
     # --- Loss ---
+    loss_type: str = "focal"  # "focal" (softmax) or "sigmoid_bce" (per-class)
     focal_alpha: float = 0.25
     focal_gamma: float = 2.0
     label_smoothing: float = 0.1
@@ -143,6 +145,10 @@ class V2TrainingConfig:
 
     # --- Modality dropout (DPFunc-style) ---
     active_site_dropout_prob: float = 0.15
+
+    # --- Label diffusion (GraphEC-inspired, eval-time only) ---
+    use_label_diffusion: bool = False
+    label_diffusion_lam: float = 1.0
 
     # --- Stage 2 (class-balanced classifier retraining) ---
     stage2_epochs: int = 0
@@ -332,6 +338,13 @@ class EnzymeForgeV2Trainer:
             )
             # Replace output with logits for downstream metrics
             output = output["logits"]
+        elif self.config.loss_type == "sigmoid_bce":
+            loss = sigmoid_focal_bce(
+                output,
+                labels,
+                alpha=self.config.focal_alpha,
+                gamma=self.config.focal_gamma,
+            )
         else:
             loss = ec_focal_loss(
                 output,
@@ -609,6 +622,7 @@ class EvalMetrics:
     top_1: float
     top_3: float
     top_5: float
+    auroc: float | None = None
     acc_L1: float | None = None
     acc_L2: float | None = None
     acc_L3: float | None = None
@@ -627,6 +641,8 @@ class EvalMetrics:
             "top_3": self.top_3,
             "top_5": self.top_5,
         }
+        if self.auroc is not None:
+            d["auroc"] = self.auroc
         for lvl in range(1, 5):
             val = getattr(self, f"acc_L{lvl}")
             if val is not None:
@@ -721,6 +737,36 @@ def _threshold_sweep_f1_max(
     return best_f1
 
 
+def _macro_auroc(probs: torch.Tensor, targets: torch.Tensor) -> float:
+    """Compute macro-averaged AUROC (one-vs-rest, per present class).
+
+    For each EC class present in ``targets``, compute the binary AUROC of
+    that class's probability column vs a binary indicator, then average.
+    This matches GraphEC's reported AUC metric and is threshold-independent.
+    """
+    present = targets.unique().tolist()
+    aurocs: list[float] = []
+    for c in present:
+        binary_target = (targets == c).float()  # [N]
+        scores = probs[:, c]  # [N]
+        # Need both positive and negative samples
+        n_pos = int(binary_target.sum().item())
+        if n_pos == 0 or n_pos == len(binary_target):
+            continue
+        # Sort by descending score, compute AUC via trapezoidal rule
+        sorted_idx = scores.argsort(descending=True)
+        sorted_target = binary_target[sorted_idx]
+        # Cumulative TP and FP
+        tps = sorted_target.cumsum(0)
+        fps = (1 - sorted_target).cumsum(0)
+        tpr = tps / n_pos
+        fpr = fps / (len(binary_target) - n_pos)
+        # Trapezoidal AUC
+        auc = float(torch.trapezoid(tpr, fpr).item())
+        aurocs.append(max(auc, 0.0))  # clamp negative (degenerate)
+    return float(np.mean(aurocs)) if aurocs else 0.0
+
+
 @torch.no_grad()
 def evaluate_on_loader(
     model: EnzymeForgeV2Predictor,
@@ -797,6 +843,10 @@ def evaluate_on_loader(
     # CLEAN-style threshold-sweep F1-max
     f1_max = _threshold_sweep_f1_max(probs, targets)
 
+    # Macro-averaged AUROC (one-vs-rest, per present class).
+    # Matches GraphEC's AUC metric — threshold-independent.
+    auroc = _macro_auroc(probs, targets)
+
     # Top-k accuracy (k = 1, 3, 5). Clamp k to num_classes so small C
     # doesn't break indexing.
     top_k_vals: dict[int, float] = {}
@@ -830,6 +880,7 @@ def evaluate_on_loader(
         top_1=top_k_vals[1],
         top_3=top_k_vals[3],
         top_5=top_k_vals[5],
+        auroc=auroc,
         acc_L1=hier.get("acc_L1"),
         acc_L2=hier.get("acc_L2"),
         acc_L3=hier.get("acc_L3"),
