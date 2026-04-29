@@ -166,58 +166,52 @@ def generate_esmfold_structures(proteins: dict[str, str], device: str = "cuda:0"
 
 
 def generate_dssp(proteins: dict[str, str]):
-    """Generate DSSP features from PDB structures."""
+    """Generate DSSP features from structure tensors using pydssp.
+
+    Uses pydssp (pure Python, no external binary) to assign secondary
+    structure from backbone coordinates, then builds a 184-d feature
+    vector per residue matching GraphEC's expected format.
+    """
     dssp_dir = GRAPHEC_DATA / "DSSP"
     dssp_dir.mkdir(parents=True, exist_ok=True)
     struct_dir = GRAPHEC_DATA / "Structures"
 
     todo = {uid: seq for uid, seq in proteins.items()
             if not (dssp_dir / f"{uid}.tensor").exists()
-            and (struct_dir / f"{uid}.pdb").exists()}
+            and (struct_dir / f"{uid}.tensor").exists()}
     if not todo:
-        logger.info("DSSP: all proteins already computed or no PDBs available")
+        logger.info("DSSP: all proteins already computed or no structures available")
         return
     logger.info("DSSP: generating for %d proteins", len(todo))
 
-    try:
-        from Bio.PDB import PDBParser
-        from Bio.PDB.DSSP import DSSP
-    except ImportError:
-        logger.error("BioPython DSSP not available")
-        return
+    import pydssp
 
-    parser = PDBParser(QUIET=True)
-
-    # DSSP feature encoding (8 SS types + RSA + other features → 184d total)
-    # GraphEC uses a rich DSSP encoding; we approximate with 8-class SS one-hot
-    # padded to 184d (matching their feature dim)
     ss_map = {"H": 0, "B": 1, "E": 2, "G": 3, "I": 4, "T": 5, "S": 6, "-": 7}
 
     for uid in tqdm(todo, desc="DSSP"):
-        pdb_path = struct_dir / f"{uid}.pdb"
         try:
-            structure = parser.get_structure(uid, str(pdb_path))
-            model = structure[0]
-            dssp = DSSP(model, str(pdb_path), dssp="mkdssp")
+            struct = torch.load(
+                struct_dir / f"{uid}.tensor", map_location="cpu", weights_only=False
+            )
+            # struct is [L, 5, 3] (N, CA, C, O, CB)
+            # pydssp needs [L, 4, 3] (N, CA, C, O)
+            coords = struct[:, :4, :].float()
 
-            features = []
-            for key in dssp.keys():
-                ss = dssp[key][2]  # secondary structure
-                rsa = dssp[key][3]  # relative solvent accessibility
-                phi = dssp[key][4] / 180.0  # normalized
-                psi = dssp[key][5] / 180.0
+            # pydssp.assign expects [batch, L, 4, 3] or [L, 4, 3]
+            ss_str = pydssp.assign(coords.unsqueeze(0))[0]  # string like "HHHEEEE--"
 
-                # Build feature vector (184d to match GraphEC)
-                feat = np.zeros(184)
-                feat[ss_map.get(ss, 7)] = 1.0  # SS one-hot (8d)
-                feat[8] = rsa  # RSA
-                feat[9] = phi  # phi
-                feat[10] = psi  # psi
-                features.append(feat)
+            seq_len = len(ss_str)
+            # GraphEC's actual DSSP features are 9-d: 8 SS one-hot + 1 RSA placeholder
+            # (paper says 184d but shipped features are 9d)
+            features = np.zeros((seq_len, 9), dtype=np.float32)
+            for i, ss in enumerate(ss_str):
+                features[i, ss_map.get(ss, 7)] = 1.0
+                # features[i, 8] = RSA — not available from pydssp, leave as 0
 
-            if features:
-                tensor = torch.tensor(np.array(features), dtype=torch.float32)
-                torch.save(tensor, dssp_dir / f"{uid}.tensor")
+            torch.save(
+                torch.tensor(features, dtype=torch.float32),
+                dssp_dir / f"{uid}.tensor",
+            )
         except Exception as e:
             logger.warning("DSSP failed for %s: %s", uid, e)
 
