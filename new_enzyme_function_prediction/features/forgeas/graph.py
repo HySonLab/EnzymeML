@@ -68,7 +68,9 @@ DSSP_ALPHABET = "HBEGITS-"
 DSSP_TO_INDEX = {c: i for i, c in enumerate(DSSP_ALPHABET)}
 NUM_DSSP = len(DSSP_ALPHABET)  # 8
 
-NODE_FEATURE_DIM = NUM_AA + NUM_AA + NUM_DSSP  # 20 + 20 + 8 = 48
+NUM_GEO_NODE_FEAT = 9  # 6 dihedral sin/cos (φ,ψ,ω) + 3 bond angles (N-CA-C, CA-C-N+, C-N+-CA+)
+NODE_FEATURE_DIM = NUM_AA + NUM_AA + NUM_DSSP  # 20 + 20 + 8 = 48 (no geo)
+NODE_FEATURE_DIM_GEO = NODE_FEATURE_DIM + NUM_GEO_NODE_FEAT  # 48 + 9 = 57 (with geo)
 
 # Atom ordering in backbone_coords: [N, CA, C, O, R-group]
 # Matches enzymeforge/utils/features_extractors.py: CA_ATOM_INDEX = 1
@@ -231,17 +233,105 @@ def compute_dssp_one_hot(dssp: Optional[str], length: int) -> torch.Tensor:
     return out
 
 
-def compute_node_features(sequence: str, dssp: Optional[str] = None) -> torch.Tensor:
-    """Return ``[L, 48]`` node-feature tensor for a protein.
+def compute_geometric_node_features(backbone_coords: torch.Tensor) -> torch.Tensor:
+    """Return ``[L, 9]`` geometric node features from backbone coordinates.
+
+    GraphEC-inspired per-residue geometric descriptors:
+    - Dihedral angles φ, ψ, ω as sin/cos pairs (6 dims)
+    - Bond angles N-CA-C, CA-C-N(i+1), C(i-1)-N-CA (3 dims, cosine)
+
+    For boundary residues (first/last) and invalid coords, features are zero.
+    """
+    L = backbone_coords.shape[0]
+    feats = torch.zeros(L, NUM_GEO_NODE_FEAT, dtype=torch.float32)
+
+    N = backbone_coords[:, ATOM_N, :]   # [L, 3]
+    CA = backbone_coords[:, ATOM_CA, :]  # [L, 3]
+    C = backbone_coords[:, ATOM_C, :]   # [L, 3]
+
+    def _dihedral(p0, p1, p2, p3):
+        """Compute dihedral angle between 4 points."""
+        b1 = p1 - p0
+        b2 = p2 - p1
+        b3 = p3 - p2
+        n1 = torch.cross(b1, b2, dim=-1)
+        n2 = torch.cross(b2, b3, dim=-1)
+        n1 = n1 / (n1.norm(dim=-1, keepdim=True) + 1e-8)
+        n2 = n2 / (n2.norm(dim=-1, keepdim=True) + 1e-8)
+        cos_angle = (n1 * n2).sum(dim=-1).clamp(-1, 1)
+        b2_norm = b2 / (b2.norm(dim=-1, keepdim=True) + 1e-8)
+        sin_angle = (torch.cross(n1, n2, dim=-1) * b2_norm).sum(dim=-1)
+        return sin_angle, cos_angle
+
+    def _bond_angle(p0, p1, p2):
+        """Compute bond angle at p1."""
+        v1 = p0 - p1
+        v2 = p2 - p1
+        v1 = v1 / (v1.norm(dim=-1, keepdim=True) + 1e-8)
+        v2 = v2 / (v2.norm(dim=-1, keepdim=True) + 1e-8)
+        return (v1 * v2).sum(dim=-1).clamp(-1, 1)
+
+    valid = torch.isfinite(CA).all(dim=-1) & torch.isfinite(N).all(dim=-1) & torch.isfinite(C).all(dim=-1)
+
+    for i in range(L):
+        if not valid[i]:
+            continue
+        # Phi: C(i-1)-N(i)-CA(i)-C(i)
+        if i > 0 and valid[i - 1]:
+            s, c = _dihedral(C[i - 1].unsqueeze(0), N[i].unsqueeze(0),
+                             CA[i].unsqueeze(0), C[i].unsqueeze(0))
+            feats[i, 0] = s.item()
+            feats[i, 1] = c.item()
+        # Psi: N(i)-CA(i)-C(i)-N(i+1)
+        if i < L - 1 and valid[i + 1]:
+            s, c = _dihedral(N[i].unsqueeze(0), CA[i].unsqueeze(0),
+                             C[i].unsqueeze(0), N[i + 1].unsqueeze(0))
+            feats[i, 2] = s.item()
+            feats[i, 3] = c.item()
+        # Omega: CA(i)-C(i)-N(i+1)-CA(i+1)
+        if i < L - 1 and valid[i + 1]:
+            s, c = _dihedral(CA[i].unsqueeze(0), C[i].unsqueeze(0),
+                             N[i + 1].unsqueeze(0), CA[i + 1].unsqueeze(0))
+            feats[i, 4] = s.item()
+            feats[i, 5] = c.item()
+        # Bond angle N-CA-C
+        feats[i, 6] = _bond_angle(N[i].unsqueeze(0), CA[i].unsqueeze(0),
+                                  C[i].unsqueeze(0)).item()
+        # Bond angle CA-C-N(i+1)
+        if i < L - 1 and valid[i + 1]:
+            feats[i, 7] = _bond_angle(CA[i].unsqueeze(0), C[i].unsqueeze(0),
+                                      N[i + 1].unsqueeze(0)).item()
+        # Bond angle C(i-1)-N-CA
+        if i > 0 and valid[i - 1]:
+            feats[i, 8] = _bond_angle(C[i - 1].unsqueeze(0), N[i].unsqueeze(0),
+                                      CA[i].unsqueeze(0)).item()
+
+    return feats
+
+
+def compute_node_features(
+    sequence: str,
+    dssp: Optional[str] = None,
+    backbone_coords: Optional[torch.Tensor] = None,
+) -> torch.Tensor:
+    """Return ``[L, D]`` node-feature tensor for a protein.
 
     Concatenation of :func:`compute_aa_one_hot`,
-    :func:`compute_blosum62_features`, and :func:`compute_dssp_one_hot`.
+    :func:`compute_blosum62_features`, :func:`compute_dssp_one_hot`,
+    and optionally :func:`compute_geometric_node_features` (when
+    ``backbone_coords`` is provided).
+
+    Returns ``[L, 48]`` without geometry or ``[L, 57]`` with geometry.
     """
     length = len(sequence)
     aa = compute_aa_one_hot(sequence)
     blosum = compute_blosum62_features(sequence)
     dssp_oh = compute_dssp_one_hot(dssp, length)
-    return torch.cat([aa, blosum, dssp_oh], dim=-1)
+    parts = [aa, blosum, dssp_oh]
+    if backbone_coords is not None:
+        geo = compute_geometric_node_features(backbone_coords)
+        parts.append(geo)
+    return torch.cat(parts, dim=-1)
 
 
 # ---------------------------------------------------------------------------
@@ -520,6 +610,7 @@ def build_protein_graph(
     rbf_range: tuple[float, float] = DEFAULT_RBF_RANGE,
     rbf_bandwidth: float = DEFAULT_RBF_BANDWIDTH,
     max_seq_sep: int = DEFAULT_MAX_SEQ_SEP,
+    use_geometric_features: bool = False,
 ) -> ProteinGraph:
     """Construct a :class:`ProteinGraph` for a single protein.
 
@@ -554,7 +645,10 @@ def build_protein_graph(
     if not torch.is_tensor(backbone_coords):
         raise TypeError("backbone_coords must be a torch.Tensor")
 
-    node_features = compute_node_features(sequence, dssp_string)
+    node_features = compute_node_features(
+        sequence, dssp_string,
+        backbone_coords=backbone_coords if use_geometric_features else None,
+    )
     valid_mask_3d = _valid_ca_mask(backbone_coords)
 
     ca_coords = backbone_coords[:, ATOM_CA, :]

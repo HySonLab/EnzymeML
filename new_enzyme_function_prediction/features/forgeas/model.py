@@ -53,6 +53,7 @@ import torch.nn.functional as F
 
 from new_enzyme_function_prediction.features.forgeas.graph import (
     NODE_FEATURE_DIM,
+    NODE_FEATURE_DIM_GEO,
     ProteinGraph,
 )
 
@@ -438,6 +439,7 @@ class ForgeASModel(nn.Module):
         use_context_gate: bool = False,
         use_edge_update: bool = False,
         conv_type: str = "gat",
+        use_geometric_features: bool = False,
     ) -> None:
         super().__init__()
 
@@ -447,13 +449,19 @@ class ForgeASModel(nn.Module):
         self.ec_embed_dim = ec_embed_dim
         self.num_aa = num_aa
         self.zero_structure = zero_structure
+        self.use_geometric_features = use_geometric_features
 
         # Sequence branch — linear projection of precomputed ESM embeddings.
         self.seq_proj = nn.Linear(esm_dim, hidden_dim)
 
         # Structure branch — GNN over the protein graph.
+        # When geometric features are enabled, node_input_dim increases by 9
+        # (dihedral sin/cos + bond angles from GraphEC).
+        struct_node_dim = (
+            NODE_FEATURE_DIM_GEO if use_geometric_features else node_input_dim
+        )
         self.structure_branch = StructureBranch(
-            node_input_dim=node_input_dim,
+            node_input_dim=struct_node_dim,
             hidden_dim=hidden_dim,
             num_layers=num_gat_layers,
             num_heads=num_heads,

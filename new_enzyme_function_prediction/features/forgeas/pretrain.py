@@ -142,6 +142,18 @@ class TrainingConfig:
     mcsa_entries_pkl: Optional[Path] = None
     output_dir: Optional[Path] = None
 
+    # ---------- Ablation ----------
+    zero_structure: bool = False
+
+    # ---------- GNN architecture (GraphEC-inspired, Exp 3) ----------
+    conv_type: str = "gat"
+    use_context_gate: bool = False
+    use_edge_update: bool = False
+    use_geometric_features: bool = False
+
+    # ---------- Two-phase schedule (MAPred-inspired, Exp 4) ----------
+    phase1_epochs: int = 0  # 0 = single-phase (default); >0 = triplet-only for N epochs
+
     # ---------- Misc ----------
     seed: int = 42
     log_every_n_steps: int = 10
@@ -158,7 +170,24 @@ class TrainingConfig:
             num_heads=self.num_heads,
             num_gat_layers=self.num_gat_layers,
             dropout=self.dropout,
+            zero_structure=self.zero_structure,
+            conv_type=self.conv_type,
+            use_context_gate=self.use_context_gate,
+            use_edge_update=self.use_edge_update,
+            use_geometric_features=self.use_geometric_features,
         )
+
+    def get_loss_weights(self, epoch: int) -> tuple[float, float, float]:
+        """Return (lambda_bce, lambda_ec, lambda_mlm) for the current epoch.
+
+        When ``phase1_epochs > 0``, epochs before that threshold use
+        triplet loss only (lambda_bce=0, lambda_mlm=0) to build a clean
+        EC embedding space before introducing reconstruction objectives.
+        Inspired by MAPred (Rong et al., Briefings in Bioinformatics 2025).
+        """
+        if self.phase1_epochs > 0 and epoch < self.phase1_epochs:
+            return 0.0, self.lambda_ec, 0.0
+        return self.lambda_bce, self.lambda_ec, self.lambda_mlm
 
 
 # ---------------------------------------------------------------------------
@@ -191,9 +220,10 @@ class ProteinExample:
     ec_label: str
     backbone_coords: torch.Tensor   # [L, 5, 3]
     catalytic_labels: torch.Tensor  # [L] float {0.0, 1.0}
-    graph: ProteinGraph             # built from sequence + coords
+    graph: Optional[ProteinGraph] = None  # eager or lazy (built on-the-fly)
     esm_embedding: Optional[torch.Tensor] = None  # [L, esm_dim], eager path
     esm_path: Optional[Path] = None               # lazy path to {uid}.pt
+    use_geometric_features: bool = False           # include 9-d geo node features
 
     def __post_init__(self) -> None:
         if (self.esm_embedding is None) == (self.esm_path is None):
@@ -204,7 +234,26 @@ class ProteinExample:
 
     @property
     def length(self) -> int:
-        return self.graph.num_nodes
+        if self.graph is not None:
+            return self.graph.num_nodes
+        return self.backbone_coords.shape[0]
+
+    def ensure_graph(self) -> ProteinGraph:
+        """Return the ProteinGraph, building lazily from coords if needed.
+
+        When ``graph`` is ``None`` (lazy mode), builds the graph on-the-fly
+        from ``sequence`` and ``backbone_coords``. The graph is NOT cached
+        on the instance — caching 36k graphs exceeds typical cgroup limits
+        (~12GB for graphs alone). Each call rebuilds the graph (~5ms per
+        protein), which adds ~25% wall-clock overhead vs eager mode but
+        keeps RSS stable at ~5GB instead of growing to 20GB+.
+        """
+        if self.graph is not None:
+            return self.graph
+        return build_protein_graph(
+            self.sequence, self.backbone_coords,
+            use_geometric_features=self.use_geometric_features,
+        )
 
     def load_esm(self) -> torch.Tensor:
         """Return the ``[L, esm_dim]`` tensor, loading from disk if needed.
@@ -235,12 +284,19 @@ class ProteinExample:
         catalytic_labels: torch.Tensor,
         esm_embedding: Optional[torch.Tensor] = None,
         esm_path: Optional[Path] = None,
+        build_graph: bool = True,
+        use_geometric_features: bool = False,
     ) -> ProteinExample:
         """Build a :class:`ProteinExample` including its :class:`ProteinGraph`.
 
         Exactly one of ``esm_embedding`` / ``esm_path`` must be provided.
+        When ``build_graph=False``, the graph is deferred to :meth:`ensure_graph`
+        (lazy mode for memory-constrained environments).
         """
-        graph = build_protein_graph(sequence, backbone_coords)
+        graph = build_protein_graph(
+            sequence, backbone_coords,
+            use_geometric_features=use_geometric_features,
+        ) if build_graph else None
         return cls(
             uniprot_id=uniprot_id,
             sequence=sequence,
@@ -250,6 +306,7 @@ class ProteinExample:
             graph=graph,
             esm_embedding=esm_embedding,
             esm_path=esm_path,
+            use_geometric_features=use_geometric_features,
         )
 
 
@@ -526,6 +583,16 @@ class ForgeASTrainer:
 
         self.global_step = 0
 
+        # Steps-per-epoch is needed for two-phase loss weight scheduling.
+        # Set by main() after construction; defaults to 0 (single-phase).
+        self.steps_per_epoch: int = 0
+
+        # Dynamic loss weights — updated each step by fit() when phase
+        # scheduling is active. Defaults to the static config values.
+        self._current_loss_weights: tuple[float, float, float] = (
+            config.lambda_bce, config.lambda_ec, config.lambda_mlm
+        )
+
     # ------------------------------------------------------------------
     # Core training primitive
     # ------------------------------------------------------------------
@@ -541,7 +608,7 @@ class ForgeASTrainer:
         ``loss_b`` (the triplet) is computed once per virtual batch by
         :meth:`virtual_batch_step`, not here.
         """
-        graph = example.graph.to(self.device)
+        graph = example.ensure_graph().to(self.device)
         # ``load_esm()`` returns the in-memory tensor if the example was
         # built eagerly (tests) or lazy-loads it from disk otherwise
         # (real training). The reference goes out of scope at the end of
@@ -621,10 +688,11 @@ class ForgeASTrainer:
             ec_digit_level=self.config.ec_digit_level,
         )
 
+        w_bce, w_ec, w_mlm = self._current_loss_weights
         total_loss = (
-            self.config.lambda_bce * mean_loss_a
-            + self.config.lambda_ec * loss_b
-            + self.config.lambda_mlm * mean_loss_c
+            w_bce * mean_loss_a
+            + w_ec * loss_b
+            + w_mlm * mean_loss_c
         )
 
         total_loss.backward()
@@ -665,7 +733,21 @@ class ForgeASTrainer:
         """
         interval = log_interval if log_interval is not None else self.config.log_every_n_steps
         history: list[StepResult] = []
+        prev_epoch = -1
         for batch_idx, batch in enumerate(batches):
+            # Update loss weights when phase scheduling is active.
+            if self.steps_per_epoch > 0 and self.config.phase1_epochs > 0:
+                current_epoch = self.global_step // self.steps_per_epoch
+                self._current_loss_weights = self.config.get_loss_weights(current_epoch)
+                if current_epoch != prev_epoch:
+                    w_bce, w_ec, w_mlm = self._current_loss_weights
+                    phase = 1 if current_epoch < self.config.phase1_epochs else 2
+                    logger.info(
+                        "Epoch %d (phase %d): lambda_bce=%.2f, lambda_ec=%.2f, lambda_mlm=%.2f",
+                        current_epoch, phase, w_bce, w_ec, w_mlm,
+                    )
+                    prev_epoch = current_epoch
+
             result = self.virtual_batch_step(batch)
             history.append(result)
             if interval and interval > 0 and batch_idx % interval == 0:
@@ -745,6 +827,20 @@ def _build_cli() -> argparse.ArgumentParser:
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--zero-structure", action="store_true",
+                        help="Skip the GNN structure branch and cross-attention (seq-only ablation).")
+    # GraphEC-inspired GNN enhancements (Exp 3)
+    parser.add_argument("--conv-type", default="gat", choices=["gat", "transformer"],
+                        help="GNN convolution type: 'gat' (default) or 'transformer' (GraphEC-style).")
+    parser.add_argument("--use-context-gate", action="store_true",
+                        help="Enable GraphEC-style global context gating per GNN layer.")
+    parser.add_argument("--use-edge-update", action="store_true",
+                        help="Enable GraphEC-style edge update MLP per GNN layer.")
+    parser.add_argument("--use-geometric-features", action="store_true",
+                        help="Add 9-d geometric node features (dihedral + bond angles).")
+    # MAPred-inspired two-phase schedule (Exp 4)
+    parser.add_argument("--phase1-epochs", type=int, default=0,
+                        help="Triplet-only epochs before enabling all losses (0=single-phase).")
     parser.add_argument("--log-level", default="INFO",
                         choices=["DEBUG", "INFO", "WARNING", "ERROR"])
     return parser
@@ -793,13 +889,13 @@ def _build_training_examples(
             logger.warning("skipping %s: ESM cache missing (%s)", uid, esm_path)
             continue
 
-        # Read only the length from the cached tensor, then drop the
-        # reference so Python reclaims the ~L*1280*4 bytes before the
-        # next iteration. Keeping 36 k of these resident is what pushed
-        # the job past the 64 GB Slurm cgroup limit.
-        esm_length = int(torch.load(
-            esm_path, map_location="cpu", weights_only=True
-        ).shape[0])
+        # Estimate ESM embedding length from file size to avoid loading
+        # the full tensor. Each [L, 1280] float32 tensor uses L*1280*4
+        # bytes plus ~1 KB of pickle overhead. Loading 36k full tensors
+        # just for .shape[0] fills the OS page cache and OOM-kills the
+        # job within the SLURM cgroup limit.
+        file_bytes = esm_path.stat().st_size
+        esm_length = max(1, (file_bytes - 1024) // (config.esm_dim * 4))
 
         length = min(len(pdb_seq), int(coords.shape[0]), esm_length)
         pdb_seq = pdb_seq[:length]
@@ -813,6 +909,8 @@ def _build_training_examples(
             backbone_coords=coords,
             esm_path=esm_path,
             catalytic_labels=labels,
+            build_graph=False,  # lazy graph building to stay within cgroup memory
+            use_geometric_features=config.use_geometric_features,
         )
         examples.append(example)
     return examples
@@ -827,7 +925,14 @@ def main(argv: Optional[list[str]] = None) -> int:
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
     )
 
+    import random as _random
+    import numpy as _np
+    _random.seed(args.seed)
+    _np.random.seed(args.seed)
     torch.manual_seed(args.seed)
+    torch.cuda.manual_seed_all(args.seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
 
     config = TrainingConfig(
         filtered_fasta=args.filtered_fasta,
@@ -843,6 +948,12 @@ def main(argv: Optional[list[str]] = None) -> int:
         lr=args.lr,
         device=args.device,
         seed=args.seed,
+        zero_structure=args.zero_structure,
+        conv_type=args.conv_type,
+        use_context_gate=args.use_context_gate,
+        use_edge_update=args.use_edge_update,
+        use_geometric_features=args.use_geometric_features,
+        phase1_epochs=args.phase1_epochs,
     )
 
     logger.info("Training config: %s", json.dumps({k: str(v) for k, v in asdict(config).items() if v is not None}, indent=2))
@@ -886,6 +997,21 @@ def main(argv: Optional[list[str]] = None) -> int:
         logger.error("No usable training examples — check ESM cache dir.")
         return 2
 
+    # --- Train/val split for calibrator fitting (§6.2) ---
+    # Hold out 10% of examples for isotonic calibration after training.
+    import random as _random
+    _random.seed(config.seed)
+    shuffled_indices = list(range(len(examples)))
+    _random.shuffle(shuffled_indices)
+    n_val = max(1, int(len(examples) * 0.1))
+    val_indices = set(shuffled_indices[:n_val])
+    train_examples = [ex for i, ex in enumerate(examples) if i not in val_indices]
+    val_examples = [ex for i, ex in enumerate(examples) if i in val_indices]
+    logger.info(
+        "Train/val split: %d train, %d val (for calibrator fitting)",
+        len(train_examples), len(val_examples),
+    )
+
     # Drop the heavy upstream caches now that every example has its own
     # compact view (backbone coords tensor + esm_path + graph). The
     # structures pickle is 1.7 GB and the records list another few hundred
@@ -901,18 +1027,19 @@ def main(argv: Optional[list[str]] = None) -> int:
     # Count steps per epoch using ceiling division so the partial last batch
     # (if any) is included; `_iter_batches` yields it, so the scheduler budget
     # must match or the cosine LR hits min_lr before training finishes.
-    steps_per_epoch = math.ceil(len(examples) / config.virtual_batch_size)
+    steps_per_epoch = math.ceil(len(train_examples) / config.virtual_batch_size)
     total_steps = steps_per_epoch * config.epochs
     trainer = ForgeASTrainer(model, config, total_steps=total_steps, device=config.device)
+    trainer.steps_per_epoch = steps_per_epoch
 
     # Simple sequential batching (random shuffling + fixed virtual-batch size).
     rng = torch.Generator().manual_seed(config.seed)
 
     def _iter_batches() -> Iterable[list[ProteinExample]]:
         for _ in range(config.epochs):
-            perm = torch.randperm(len(examples), generator=rng).tolist()
-            for start in range(0, len(examples), config.virtual_batch_size):
-                chunk = [examples[i] for i in perm[start : start + config.virtual_batch_size]]
+            perm = torch.randperm(len(train_examples), generator=rng).tolist()
+            for start in range(0, len(train_examples), config.virtual_batch_size):
+                chunk = [train_examples[i] for i in perm[start : start + config.virtual_batch_size]]
                 if chunk:
                     yield chunk
 
@@ -920,17 +1047,46 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     # Persist a checkpoint + a short history JSON.
     config.output_dir.mkdir(parents=True, exist_ok=True)
-    ckpt_path = config.output_dir / "forgeas_pretrained.pt"
+    ckpt_name = "forgeas_seq_only.pt" if config.zero_structure else "forgeas_pretrained.pt"
+    ckpt_path = config.output_dir / ckpt_name
     trainer.save_checkpoint(ckpt_path)
     logger.info("Wrote checkpoint: %s", ckpt_path)
+
+    # --- Calibrator fitting (design doc §6.2) ---
+    # Collect scores on the held-out val split and fit isotonic calibration.
+    from new_enzyme_function_prediction.features.forgeas.calibration import (
+        IsotonicCatalyticCalibrator,
+    )
+    from new_enzyme_function_prediction.features.forgeas.extract import (
+        collect_scores_and_labels,
+    )
+
+    logger.info("Fitting isotonic calibrator on %d val examples...", len(val_examples))
+    raw_scores, labels = collect_scores_and_labels(
+        model, val_examples, device=config.device,
+    )
+    calibrator = IsotonicCatalyticCalibrator()
+    cal_result = calibrator.fit(raw_scores, labels)
+    logger.info(
+        "Calibrator fitted: ECE before=%.4f, after=%.4f, "
+        "samples=%d, positives=%d",
+        cal_result.ece_before, cal_result.ece_after,
+        cal_result.num_samples, cal_result.num_positives,
+    )
+    calibrator_path = config.output_dir / "calibrator.pkl"
+    calibrator.save(calibrator_path)
+    logger.info("Wrote calibrator: %s", calibrator_path)
 
     hist_path = config.output_dir / "train_history.json"
     hist_path.write_text(json.dumps(
         {
             "finished_at": datetime.now(timezone.utc).isoformat(),
             "num_steps": len(history),
+            "num_train": len(train_examples),
+            "num_val": len(val_examples),
             "total_loss_start": history[0].total if history else None,
             "total_loss_end": history[-1].total if history else None,
+            "calibrator": cal_result.to_dict(),
             "per_step": [asdict(s) for s in history],
         },
         indent=2,
