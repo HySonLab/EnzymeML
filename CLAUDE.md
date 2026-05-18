@@ -11,12 +11,24 @@ EnzymeForge is a cofactor-aware enzyme function prediction system that predicts 
 2. **Cofactor-aware encoding** from AlphaFill that halves the performance drop
 3. **ForgeAS** (v2) — a unified active-site predictor (frozen ESM-2 650M + geometric GNN + EC triplet loss) fused as a 4th modality via BridgeNetQuad
 
-**Current status (2026-05-01):** ForgeAS M1-M8 pipeline is complete. The v2 ablation sweep has 33 rows (0-32) across two splits. MechSplit sweep done (15+ rows); standard sweep in progress. Recent additions: sigmoid BCE loss + AUROC metric, EDL (evidential) head, GraphEC GNN enhancements, label diffusion post-processing, external baselines (CLEAN, GraphEC). 445 tests pass. Branch: `forgeas/m1-m8-pipeline`.
+**Current status (2026-05-17):** ForgeAS M1-M8 pipeline is complete. The v2 ablation sweep has 33 rows (0-32) across two splits. MechSplit sweep done (15+ rows); standard sweep done. External baselines (CLEAN, GraphEC) evaluated. Fair comparison (v2 vs GraphEC on identical 34K/276 proteins) complete — models roughly comparable. Branch: `forgeas/baselines-fair-comparison`.
 
-**Baselines (measured, v2 sweep row 0 — `baseline_no_forgeas`):**
+**v2 baselines (sweep row 0 — `baseline_no_forgeas`):**
 - Standard split (541 test samples, 5106 EC classes): macro F1 = 0.4404, acc = 0.4621, f1_L1 = 0.9309
 - MechSplit (6309 test samples, 37 EC overlap out of 293 test ECs — split is by mechanism cluster, not EC): f1_L1 = 0.3585, f1_L2 = 0.1024, acc_L1 = 0.3842
-- Note: prior v1 baselines (standard 0.78, mechsplit 0.52) were aspirational paper-plan targets, never measured on the full 5106-class problem. All v1 checkpoints trained on num_ec_classes=10 only.
+
+**Fair comparison (276 shared test proteins, 34K train):**
+- v2 `gated_ar_forgeas`: macro F1 = 0.524, acc = 0.471, AUROC = 0.936
+- v2 `gated_forgeas`: macro F1 = 0.493, acc = 0.489, AUROC = 0.953
+- GraphEC (pretrained): macro F1 = 0.355, acc = 0.326, AUROC = 0.946
+- v2's advantage over GraphEC is from architecture, not data size
+
+**External baselines:**
+- CLEAN (standard, retrained): acc = 0.490, macro F1 = 0.332, f1_L1 = 0.950
+- CLEAN (MechSplit, retrained): acc = 0.003, f1_L1 = 0.350
+- GraphEC (MechSplit, retrained 5-fold): acc = 0.0, f1_L1 = 0.209
+
+Note: prior v1 baselines (standard 0.78, mechsplit 0.52) were aspirational paper-plan targets, never measured on the full 5106-class problem. All v1 checkpoints trained on num_ec_classes=10 only.
 
 ## Common Commands
 
@@ -141,8 +153,9 @@ enzymeforge_v2/                       # v2 integration layer
 ├── train.py                          # V2TrainingConfig, V2Trainer, seed_everything, CLI with val/early-stop
 ├── data_loader.py                    # V2Record, V2Dataset (extends v1 + ForgeAS features, sparsity logging)
 ├── bridgenet_quad.py                 # N-branch BridgeNet for 4+ modalities (return_gates support)
-├── ablation/                         # Sweep infrastructure (run_sweep, rows, aggregate)
-└── tests/                            # 6 test modules (71 tests)
+├── ec_tree.py                        # EC tree for AR head + hierarchical metrics
+├── ablation/                         # Sweep infrastructure (run_sweep, rows, aggregate, ids/)
+└── tests/                            # 9 test modules (checkpoint, integration, split integrity, etc.)
 
 new_enzyme_function_prediction/       # ForgeAS active-site predictor
 └── features/forgeas/
@@ -164,8 +177,10 @@ baselines/                            # External baseline evaluations
 ├── run_graphec_eval.py               # GraphEC evaluation on our test set
 ├── run_clean_mechsplit.py            # CLEAN baseline retrained on MechSplit
 ├── generate_graphec_features.py      # DSSP + ESMFold feature generation for GraphEC
+├── train_graphec.py                  # GraphEC retraining on custom splits (5-fold)
+├── fair_comparison.py                # Fair comparison: v2 vs GraphEC on same proteins
 ├── cofactor_lookup_baseline.py       # Cofactor lookup baseline
-└── GraphEC/                          # Vendored GraphEC code (Active_sites, EC_number, Features)
+└── GraphEC/                          # Vendored GraphEC code (gitignored, too large)
 tests/                                # 7 v1 test modules (conftest, dataset, features, losses, etc.)
 notebooks/                            # 10 analysis notebooks (01-10, read-only reference)
 autoresearch/                         # Autonomous optimization harness
