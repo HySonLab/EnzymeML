@@ -90,6 +90,8 @@ class V2Record:
     adj_matrix: Optional[torch.Tensor] = None
     embedding_path: Optional[Path] = None
     seq_length: Optional[int] = None
+    sequence: Optional[str] = None      # full UniProt canonical sequence
+    pdb_seq: Optional[str] = None       # PDB-resolved sequence
 
     @property
     def length(self) -> int:
@@ -100,15 +102,26 @@ class V2Record:
         return int(self.structure.shape[0])
 
     def load_embedding(self) -> torch.Tensor:
-        """Return the ``[L, input_dim]`` embedding, loading from disk if needed."""
+        """Return the ``[L, input_dim]`` embedding, loading from disk if needed.
+
+        When ``sequence`` and ``pdb_seq`` are available and the raw embedding
+        length differs from the structure length, uses substring matching
+        (via ``align_embedding_to_structure``) to extract the correct residue
+        slice.  Falls back to naive trim/pad when no substring match is found
+        or when sequences are unavailable.
+        """
         if self.embedding is not None:
             return self.embedding
         if self.embedding_path is None:
             raise ValueError(f"V2Record {self.uniprot_id}: no embedding or embedding_path")
         emb = torch.load(self.embedding_path, map_location="cpu", weights_only=True)
         L = self.length
+        if emb.shape[0] != L and self.sequence and self.pdb_seq:
+            from enzymeforge.utils.features_extractors import align_embedding_to_structure
+            emb = align_embedding_to_structure(emb, self.sequence, self.pdb_seq)
+        # Defensive fallback: trim/pad if alignment didn't resolve length
         if emb.shape[0] != L:
-            emb = emb[:L]
+            emb = _resize_features(emb, L)
         return emb.to(torch.float32)
 
     def compute_adj_matrix(self) -> torch.Tensor:
@@ -117,6 +130,32 @@ class V2Record:
             return self.adj_matrix
         from enzymeforge.utils.features_extractors import get_adjacency_matrix
         return get_adjacency_matrix(self.structure.unsqueeze(0))[0]
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _resize_features(features: torch.Tensor, target_len: int) -> torch.Tensor:
+    """Resize feature tensor to *target_len* by truncating or zero-padding.
+
+    Args:
+        features: Tensor ``[L_orig, D]``.
+        target_len: Desired first dimension.
+
+    Returns:
+        New tensor ``[target_len, D]``. Never mutates the input.
+    """
+    current_len = features.shape[0]
+    if current_len == target_len:
+        return features.clone()
+    if current_len > target_len:
+        return features[:target_len].clone()
+    padding = torch.zeros(
+        target_len - current_len, features.shape[1],
+        dtype=features.dtype,
+    )
+    return torch.cat([features, padding], dim=0)
 
 
 # ---------------------------------------------------------------------------
@@ -168,6 +207,7 @@ class EnzymeForgeV2Dataset(Dataset):
         *,
         active_site_dim: int = DEFAULT_ACTIVE_SITE_DIM,
         missing_policy: str = "zero",
+        expected_input_dim: Optional[int] = None,
     ) -> None:
         if missing_policy not in ("zero", "skip"):
             raise ValueError(
@@ -176,6 +216,7 @@ class EnzymeForgeV2Dataset(Dataset):
         self.cache_dir = Path(active_site_cache_dir)
         self.active_site_dim = active_site_dim
         self.missing_policy = missing_policy
+        self.expected_input_dim = expected_input_dim
 
         if missing_policy == "skip":
             self.records = [
@@ -190,19 +231,38 @@ class EnzymeForgeV2Dataset(Dataset):
         else:
             self.records = list(records)
 
+        # Log feature coverage stats so missing ForgeAS features are visible.
+        n_total = len(self.records)
+        if n_total > 0:
+            n_cached = sum(
+                1 for r in self.records
+                if (self.cache_dir / f"{r.uniprot_id}.pt").exists()
+            )
+            n_zero = n_total - n_cached
+            pct = 100.0 * n_cached / n_total
+            logger.info(
+                "EnzymeForgeV2Dataset: ForgeAS feature coverage: "
+                "%d/%d (%.1f%%) cached, %d will use zero-fill",
+                n_cached, n_total, pct, n_zero,
+            )
+
     def __len__(self) -> int:
         return len(self.records)
 
     def __getitem__(self, idx: int) -> dict[str, Any]:
         record = self.records[idx]
         active_site = self._load_active_site(record)
-        # ``load_embedding`` and ``compute_adj_matrix`` return in-memory
-        # tensors in eager mode (tests) and load/compute on-the-fly in
-        # lazy mode (real training). The returned tensors go out of scope
-        # at the end of the DataLoader collate, keeping peak RSS bounded.
+        emb = record.load_embedding()
+        # Align embedding feature dim to expected_input_dim (handles rare
+        # legacy 1024d ProtTrans in an otherwise 1152d cache — 10/74k).
+        if self.expected_input_dim is not None and emb.shape[-1] != self.expected_input_dim:
+            aligned = torch.zeros(emb.shape[0], self.expected_input_dim, dtype=torch.float32)
+            d = min(emb.shape[-1], self.expected_input_dim)
+            aligned[:, :d] = emb[:, :d]
+            emb = aligned
         return {
             "uniprot_id": record.uniprot_id,
-            "embedding": record.load_embedding(),
+            "embedding": emb,
             "structure": record.structure,
             "adj_matrix": record.compute_adj_matrix(),
             "cofactor": record.cofactor,
@@ -252,7 +312,7 @@ class EnzymeForgeV2Dataset(Dataset):
         # protein (not on every __getitem__) by checking at construction time
         # would be cleaner, but lazy-loading keeps memory low. We accept the
         # repeated log noise in exchange for simpler code.
-        logger.warning(
+        logger.debug(
             "Active-site cache length %d does not match record length %d for %s; "
             "aligning by %s",
             cache_length,
@@ -349,6 +409,7 @@ def build_records_from_pickles(
     cofactors_pkl: Path,
     embeddings_pt_dir: Path,
     ec_label_map: Optional[dict[str, int]] = None,
+    expected_input_dim: Optional[int] = None,
 ) -> list[V2Record]:
     """Assemble :class:`V2Record` instances from the v1 processed pickles.
 
@@ -390,6 +451,11 @@ def build_records_from_pickles(
     with open(clean_records_pkl, "rb") as fh:
         records = pickle.load(fh)
     ec_by_uniprot = {r["entry"]: r["ec"] for r in records if "entry" in r and "ec" in r}
+    seq_by_uniprot = {
+        r["entry"]: r["sequence"]
+        for r in records
+        if "entry" in r and "sequence" in r
+    }
 
     if ec_label_map is None:
         ec_label_map = _default_ec_label_map(ec_by_uniprot)
@@ -412,8 +478,9 @@ def build_records_from_pickles(
             continue
 
         struct_tuple = structures[uid]
+        pdb_seq = None
         if isinstance(struct_tuple, tuple):
-            coords, _pdb_seq = struct_tuple
+            coords, pdb_seq = struct_tuple
         else:
             coords = struct_tuple
 
@@ -421,25 +488,26 @@ def build_records_from_pickles(
         if not torch.is_tensor(cofactor_feats):
             cofactor_feats = torch.as_tensor(cofactor_feats, dtype=torch.float32)
 
-        # Peek at the embedding length from disk without keeping it
-        # resident. This bounds peak RSS to one embedding at a time
-        # instead of ~60 GB for all 36 k proteins.
-        emb_length = int(torch.load(
-            emb_path, map_location="cpu", weights_only=True
-        ).shape[0])
-
-        # Trim structure and cofactor to the min length.
-        L = min(emb_length, int(coords.shape[0]), int(cofactor_feats.shape[0]))
+        # Use the min of structure and cofactor lengths as the initial
+        # estimate. The actual embedding length is resolved lazily in
+        # load_embedding() which trims to self.length. This avoids a
+        # torch.load peek on every .pt file during record construction
+        # (74 k files × ~100 ms/file on NFS = 2+ hours).
+        L = min(int(coords.shape[0]), int(cofactor_feats.shape[0]))
         if not torch.is_tensor(coords):
             coords = torch.as_tensor(coords, dtype=torch.float32)
         coords = coords[:L].to(torch.float32)
+        coords = torch.nan_to_num(coords, nan=0.0)
         cofactor_feats = cofactor_feats[:L].to(torch.float32)
 
         # Adjacency is NOT precomputed here — V2Record.compute_adj_matrix()
         # builds it on the fly inside __getitem__. This saves ~23 GB of
         # dense [L, L] matrices that would otherwise sit in RAM forever.
 
-        ec_str = ec_by_uniprot[uid]
+        # Multi-label ECs (e.g. "2.7.7.18;3.6.1.41") → take first EC,
+        # matching v1 convention at enzymeforge/train/data_loader_ec.py:314.
+        ec_raw = ec_by_uniprot[uid]
+        ec_str = ec_raw.split(";")[0].strip()
         ec_idx = ec_label_map.get(ec_str)
         if ec_idx is None:
             logger.warning(
@@ -456,6 +524,8 @@ def build_records_from_pickles(
                 ec_label=int(ec_idx),
                 embedding_path=emb_path,
                 seq_length=L,
+                sequence=seq_by_uniprot.get(uid),
+                pdb_seq=pdb_seq,
             )
         )
 
@@ -464,6 +534,10 @@ def build_records_from_pickles(
 
 
 def _default_ec_label_map(ec_by_uniprot: dict[str, str]) -> dict[str, int]:
-    """Assign a stable integer index to each unique EC string, sorted."""
-    unique = sorted(set(ec_by_uniprot.values()))
+    """Assign a stable integer index to each unique EC string, sorted.
+
+    Multi-label ECs (semicolon-joined) are split and only the first EC
+    is used, matching the v1 convention.
+    """
+    unique = sorted({ec.split(";")[0].strip() for ec in ec_by_uniprot.values()})
     return {ec: i for i, ec in enumerate(unique)}

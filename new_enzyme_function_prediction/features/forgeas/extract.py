@@ -123,7 +123,7 @@ def collect_scores_and_labels(
     labels_parts: list[np.ndarray] = []
 
     for example in examples:
-        graph = example.graph.to(device)
+        graph = example.ensure_graph().to(device)
         esm = example.load_esm().to(device)
         out = model(esm, graph, return_ec=False, return_mlm=False)
         scores_parts.append(out.catalytic_scores.detach().cpu().numpy().reshape(-1))
@@ -338,7 +338,7 @@ def _load_model_from_checkpoint(
         k: config_dict.get(k)
         for k in (
             "esm_dim", "hidden_dim", "active_site_dim", "ec_embed_dim",
-            "num_heads", "num_gat_layers", "dropout",
+            "num_heads", "num_gat_layers", "dropout", "zero_structure",
         )
         if k in config_dict and config_dict.get(k) is not None
     }
@@ -462,21 +462,26 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     # Write a manifest summarizing the run.
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    num_requested = len(uniprot_ids)
+    num_missing = num_requested - num_built_total
+    manifest_data = {
+        "checkpoint": str(args.checkpoint),
+        "calibrator": str(args.calibrator) if args.calibrator else None,
+        "calibrator_fitted": calibrator is not None and calibrator.is_fitted,
+        "calibrator_metadata": calibrator.metadata if calibrator is not None and calibrator.is_fitted else None,
+        "num_mc_passes": args.num_mc_passes,
+        "device": args.device,
+        "num_requested": num_requested,
+        "num_built": num_built_total,
+        "num_missing_inputs": num_missing,
+        "num_saved": len(result["saved"]),
+        "num_skipped": len(result["skipped"]),
+        "coverage_pct": round(100.0 * num_built_total / max(num_requested, 1), 1),
+        "config": asdict(extractor.config),
+    }
     manifest_path = args.output_dir / "extraction_manifest.json"
     manifest_path.write_text(
-        json.dumps(
-            {
-                "checkpoint": str(args.checkpoint),
-                "calibrator": str(args.calibrator) if args.calibrator else None,
-                "num_mc_passes": args.num_mc_passes,
-                "device": args.device,
-                "num_saved": len(result["saved"]),
-                "num_skipped": len(result["skipped"]),
-                "config": asdict(extractor.config),
-            },
-            indent=2,
-            default=str,
-        ),
+        json.dumps(manifest_data, indent=2, default=str),
     )
     logger.info("Wrote extraction manifest: %s", manifest_path)
     return 0

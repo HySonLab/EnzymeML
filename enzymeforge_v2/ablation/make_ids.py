@@ -175,6 +175,13 @@ def build_all_id_lists(
     logger.info("Wrote %d MechSplit test IDs → %s",
                 len(mechsplit_ids), output_dir / "mechsplit.txt")
 
+    # MechSplit train IDs (used by the sweep for the mechsplit split)
+    if isinstance(mechsplit, dict) and "train_entries" in mechsplit:
+        ms_train_ids = [e for e in mechsplit["train_entries"] if isinstance(e, str)]
+        write_ids(ms_train_ids, output_dir / "train_mechsplit.txt")
+        logger.info("Wrote %d MechSplit train IDs → %s",
+                    len(ms_train_ids), output_dir / "train_mechsplit.txt")
+
     # --- Standard split test (new392 + price149) ---
     if not clean_records_pkl.exists():
         raise FileNotFoundError(

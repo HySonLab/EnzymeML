@@ -4,9 +4,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-EnzymeForge is a cofactor-aware enzyme function prediction system that predicts EC (Enzyme Commission) numbers from protein sequences, 3D structures, and cofactor features. Key contributions: (1) MechSplit benchmark — mechanism-clustered evaluation exposing 15-30% F1 drops in SOTA models, (2) cofactor-aware encoding from AlphaFill that halves the performance drop.
+EnzymeForge is a cofactor-aware enzyme function prediction system that predicts EC (Enzyme Commission) numbers from protein sequences, 3D structures, and cofactor features.
 
-**v2** adds a 4th modality — active-site predictions from **ForgeAS** (frozen ESM-2 650M + geometric GNN + EC triplet loss) — fused via BridgeNetQuad into the existing pipeline.
+**Key contributions:**
+1. **MechSplit benchmark** — mechanism-clustered evaluation exposing 15-30% F1 drops in SOTA models
+2. **Cofactor-aware encoding** from AlphaFill that halves the performance drop
+3. **ForgeAS** (v2) — a unified active-site predictor (frozen ESM-2 650M + geometric GNN + EC triplet loss) fused as a 4th modality via BridgeNetQuad
+
+**Current status (2026-05-01):** ForgeAS M1-M8 pipeline is complete. The v2 ablation sweep has 33 rows (0-32) across two splits. MechSplit sweep done (15+ rows); standard sweep in progress. Recent additions: sigmoid BCE loss + AUROC metric, EDL (evidential) head, GraphEC GNN enhancements, label diffusion post-processing, external baselines (CLEAN, GraphEC). 445 tests pass. Branch: `forgeas/m1-m8-pipeline`.
+
+**Baselines (measured, v2 sweep row 0 — `baseline_no_forgeas`):**
+- Standard split (541 test samples, 5106 EC classes): macro F1 = 0.4404, acc = 0.4621, f1_L1 = 0.9309
+- MechSplit (6309 test samples, 37 EC overlap out of 293 test ECs — split is by mechanism cluster, not EC): f1_L1 = 0.3585, f1_L2 = 0.1024, acc_L1 = 0.3842
+- Note: prior v1 baselines (standard 0.78, mechsplit 0.52) were aspirational paper-plan targets, never measured on the full 5106-class problem. All v1 checkpoints trained on num_ec_classes=10 only.
 
 ## Common Commands
 
@@ -14,22 +24,17 @@ EnzymeForge is a cofactor-aware enzyme function prediction system that predicts 
 # Install (editable, with dev tools)
 uv pip install -e ".[dev]"
 
-# v1 Train (standard split)
+# v1 Train
 python -m enzymeforge.train.train_enzymeforge \
   --config enzymeforge/configs/enzymeforge_config.yaml \
   --split standard --variant enzymeforge --device cuda:0
-
-# v1 Train (MechSplit benchmark)
-python -m enzymeforge.train.train_enzymeforge \
-  --config enzymeforge/configs/enzymeforge_config.yaml \
-  --split mechsplit --variant enzymeforge --device cuda:0
 
 # v2 Train (with ForgeAS active-site features)
 python -m enzymeforge_v2.train \
   --config enzymeforge/configs/active_site_mask.yaml \
   --use-active-site --device cuda:0
 
-# ForgeAS pretrain (M5) — active-site predictor
+# ForgeAS pretrain (M5)
 python -m new_enzyme_function_prediction.features.forgeas.pretrain \
   --epochs 30 --device cuda:0
 
@@ -42,27 +47,46 @@ python -m new_enzyme_function_prediction.features.forgeas.extract \
 python enzymeforge/evaluate/evaluate.py \
   --checkpoint checkpoints/enzymeforge/best.pt --split standard
 
-# v2 Ablation sweep (all rows)
-python -m enzymeforge_v2.ablation.run_sweep --device cuda:0
+# v2 Ablation sweep
+bash scripts/run_v2_sweep.sh start    # launch (standard→cuda:0, mechsplit→cuda:1)
+bash scripts/run_v2_sweep.sh status   # check progress
+bash scripts/run_v2_sweep.sh results  # print metrics table
+bash scripts/run_v2_sweep.sh stop     # kill running sweeps
+bash scripts/run_v2_sweep.sh clean    # stop + delete all results/logs/checkpoints
 
-# Lint (CI-equivalent)
+# Lint / Tests (CI-equivalent)
 ruff check .
-
-# Tests (CI-equivalent, fast suite)
 pytest -q -m "not gpu and not slow"
+
+# Run a single test file or test
+pytest tests/test_model_forward.py -v
+pytest tests/test_model_forward.py::test_forward_pass -v
+
+# External baselines
+python baselines/run_graphec_eval.py --split standard
+python baselines/run_clean_mechsplit.py
+
+# GraphEC retraining (MechSplit)
+# Step 1: Generate features (ESMFold structures + DSSP, ProtTrans already done)
+python baselines/generate_graphec_features.py --split mechsplit --mode train --gpu 1
+# Step 2: Train 5-fold GraphEC on MechSplit
+python baselines/train_graphec.py --split mechsplit --gpu 1
+
+# Post-sweep analysis (run after sweep finishes)
+python scripts/analysis_per_ec_breakdown.py \
+  --sweep-dir reports/ablation_sweep_standard \
+  --rows baseline_no_forgeas forgeas_full_frozen --split standard
+
+python scripts/analysis_attention.py \
+  --sweep-dir reports/ablation_sweep_standard \
+  --row gated_forgeas --uniprot-ids P00698 P69905 P07477
+
+python scripts/analysis_convergent_evolution.py \
+  --output-dir reports/convergent_evolution/
 
 # Full pipeline
 bash scripts/run_all.sh
 ```
-
-**v1 Training variants** (from `VARIANT_PRESETS` in `enzymeforge/models/enzymeforge.py`):
-- `baseline` — no cofactor, concat fusion, 1-step GearNet (ESM-GearNet equivalent)
-- `enzymeforge` — baseline + cofactor, cosine classifier
-- `enzymeforge_v3_crossattn` — gated fusion + cross-attention between protein tokens and cofactors
-- `enzymeforge_v4` — sparse cofactor encoder + hierarchical EC head + cross-attention
-- `seq_only` — sequence embeddings → classifier (no structure, no cofactor); ablation
-- `mechsplit_robust` — seq+cofactor 2-way gated fusion, no structure; tuned for MechSplit
-- Append `_ar` (e.g. `enzymeforge_ar`) to enable the autoregressive EC head.
 
 ## Architecture
 
@@ -81,10 +105,7 @@ ESM-C/ProtTrans       3D Structure       AlphaFill Cofactors
         BridgeNet (3-way fusion)
         concat -> MLP -> [B, L, 256]
                  |
-        CrossAttentionBlock
-              [B, L, 256]
-                 |
-           EC Classifier -> Focal Loss
+        CrossAttentionBlock -> EC Classifier -> Focal Loss
 ```
 
 ### v2: 4-modality (adds ForgeAS)
@@ -102,120 +123,216 @@ ESM-C/ProtTrans       3D Structure       AlphaFill Cofactors
         CrossAttentionBlock -> EC Classifier -> Focal Loss
 ```
 
-**Key modules:** GearNet (multi-step message passing on CA-CA adjacency graphs), BridgeNet/BridgeNetQuad (concat or gated fusion of 3-4 modalities), CrossAttentionBlock (transformer encoder), ForgeAS (frozen ESM-2 + geometric GNN + triplet loss + MC-dropout uncertainty), Focal Loss (class imbalance handling).
+**Key modules:** GearNet (message passing on CA-CA graphs), BridgeNet/BridgeNetQuad (concat or gated fusion, `return_gates` for interpretability), CrossAttentionBlock (transformer encoder), AttentionPooling (`return_attention` for residue importance), ForgeAS (frozen ESM-2 + geometric GNN + triplet loss + MC-dropout + isotonic calibration), Focal Loss.
 
 ## Code Layout
 
-### v1 core
-- `enzymeforge/models/` — `EnzymeForgePredictor` (`enzymeforge.py`), reusable components (`components.py`: GearNet, BridgeNet, CrossAttentionBlock, CosineClassifier, HierarchicalECHead, AutoregressiveECHead, etc.)
-- `enzymeforge/train/` — Training (`train_enzymeforge.py`), data loader (`data_loader_ec.py`), losses (`losses.py`: focal, sigmoid_bce, supcon, mechcon, hierarchy-smooth, EDL), accelerated training (`accelerated.py`)
-- `enzymeforge/evaluate/` — Evaluation script (`evaluate.py`), metrics (`statistics.py`)
-- `enzymeforge/data/` — Data download/extraction helpers
-- `enzymeforge/utils/` — Feature extraction (adjacency matrices, alignment)
-- `enzymeforge/configs/` — 16 YAML configs (base + ablation variants)
+```
+enzymeforge/                          # v1 core
+├── models/                           # EnzymeForgePredictor, GearNet, BridgeNet, components
+├── train/                            # Training loop, data_loader_ec, losses (focal/supcon/mechcon/edl)
+├── evaluate/                         # evaluate.py, statistics.py
+├── configs/                          # 16 YAML configs (base + ablation variants)
+├── data/                             # Data download/extraction helpers
+└── utils/                            # Adjacency matrices, alignment
 
-### v2 integration layer
-- `enzymeforge_v2/model.py` — `EnzymeForgeV2Predictor` (4-modality: seq+struct+cofactor+ForgeAS)
-- `enzymeforge_v2/train.py` — `V2TrainingConfig`, `EnzymeForgeV2Trainer`, CLI
-- `enzymeforge_v2/data_loader.py` — `V2Record`, `EnzymeForgeV2Dataset` (extends v1 loader with ForgeAS features)
-- `enzymeforge_v2/bridgenet_quad.py` — N-branch BridgeNet for 4+ modalities
-- `enzymeforge_v2/ablation/` — Sweep infrastructure (`run_sweep.py`, `rows.py`, `aggregate.py`)
+enzymeforge_v2/                       # v2 integration layer
+├── model.py                          # EnzymeForgeV2Predictor (4-modality, return_attention support)
+├── train.py                          # V2TrainingConfig, V2Trainer, seed_everything, CLI with val/early-stop
+├── data_loader.py                    # V2Record, V2Dataset (extends v1 + ForgeAS features, sparsity logging)
+├── bridgenet_quad.py                 # N-branch BridgeNet for 4+ modalities (return_gates support)
+├── ablation/                         # Sweep infrastructure (run_sweep, rows, aggregate)
+└── tests/                            # 6 test modules (71 tests)
 
-### ForgeAS active-site predictor
-- `new_enzyme_function_prediction/features/forgeas/` — M1-M8 pipeline
-  - `model.py` — ForgeAS architecture (frozen ESM + GNN + EC triplet head + cross-attention)
-  - `pretrain.py` — M5 pretraining with virtual-batch backprop, ESM cache loading
-  - `extract.py` — M6 feature extraction, isotonic calibration, sparse output
-  - `graph.py` — Protein graph construction from 3D coordinates (RBF distances, local frames)
-  - `data.py` — M-CSA/UniProt catalytic label building, leakage-filtered splits
-  - `losses.py` — Triplet margin contrastive loss, MC-dropout uncertainty, MLM regularizer
-  - `calibration.py` — Isotonic calibration for per-residue confidence
+new_enzyme_function_prediction/       # ForgeAS active-site predictor
+└── features/forgeas/
+    ├── model.py                      # Frozen ESM + GNN + cross-attention + 4 heads
+    ├── pretrain.py                   # M5: virtual-batch training loop
+    ├── extract.py                    # M6: feature extraction + isotonic calibration
+    ├── graph.py                      # Protein graph (RBF distances, local frames)
+    ├── data.py                       # M-CSA/UniProt labels, leakage-filtered splits
+    ├── losses.py                     # Triplet margin, MC-dropout, MLM regularizer
+    ├── calibration.py                # Isotonic calibration for per-residue confidence
+    └── tests/                        # 8 test modules (258 tests)
 
-### Other
-- `autoresearch/` — Autonomous optimization (modifies only `train.py`, evaluates via fixed `prepare.py`, logs to `results.tsv`)
-- `scripts/` — `run_all.sh`, tiered experiment runners (`run_tier{1-4}.sh`), analysis scripts
-- `tests/` — Fast CPU test suite (also `enzymeforge_v2/tests/`, `new_enzyme_function_prediction/features/forgeas/tests/`)
-- `notebooks/` — 10 analysis notebooks (01-10, read-only reference)
+scripts/                              # run_all.sh, run_v2_sweep.sh, tier runners, analysis scripts
+├── analysis_per_ec_breakdown.py      # Per-EC F1 heatmap by L1/L2 class × ablation row
+├── analysis_attention.py             # Attention/gating weight extraction + visualization
+├── analysis_convergent_evolution.py  # Find same-EC-different-fold convergent evolution cases
+├── analysis_forgeas_residue_auc.py   # Per-residue AUC for ForgeAS active-site predictions
+baselines/                            # External baseline evaluations
+├── run_graphec_eval.py               # GraphEC evaluation on our test set
+├── run_clean_mechsplit.py            # CLEAN baseline retrained on MechSplit
+├── generate_graphec_features.py      # DSSP + ESMFold feature generation for GraphEC
+├── cofactor_lookup_baseline.py       # Cofactor lookup baseline
+└── GraphEC/                          # Vendored GraphEC code (Active_sites, EC_number, Features)
+tests/                                # 7 v1 test modules (conftest, dataset, features, losses, etc.)
+notebooks/                            # 10 analysis notebooks (01-10, read-only reference)
+autoresearch/                         # Autonomous optimization harness
+new_enzyme_function_prediction/docs/  # Literature review, ForgeAS design, implementation directions
+```
+
+## v1 Training Variants
+
+From `VARIANT_PRESETS` in `enzymeforge/models/enzymeforge.py`:
+- `baseline` — no cofactor, concat fusion, 1-step GearNet (ESM-GearNet equivalent)
+- `enzymeforge` — baseline + cofactor, cosine classifier
+- `enzymeforge_v3_crossattn` — gated fusion + cross-attention
+- `enzymeforge_v4` — sparse cofactor encoder + hierarchical EC head
+- `seq_only` — sequence embeddings → classifier (ablation)
+- `mechsplit_robust` — seq+cofactor 2-way gated fusion, no structure
+- Append `_ar` to enable the autoregressive EC head
 
 ## Data Pipeline
 
-Data processing is notebook-driven (`enzymeforge_data_processing.ipynb`) with crash-resilient cells — each cell checks for an existing output pickle before reprocessing, so you can restart the kernel and resume from any cell.
+**v1 processing** is notebook-driven (`enzymeforge_data_processing.ipynb`) with crash-resilient cells — each cell checks for an existing output pickle before reprocessing.
 
-**Processed artifacts** (in `data/enzymeforge/processed/`): `clean_records.pkl`, `ec_mapping.pkl`, `all_structures.pkl`, `all_cofactors.pkl`, `all_embeddings.pkl` or lazy per-file `.pt` tensors in `embeddings_pt/`, `ec_labels.pkl`, `enzymeforge_metadata.pkl`.
+### Data paths
 
-**ForgeAS artifacts** (in `data/generated/`): `forgeas_training/` (filtered FASTA, splits), `esm2_650m_pt/` (ESM-2 embedding cache), `forgeas_features/` (extracted [L, 130] per-residue features), `esmfold_pdbs/` (predicted structures).
+| Path | Purpose | Writable? |
+|---|---|---|
+| `data/raw/` | Downloaded raw inputs (CLEAN CSVs, AlphaFold PDBs, M-CSA, UniProt). Read-only. | No |
+| `data/enzymeforge/processed/` | Legacy artifacts from data-prep notebook. Do not move. | Via notebook only |
+| `data/generated/` | Reproducible intermediates: ForgeAS features/caches, ablation configs, test batches. Safe to delete. | Yes |
 
-## Data Loader Notes
+### Key artifacts
 
-`EnzymeForgeDataset` (v1) aligns per-residue embeddings, 3D structures (backbone atoms), cofactor features, and EC labels. `EnzymeForgeV2Dataset` extends this with ForgeAS features as a 4th modality. Both collate functions pad variable-length sequences to batch max. Lazy embedding loading from `embeddings_pt/` avoids loading ~2.4GB into RAM at once.
+**v1** (in `data/enzymeforge/processed/`): `clean_records.pkl`, `ec_mapping.pkl`, `all_structures.pkl`, `all_cofactors.pkl`, `embeddings_pt/` (lazy per-file `.pt`), `ec_labels.pkl`, `enzymeforge_metadata.pkl`.
+
+**ForgeAS** (in `data/generated/`): `forgeas_training/` (filtered FASTA + manifest + splits), `esm2_650m_pt/` (ESM-2 cache), `forgeas_features/` (6800+ `[L, 130]` `.pt` files, ~11GB), `esmfold_pdbs/` (predicted structures).
 
 ## Configuration
 
-Main config at `enzymeforge/configs/enzymeforge_config.yaml`. Key settings:
+Main config: `enzymeforge/configs/enzymeforge_config.yaml`. Key settings:
 - `sequence_encoder.type`: prot_trans (1024d) or esm-c (1152d)
 - `model.embed_dim`: 256, `model.num_heads`: 4
 - `model.use_cofactor`, `model.bridge_type` (concat/gated), `model.gearnet_steps`
 - `train.batch_size`: 4, `train.lr`: 1e-4, `train.patience`: 12, `train.gradient_accumulation_steps`: 16
-- `train.loss_type`: focal (also sigmoid_bce, supcon, mechcon, edl)
+- `train.loss_type`: focal (also sigmoid_bce, supcon, mechcon, edl). Sigmoid BCE avoids 5106-way softmax dilution; EDL uses Dirichlet-based uncertainty.
 - Scheduler: cosine with 3-epoch warmup, min_lr=1e-6
 
-16 config variants exist for different ablations (baseline, mechcon, cofocal, edl, hiersmooth, active_site_mask, supcon, sigmoid_bce, mini, etc.).
+## Evaluation
 
-## Evaluation Metrics
+Metrics: accuracy, macro F1, F1-max, top-k accuracy (k=1,3,5), AUROC.
 
-Standard: accuracy, macro F1, F1-max, top-k accuracy (k=1,3,5), AUROC. Two benchmarks: **Standard Split** (CLEAN train vs NEW-392+Price-149 test) and **MechSplit** (mechanism-clustered 734 M-CSA enzymes).
+Two benchmarks:
+- **Standard Split** — CLEAN train vs NEW-392+Price-149 test
+- **MechSplit** — mechanism-clustered 734 M-CSA enzymes expanded to 34,644 CLEAN entries. Train/test split by mechanism cluster, not EC — 37 ECs overlap across splits (5.9% of test proteins). Exact-match accuracy is near-zero because most test ECs are unseen; use hierarchical metrics or AR head.
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yml`): Python 3.10, `uv` for deps, CPU-only torch, runs `ruff check .` + `pytest -q -m "not gpu and not slow"`. Triggers on PRs and pushes to main.
+GitHub Actions (`.github/workflows/ci.yml`): Python 3.10, `uv`, CPU-only torch. Runs `ruff check .` + `pytest -q -m "not gpu and not slow"`. Triggers on PRs and pushes to main.
 
 ---
 
-## Tooling preferences
+## Agents & Skills
 
-- **Environment**: prefer `uv` for environment management (`uv venv`, `uv pip install -e ".[dev]"`). Fall back to `conda env create -f environment.yml` only when a native GPU/CUDA toolchain is required.
-- **Installable package**: before editing any code, run `uv pip install -e .` from the repo root so `import enzymeforge` and `import enzymeforge_v2` resolve without PYTHONPATH tricks. The root `pyproject.toml` declares both packages; the legacy `enzymeforge/requirements.txt` is retained only for reproducibility.
+### Agents (`.claude/agents/`)
+
+9 agents organized in a paper-to-production pipeline:
+
+| Agent | Model | Writes? | Phase | Role |
+|---|---|---|---|---|
+| `bio-research` | sonnet | No | 1: Discover | Literature search from academic sources |
+| `bio-analyst` | sonnet | No | 2: Analyze | Map papers → codebase, prioritize P0/P1/P2/P3 |
+| `dataset-processor` | opus | **Yes** | 3: Data | Download, parse, transform, split, validate datasets |
+| `research-implementer` | opus | **Yes** | 4: Implement | Translate paper methods into code |
+| `research-code-reviewer` | opus | No | 5: Verify | Verify implementations vs. papers |
+| `data-integrity-reviewer` | sonnet | No | 5: Verify | Data pipeline QC (leakage, shapes, masks) |
+| `training-debugger` | sonnet | No | 6: Train | Triage NaN loss, OOM, hangs, slow epochs |
+| `results-comparator` | sonnet | No | 7: Compare | Compare metrics against paper numbers |
+| `experiment-analyst` | sonnet | No | 8: Iterate | Analyze sweep results, diagnose patterns, propose next experiments |
+
+**Handoff protocol:** bio-research → bio-analyst → (dataset-processor + research-implementer in parallel) → (research-code-reviewer + data-integrity-reviewer + /lint-fix in parallel) → /train-variant → /eval-checkpoint → (results-comparator + experiment-analyst in parallel) → experiment-analyst proposals → /new-experiment → loop back.
+
+### Skills (`.claude/commands/`)
+
+| Skill | Role |
+|---|---|
+| `/research-evaluate` | Research, investigate, and evaluate a topic/paper/method for applicability to EnzymeForge |
+| `/new-experiment` | Scaffold config + results dir + analysis script |
+| `/new-analysis` | Create `scripts/analysis_<name>.py` with standard header |
+| `/train-variant` | Train a specific variant on split + device |
+| `/eval-checkpoint` | Evaluate checkpoint, render metrics table |
+| `/run-tests` | Run pytest fast suite, report structured results |
+| `/validate-data` | Run 5-point validation checklist on data artifacts (shapes, NaN, leakage) |
+| `/diagnose-oom` | Triage OOM errors |
+| `/lint-fix` | Ruff check/format on touched files only |
+| `/run-pipeline` | Run full pipeline via `scripts/run_all.sh` |
+
+---
+
+## Tooling Preferences
+
+- **Environment**: prefer `uv` (`uv venv`, `uv pip install -e ".[dev]"`). Fall back to `conda` only for GPU/CUDA toolchain. For GPU training, use `enzymeml_venv_3.10` conda env; tmux needs `conda run` (not `activate`).
+- **Installable package**: run `uv pip install -e .` before editing code. Root `pyproject.toml` declares both `enzymeforge` and `enzymeforge_v2`.
 - **numpy <2.0**: pinned for torch/rdkit/biopython compatibility. Do not upgrade.
-- **Lint / format**: `ruff check .` and `ruff format <files>`. **Do not run `ruff format .` or `ruff check --fix .` repo-wide** — only format files you are actively touching, to avoid disrupting in-flight training branches and git blame. CI runs `ruff check` (no `--fix`).
-- **Tests**: `pytest -q -m "not gpu and not slow"` for the fast suite. Test paths: `tests/`, `enzymeforge_v2/tests/`, `new_enzyme_function_prediction/features/forgeas/tests/`. Slow/GPU tests are gated by pytest markers and skipped in CI.
-- **First-time setup (optional)**: `pre-commit install` enables local hooks (`ruff check`, whitespace, merge-conflict, EOF). Developers who skip this are unaffected — pre-commit is opt-in.
+- **Lint / format**: `ruff check .` and `ruff format <files>`. **Never run `ruff format .` or `ruff check --fix .` repo-wide** — only touch files you are actively editing.
+- **Tests**: `pytest -q -m "not gpu and not slow"`. Test paths: `tests/`, `enzymeforge_v2/tests/`, `new_enzyme_function_prediction/features/forgeas/tests/`.
+- **Pre-commit**: optional (`pre-commit install`).
 
-## Notebook policy
+## Workflow Etiquette
 
-**Claude defaults to editing `.py` files, not `.ipynb`.** Notebooks are fine for exploratory plots and one-off checks but are painful to diff, review, and test, so stable logic lives in Python modules.
+- **Plan-mode-first** for any change >50 LOC, any edit to `enzymeforge/models/` or `enzymeforge/train/`, or any data pipeline change.
+- **`/clear` between unrelated tasks.**
+- **Cheap sanity plots before trusting a new data read** — histogram/shape/dtype check first.
+- **One experiment → one config YAML → one results dir → one analysis script.** Use `/new-experiment` to scaffold.
+- **Never run linter `--fix` across the whole repo.**
 
-- **Promote stable notebook cells** into `enzymeforge/` (or `new_enzyme_function_prediction/`) modules before iterating on them with Claude. Once a cell is working, extract the function, add it to the appropriate module, and import it back into the notebook.
-- **New analyses** go in `scripts/analysis_<name>.py` (see `/new-analysis`), not in new notebooks. An analysis script takes argparse flags, reads from `data/`, and writes figures/tables to `reports/<timestamp>/`.
-- **Exception**: `enzymeforge_data_processing.ipynb` is the canonical crash-resilient data-prep pipeline and may be edited cell-by-cell when explicitly asked. Its crash-resilient pattern (each cell checks for an existing output pickle before recomputing) must be preserved.
-- **Why not marimo?** Evaluated and rejected — the existing Jupyter data-prep pipeline is load-bearing, and a migration would invalidate the resume-from-checkpoint behavior. The trade-off (painful notebooks, stable pipeline) is accepted.
+### v2 Sweep Conventions
 
-## Data path convention
+- **Always use `scripts/run_v2_sweep.sh`** to manage sweeps. Never call `python -m enzymeforge_v2.ablation.run_sweep` directly.
+- **Fixed output layout**: `reports/ablation_sweep_{standard,mechsplit}/`, logs to `reports/sweep_{standard,mechsplit}.log`.
+- **Before launching**: `bash scripts/run_v2_sweep.sh status`.
+- **Before deleting**: `bash scripts/run_v2_sweep.sh clean` (stops first, then deletes).
+- **GPU assignment**: standard → `cuda:0`, mechsplit → `cuda:1`. Override: `V2_GPU_STANDARD=1 V2_GPU_MECHSPLIT=0`.
 
-Three directories coexist under `data/`:
+## Pitfall Rules
 
-| Path | Purpose | Writable? |
-|---|---|---|
-| `data/raw/` | Downloaded raw inputs (CLEAN CSVs, AlphaFold PDBs, M-CSA dumps, UniProt exports). Treat as read-only. | No |
-| `data/enzymeforge/processed/` | Legacy processed artifacts from `enzymeforge_data_processing.ipynb` (`clean_records.pkl`, `all_embeddings.pkl`, `embeddings_pt/`, etc.). Existing code reads from here; do not move these files. | Yes (via the data-prep notebook) |
-| `data/generated/` | AI/Claude-produced intermediate artifacts: generated ablation configs, synthetic test batches, ForgeAS features/caches, scratch tensors. Freely reproducible — safe to delete. | Yes |
+Hard-won rules from past bugs. Violations have cost hours–days of GPU time or silent accuracy drops.
 
-`.gitignore` already excludes `data/`, so nothing here ships to git. New code should read from `data/raw/` for inputs, write experiment intermediates to `data/generated/`, and leave `data/enzymeforge/processed/` alone unless explicitly re-running the prep notebook.
+### Multimodal Fusion
+- **Always LayerNorm per-branch before any fusion** (concat or gated). Heterogeneous modalities (probabilities vs embeddings) can have 75:1 magnitude ratios that poison learning.
+- **Log feature coverage at dataset init.** If <90% of training samples have a modality, use per-sample modality dropout (p=0.10–0.20) — do NOT rely on zero-fill alone.
+- **Split scalar and embedding subspaces** when a feature tensor mixes probabilities [0,1] and L2-normalized embeddings [±0.1]. Use separate projections, summed after.
 
-## Workflow etiquette
+### Numerical Stability
+- **No AMP with Focal Loss** on long-tail (>1000 classes). Use float32 throughout.
+- **Clamp logits to [-50, 50] before softmax.** Unbounded logits cause silent NaN.
+- **Mask NaN coordinates before graph construction.** Use sentinel values (1e9 for distance, identity quaternion for rotation) and track a `valid_mask`.
 
-- **Plan-mode-first** for any change >50 LOC, any edit to `enzymeforge/models/` or `enzymeforge/train/`, or any change that touches data pipeline files. Present the plan, wait for approval, then execute.
-- **`/clear` between unrelated tasks** — do not carry context from a data-loader bug into a model refactor. Fresh context, fresh problem.
-- **Cheap sanity plots before trusting a new data read** — when loading a new dataset or processed artifact for the first time, generate a 2-3 line histogram/shape/dtype check first. Per Patrick Mineault's "Claude Code for Scientists", this catches 90 % of silent data bugs.
-- **One experiment → one config YAML → one results dir → one analysis script.** Do not share config files across experiments; clone and diff instead.
-- **Never run `ruff format` or a linter `--fix` across the whole repo.** Only touch files you are actively editing.
+### Training Loop
+- **`seed_everything(seed)`** at startup: `random`, `numpy`, `torch`, `cuda`, `cudnn.deterministic`.
+- **Every training CLI must have train/val split + early stopping.** No fixed-epoch training without validation.
+- **Reset LR schedule when loading a checkpoint for a new experiment.** Validate `global_step < total_steps`.
+- **Fit isotonic calibrator on val split** after pretraining; save `calibrator.pkl` alongside model.
 
-## Experiment conventions
+### Data Pipeline
+- **One canonical EC mapping source** (`ec_mapping.pkl`). Never derive EC→idx independently in different modules.
+- **MMseqs2 leakage filter at 30% identity** before training. Commit manifest to git.
+- **Labels (M-CSA, UniProt ACT_SITE) are for training supervision only** — never as inference input features.
 
-New v2 experiments follow the 12-cell ablation matrix in `new_enzyme_function_prediction/CLAUDE.md`. Each experiment gets:
+### Evaluation
+- **Use hierarchical metrics (acc_L1–L4, f1_L1–L3) on MechSplit.** Exact-match metrics are near-zero (only 37/293 test ECs overlap with train).
+- **Specify the exact eval protocol** when reporting MechSplit numbers: AR head? expanded train set? which hierarchical level?
 
-1. **Config**: `enzymeforge/configs/<exp_name>.yaml` — clone `enzymeforge_config.yaml`, document the diff in a top-of-file comment.
-2. **Results dir**: `reports/<exp_name>/` — logs, checkpoints pointer, and the final metrics JSON.
-3. **Analysis script**: `scripts/analysis_<exp_name>.py` — reads results, produces figures/tables. No notebook.
-4. **Ablation matrix row**: update the matrix in `new_enzyme_function_prediction/CLAUDE.md` when the experiment lands.
+### Checkpoint Compatibility
+- **Checkpoints are NOT portable across architecture changes.** Adding LayerNorms or split projections to `model.py` invalidates all prior checkpoints. Only re-evaluate checkpoints from the current sweep.
+- **Label diffusion is standard-split only.** MechSplit has minimal EC overlap (37/293 test ECs), so homolog-propagated labels are mostly wrong.
+
+## Notebook Policy
+
+Claude defaults to editing `.py` files, not `.ipynb`. New analyses go in `scripts/analysis_<name>.py`.
+
+**Exception**: `enzymeforge_data_processing.ipynb` is the canonical crash-resilient data-prep pipeline. Its resume-from-checkpoint pattern (each cell checks for existing output pickle) must be preserved.
+
+## Experiment Conventions
+
+New v2 experiments follow the 33-row ablation matrix in `enzymeforge_v2/ablation/rows.py`:
+
+1. **Config**: `enzymeforge/configs/<exp_name>.yaml` — clone base, document diff in top comment
+2. **Results dir**: `reports/<exp_name>/`
+3. **Analysis script**: `scripts/analysis_<exp_name>.py`
+4. **Ablation matrix row**: update in `new_enzyme_function_prediction/CLAUDE.md`
 
 Use `/new-experiment` to scaffold all four at once.

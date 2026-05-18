@@ -81,6 +81,7 @@ from enzymeforge_v2.data_loader import (
     build_records_from_pickles,
     enzymeforge_v2_collate,
 )
+from enzymeforge_v2.ec_tree import build_ec_tree_from_mapping
 from enzymeforge_v2.train import (
     EnzymeForgeV2Trainer,
     V2TrainingConfig,
@@ -125,6 +126,8 @@ ARTIFACT_PATHS: dict[str, str] = {
     "graphec_features": "data/generated/graphec_features",
     "screen_features": "data/generated/screen_features",
     "v1_baseline_cache": "data/enzymeforge/processed",
+    "forgeas_features_graphec_gnn": "data/generated/forgeas_features_graphec_gnn",
+    "forgeas_features_two_phase": "data/generated/forgeas_features_two_phase",
 }
 
 
@@ -175,11 +178,12 @@ class SweepConfig:
     mechsplit_test_ids: Optional[Path] = None
     standard_test_ids: Optional[Path] = None
 
-    epochs: int = 10
-    batch_size: int = 4
+    epochs: int = 30
+    batch_size: int = 16
+    gradient_accumulation_steps: int = 4
     lr: float = 1e-4
     device: str = "cpu"
-    num_workers: int = 0
+    num_workers: int = 4
     seed: int = 42
 
     run_disabled: bool = False
@@ -221,6 +225,7 @@ def _build_loader(
     batch_size: int,
     shuffle: bool,
     num_workers: int,
+    expected_input_dim: Optional[int] = None,
 ) -> DataLoader:
     """Wrap a list of :class:`V2Record` in a DataLoader ready for training."""
     dataset = EnzymeForgeV2Dataset(
@@ -228,6 +233,7 @@ def _build_loader(
         active_site_cache_dir=active_site_cache_dir,
         active_site_dim=active_site_dim,
         missing_policy="zero",
+        expected_input_dim=expected_input_dim,
     )
     return DataLoader(
         dataset,
@@ -235,6 +241,8 @@ def _build_loader(
         shuffle=shuffle,
         collate_fn=enzymeforge_v2_collate,
         num_workers=num_workers,
+        pin_memory=(num_workers > 0),
+        persistent_workers=(num_workers > 0),
     )
 
 
@@ -335,29 +343,77 @@ def run_single_row(
                 "--train-uniprot-ids-file pointing at the filtered training FASTA IDs."
             )
 
+        # Load the v1 authoritative EC label map (ec_mapping.pkl) to
+        # ensure train and test records use identical label indices.
+        ec_mapping_pkl = sweep_config.clean_records_pkl.parent / "ec_mapping.pkl"
+        with open(ec_mapping_pkl, "rb") as _fh:
+            _ec_mapping = pickle.load(_fh)
+        ec_label_map: dict[str, int] = _ec_mapping["ec_to_idx"]
+        idx_to_ec: dict[int, str] = {v: k for k, v in ec_label_map.items()}
+        resolved_config.num_ec_classes = _ec_mapping["num_classes"]
+        logger.info(
+            "row %s: using ec_mapping.pkl (%d classes)",
+            row.name, resolved_config.num_ec_classes,
+        )
+        del _ec_mapping
+
+        # Build EC tree for AR head and MechCon loss
+        ec_tree, ec_level_sizes = build_ec_tree_from_mapping(idx_to_ec)
+        if resolved_config.autoregressive_head:
+            resolved_config.ec_tree = ec_tree
+            resolved_config.ec_level_sizes = ec_level_sizes
+        # Store ec_tree on config for mechcon_loss even without AR head
+        if resolved_config.contrastive_type == "mechcon":
+            resolved_config.ec_tree = ec_tree
+
         records = build_records_from_pickles(
             train_ids,
             clean_records_pkl=sweep_config.clean_records_pkl,
             structures_pkl=sweep_config.structures_pkl,
             cofactors_pkl=sweep_config.cofactors_pkl,
             embeddings_pt_dir=sweep_config.embeddings_pt_dir,
+            ec_label_map=ec_label_map,
         )
         logger.info("row %s: loaded %d training records", row.name, len(records))
 
-        # num_ec_classes must cover the full label space (all unique ECs
-        # in clean_records.pkl), not just the training subset.  The label
-        # map in build_records_from_pickles assigns indices from 0..N-1
-        # over ALL records, so a training protein can have ec_label >= the
-        # count of unique training labels.
-        with open(sweep_config.clean_records_pkl, "rb") as _fh:
-            _all_recs = pickle.load(_fh)
-        _all_ecs = sorted({r["ec"] for r in _all_recs if "ec" in r})
-        resolved_config.num_ec_classes = len(_all_ecs)
-        del _all_recs, _all_ecs
+        # --- Coverage guard: catch silent data loss early ---
+        survival_rate = len(records) / max(len(train_ids), 1)
+        ec_classes_loaded = len({r.ec_label for r in records})
+        logger.info(
+            "row %s: record survival %.1f%% (%d/%d), EC classes loaded: %d/%d",
+            row.name, survival_rate * 100, len(records), len(train_ids),
+            ec_classes_loaded, resolved_config.num_ec_classes,
+        )
+        if survival_rate < 0.85:
+            raise RuntimeError(
+                f"row {row.name}: only {len(records)}/{len(train_ids)} training "
+                f"records loaded ({survival_rate:.1%}). This usually means "
+                f"embeddings or structures are missing. Check data/generated/ "
+                f"directories. Aborting to prevent training on incomplete data."
+            )
 
-        # Auto-detect embedding dimension from data (e.g. 1024 ProtTrans, 1152 ESM-C)
-        if records:
-            sample_emb = records[0].load_embedding()
+        # --- Validation split (deterministic 90/10) ---
+        import random
+        val_frac = resolved_config.val_fraction
+        val_loader = None
+        if val_frac > 0 and len(records) > 10:
+            rng = random.Random(sweep_config.seed)
+            shuffled = list(records)
+            rng.shuffle(shuffled)
+            n_val = max(1, int(len(shuffled) * val_frac))
+            val_records = shuffled[:n_val]
+            train_records = shuffled[n_val:]
+            logger.info(
+                "row %s: split %d train / %d val (val_fraction=%.2f)",
+                row.name, len(train_records), len(val_records), val_frac,
+            )
+        else:
+            train_records = records
+            val_records = []
+
+        # Auto-detect embedding dimension from data
+        if train_records:
+            sample_emb = train_records[0].load_embedding()
             resolved_config.input_dim = sample_emb.shape[-1]
 
         active_site_cache_dir = resolved_config.active_site_cache_dir or (
@@ -366,13 +422,25 @@ def run_single_row(
         active_site_cache_dir.mkdir(parents=True, exist_ok=True)
 
         train_loader = _build_loader(
-            records,
+            train_records,
             active_site_cache_dir=active_site_cache_dir,
             active_site_dim=resolved_config.active_site_dim,
             batch_size=sweep_config.batch_size,
             shuffle=True,
             num_workers=sweep_config.num_workers,
+            expected_input_dim=resolved_config.input_dim,
         )
+
+        if val_records:
+            val_loader = _build_loader(
+                val_records,
+                active_site_cache_dir=active_site_cache_dir,
+                active_site_dim=resolved_config.active_site_dim,
+                batch_size=sweep_config.batch_size,
+                shuffle=False,
+                num_workers=sweep_config.num_workers,
+                expected_input_dim=resolved_config.input_dim,
+            )
 
         # --- Train (with epoch-level resume) ---
         model = resolved_config.new_model()
@@ -383,18 +451,49 @@ def run_single_row(
         if resume_ckpt.exists():
             ckpt = trainer.load_checkpoint(resume_ckpt)
             start_epoch = int(ckpt.get("epoch", 0)) + 1
-            logger.info(
-                "row %s: resumed from epoch %d (global_step=%d)",
-                row.name, start_epoch, trainer.global_step,
-            )
+            # Recompute total_steps for the *current* sweep run so the
+            # cosine schedule uses the correct budget.  If the loaded
+            # global_step exceeds the new total_steps (e.g. checkpoint
+            # came from a prior sweep with different batch_size / epochs),
+            # reset to avoid clamping LR at min_lr from step 0.
+            steps_per_epoch_est = len(train_records) // max(sweep_config.batch_size, 1)
+            accum_est = max(resolved_config.gradient_accumulation_steps, 1)
+            new_total = (steps_per_epoch_est // accum_est) * resolved_config.epochs
+            if trainer.global_step > new_total:
+                logger.warning(
+                    "row %s: stale checkpoint global_step=%d > total_steps=%d; "
+                    "resetting LR schedule to avoid min_lr clamp",
+                    row.name, trainer.global_step, new_total,
+                )
+                trainer.reset_schedule()
+                start_epoch = 0
+            else:
+                logger.info(
+                    "row %s: resumed from epoch %d (global_step=%d)",
+                    row.name, start_epoch, trainer.global_step,
+                )
+
+        # Use per-row epoch count if the row overrides it, else CLI default
+        row_epochs = resolved_config.epochs
+
+        # Estimate total optimizer steps for cosine schedule
+        steps_per_epoch = len(train_records) // max(sweep_config.batch_size, 1)
+        micro_per_epoch = steps_per_epoch
+        accum = max(resolved_config.gradient_accumulation_steps, 1)
+        optim_steps_per_epoch = micro_per_epoch // accum
+        total_steps = optim_steps_per_epoch * row_epochs
 
         logger.info(
-            "row %s: training epochs %d-%d",
-            row.name, start_epoch + 1, sweep_config.epochs,
+            "row %s: training epochs %d-%d (total_optim_steps=%d, patience=%d)",
+            row.name, start_epoch + 1, row_epochs,
+            total_steps, resolved_config.patience,
         )
         history = []
-        for epoch in range(start_epoch, sweep_config.epochs):
-            epoch_hist = trainer.train_epoch(train_loader)
+        epoch_history = []
+        for epoch in range(start_epoch, row_epochs):
+            epoch_hist = trainer.train_epoch(
+                train_loader, total_steps=total_steps,
+            )
             history.extend(epoch_hist)
             trainer.save_checkpoint(resume_ckpt, epoch=epoch)
             if epoch_hist:
@@ -402,9 +501,66 @@ def run_single_row(
                     sum(1 for s in epoch_hist if math.isfinite(s.loss)), 1
                 )
                 logger.info(
-                    "row %s: epoch %d/%d done, mean loss=%.4f",
-                    row.name, epoch + 1, sweep_config.epochs, avg,
+                    "row %s: epoch %d/%d done, mean loss=%.4f, lr=%.2e",
+                    row.name, epoch + 1, row_epochs, avg,
+                    epoch_hist[-1].lr,
                 )
+
+                # Build epoch summary for epoch_history.json
+                epoch_summary: dict[str, Any] = {
+                    "epoch": epoch + 1,
+                    "mean_loss": avg,
+                    "lr": epoch_hist[-1].lr,
+                }
+
+                # Early stopping on val macro F1 if val set exists, else train loss
+                if val_loader is not None:
+                    val_metrics = evaluate_on_loader(
+                        trainer.model,
+                        val_loader,
+                        device=sweep_config.device,
+                        use_cofactor=resolved_config.use_cofactor,
+                        use_active_site=resolved_config.use_active_site,
+                        idx_to_ec=idx_to_ec,
+                    )
+                    logger.info(
+                        "row %s: epoch %d val macro_f1=%.4f acc=%.4f",
+                        row.name, epoch + 1, val_metrics.macro_f1, val_metrics.accuracy,
+                    )
+                    epoch_summary["val_macro_f1"] = val_metrics.macro_f1
+                    epoch_summary["val_accuracy"] = val_metrics.accuracy
+                    if val_metrics.acc_L1 is not None:
+                        epoch_summary["val_acc_L1"] = val_metrics.acc_L1
+                        epoch_summary["val_acc_L2"] = val_metrics.acc_L2
+                        epoch_summary["val_acc_L3"] = val_metrics.acc_L3
+                    if trainer.check_early_stop(val_metrics.macro_f1, higher_is_better=True):
+                        logger.info(
+                            "row %s: early stopping at epoch %d (no val improvement for %d epochs)",
+                            row.name, epoch + 1, resolved_config.patience,
+                        )
+                        epoch_history.append(epoch_summary)
+                        break
+                else:
+                    if trainer.check_early_stop(avg, higher_is_better=False):
+                        logger.info(
+                            "row %s: early stopping at epoch %d (no improvement for %d epochs)",
+                            row.name, epoch + 1, resolved_config.patience,
+                        )
+                        epoch_history.append(epoch_summary)
+                        break
+
+                epoch_history.append(epoch_summary)
+
+        # Restore best model before evaluation
+        trainer.restore_best_model()
+
+        # --- Stage 2 (class-balanced classifier retraining) ---
+        if resolved_config.stage2_epochs > 0:
+            trainer.run_stage2(
+                train_loader,
+                val_loader=val_loader,
+                idx_to_ec=idx_to_ec,
+            )
 
         # --- Evaluate on both splits ---
         eval_results: dict[str, dict[str, float | int]] = {}
@@ -425,6 +581,7 @@ def run_single_row(
                 structures_pkl=sweep_config.structures_pkl,
                 cofactors_pkl=sweep_config.cofactors_pkl,
                 embeddings_pt_dir=sweep_config.embeddings_pt_dir,
+                ec_label_map=ec_label_map,
             )
             split_loader = _build_loader(
                 split_records,
@@ -433,6 +590,7 @@ def run_single_row(
                 batch_size=sweep_config.batch_size,
                 shuffle=False,
                 num_workers=sweep_config.num_workers,
+                expected_input_dim=resolved_config.input_dim,
             )
             metrics = evaluate_on_loader(
                 trainer.model,
@@ -440,16 +598,25 @@ def run_single_row(
                 device=sweep_config.device,
                 use_cofactor=resolved_config.use_cofactor,
                 use_active_site=resolved_config.use_active_site,
+                idx_to_ec=idx_to_ec,
             )
             eval_results[split_name] = metrics.to_dict()
+            hier_str = ""
+            if metrics.acc_L1 is not None:
+                hier_str = (
+                    f", acc_L1={metrics.acc_L1:.4f}"
+                    f", acc_L2={metrics.acc_L2:.4f}"
+                    f", acc_L3={metrics.acc_L3:.4f}"
+                )
             logger.info(
-                "row %s: eval on %s → macro F1 = %.4f (n=%d)",
+                "row %s: eval on %s → macro F1 = %.4f (n=%d)%s",
                 row.name, split_name, metrics.macro_f1, metrics.num_samples,
+                hier_str,
             )
 
         # --- Persist ---
         ckpt_path = row_output / "checkpoint.pt"
-        trainer.save_checkpoint(ckpt_path, epoch=sweep_config.epochs - 1)
+        trainer.save_checkpoint(ckpt_path, epoch=row_epochs - 1)
 
         # Remove the resume checkpoint now that training completed
         if resume_ckpt.exists():
@@ -460,7 +627,7 @@ def run_single_row(
             {
                 "row_name": row.name,
                 "row_index": row.index,
-                "num_train_records": len(records),
+                "num_train_records": len(train_records),
                 "num_ec_classes": resolved_config.num_ec_classes,
                 "eval": eval_results,
             },
@@ -471,6 +638,11 @@ def run_single_row(
         history_path = row_output / "train_history.json"
         history_path.write_text(
             json.dumps([asdict(s) for s in history], indent=2)
+        )
+
+        epoch_history_path = row_output / "epoch_history.json"
+        epoch_history_path.write_text(
+            json.dumps(epoch_history, indent=2)
         )
 
         config_path = row_output / "config.json"
@@ -522,11 +694,12 @@ def _build_cli() -> argparse.ArgumentParser:
     parser.add_argument("--embeddings-pt-dir", type=Path,
                         default=Path("data/generated/esm2_650m_pt"))
 
-    parser.add_argument("--epochs", type=int, default=10)
-    parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--epochs", type=int, default=30)
+    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--gradient-accumulation-steps", type=int, default=4)
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--device", default="cpu")
-    parser.add_argument("--num-workers", type=int, default=0)
+    parser.add_argument("--num-workers", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
 
     parser.add_argument("--run-disabled", action="store_true",
@@ -559,6 +732,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         standard_test_ids=args.standard_test_ids_file,
         epochs=args.epochs,
         batch_size=args.batch_size,
+        gradient_accumulation_steps=args.gradient_accumulation_steps,
         lr=args.lr,
         device=args.device,
         num_workers=args.num_workers,
@@ -571,6 +745,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         lr=args.lr,
         epochs=args.epochs,
         batch_size=args.batch_size,
+        gradient_accumulation_steps=args.gradient_accumulation_steps,
         device=args.device,
         seed=args.seed,
     )

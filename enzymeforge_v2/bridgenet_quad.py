@@ -123,7 +123,11 @@ class BridgeNetQuadGated(nn.Module):
         )
         self.norm = nn.LayerNorm(hidden_dim)
 
-    def forward(self, branches: list[torch.Tensor]) -> torch.Tensor:
+    def forward(
+        self,
+        branches: list[torch.Tensor],
+        return_gates: bool = False,
+    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
         if len(branches) != self.num_branches:
             raise ValueError(
                 f"Expected {self.num_branches} branches, got {len(branches)}"
@@ -143,4 +147,7 @@ class BridgeNetQuadGated(nn.Module):
         weights_expanded = weights.unsqueeze(-1)            # [B, L, N, 1]
         fused = (weights_expanded * stacked).sum(dim=-2)    # [B, L, H]
 
-        return self.norm(self.out_proj(fused))
+        out = self.norm(self.out_proj(fused))
+        if return_gates:
+            return out, weights  # weights: [B, L, N]
+        return out

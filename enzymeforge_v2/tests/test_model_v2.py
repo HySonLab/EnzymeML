@@ -201,9 +201,13 @@ class TestBackward:
         model = EnzymeForgeV2Predictor(input_dim=INPUT_DIM, num_ec_classes=NUM_EC)
         out = model(**tiny_inputs)
         out.sum().backward()
-        assert model.active_site_proj is not None
-        assert model.active_site_proj.weight.grad is not None
-        assert model.active_site_proj.weight.grad.abs().sum() > 0
+        # Split projection: scalar (prob+unc) and embedding (128-d) paths
+        assert model.active_site_scalar_proj is not None
+        assert model.active_site_embed_proj is not None
+        assert model.active_site_scalar_proj.weight.grad is not None
+        assert model.active_site_scalar_proj.weight.grad.abs().sum() > 0
+        assert model.active_site_embed_proj.weight.grad is not None
+        assert model.active_site_embed_proj.weight.grad.abs().sum() > 0
 
     def test_gradient_flows_to_cofactor_proj(self, tiny_inputs):
         torch.manual_seed(0)

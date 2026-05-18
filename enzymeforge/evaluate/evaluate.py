@@ -12,7 +12,9 @@ import argparse
 import json
 import logging
 import os
+import pickle
 import sys
+from pathlib import Path
 
 import torch
 from tqdm import tqdm
@@ -201,6 +203,8 @@ def evaluate_loader(model, loader, device, num_classes):
         "aggregate": {k: round(v, 4) if isinstance(v, float) else v
                       for k, v in metrics.items()},
         "per_class": per_class_data,
+        "_logits": logits,
+        "_targets": targets,
     }
 
     # Add per-level accuracy for AR models
@@ -262,6 +266,24 @@ def parse_args():
         default=None,
         help="Override num_ec_classes (auto-inferred from checkpoint by default)",
     )
+    parser.add_argument(
+        "--label-diffusion",
+        action="store_true",
+        help="Apply GraphEC-style label diffusion post-processing (standard split only)",
+    )
+    parser.add_argument(
+        "--label-diffusion-lam",
+        type=float,
+        default=1.0,
+        help="Label diffusion regularization strength (higher = more homology influence)",
+    )
+    parser.add_argument(
+        "--split",
+        type=str,
+        default="standard",
+        choices=["standard", "mechsplit"],
+        help="Which split is being evaluated (guards against diffusion on mechsplit)",
+    )
     return parser.parse_args()
 
 
@@ -302,6 +324,94 @@ if __name__ == "__main__":
         f"{level_str}"
     )
 
+    # --- Label diffusion (GraphEC-style post-processing, standard split only) ---
+    if args.label_diffusion:
+        if args.split == "mechsplit" or args.mechsplit:
+            raise ValueError(
+                "Label diffusion must NOT be used on MechSplit (zero EC overlap "
+                "between train/test — homologs propagate wrong labels). "
+                "Remove --label-diffusion or use --split standard."
+            )
+
+        from enzymeforge_v2.label_diffusion import LabelDiffuser
+
+        # Load training data for diffusion
+        project_root = Path(config_path).resolve().parent.parent
+        clean_records_path = project_root / "data" / "enzymeforge" / "processed" / "clean_records.pkl"
+        ec_mapping_path = project_root / "data" / "enzymeforge" / "processed" / "ec_mapping.pkl"
+
+        with open(clean_records_path, "rb") as f:
+            clean_records = pickle.load(f)
+        with open(ec_mapping_path, "rb") as f:
+            ec_mapping = pickle.load(f)
+
+        # Build ec_to_idx from mapping
+        if isinstance(ec_mapping, dict):
+            ec_to_idx = ec_mapping
+        else:
+            ec_to_idx = {ec: i for i, ec in enumerate(ec_mapping)}
+
+        # Separate train vs test records
+        train_sequences = {}
+        train_labels = {}
+        test_uids = []
+        test_sequences = {}
+        for uid, rec in clean_records.items():
+            split = rec.get("split", "train")
+            seq = rec.get("sequence", "")
+            ec = rec.get("ec", rec.get("ec_number", ""))
+            if split in ("new392", "price149"):
+                test_uids.append(uid)
+                test_sequences[uid] = seq
+            elif split == "train":
+                if ec in ec_to_idx:
+                    train_sequences[uid] = seq
+                    train_labels[uid] = ec_to_idx[ec]
+
+        raw_logits = standard_metrics["_logits"]
+        raw_probs = torch.softmax(raw_logits, dim=-1)
+
+        diffuser = LabelDiffuser(
+            train_sequences=train_sequences,
+            train_labels=train_labels,
+            num_classes=num_ec_classes,
+        )
+        refined_probs = diffuser.refine(
+            test_uids=test_uids,
+            test_sequences=test_sequences,
+            initial_probs=raw_probs,
+            lam=args.label_diffusion_lam,
+        )
+
+        # Recompute metrics on refined probabilities (use log-probs as logits)
+        refined_logits = torch.log(refined_probs.clamp(min=1e-8))
+        targets = standard_metrics["_targets"]
+        refined_metrics = compute_metrics(
+            refined_logits, targets, num_ec_classes,
+            per_class=True, auroc=True,
+        )
+        refined_per_class = refined_metrics.pop("per_class", {})
+        results["standard_split_diffusion"] = {
+            "aggregate": {k: round(v, 4) if isinstance(v, float) else v
+                          for k, v in refined_metrics.items()},
+            "per_class": refined_per_class,
+            "diffusion_params": {
+                "lam": args.label_diffusion_lam,
+                "num_train_sequences": len(train_sequences),
+                "num_test_sequences": len(test_uids),
+            },
+        }
+
+        ragg = results["standard_split_diffusion"]["aggregate"]
+        delta_f1 = ragg["macro_f1"] - agg["macro_f1"]
+        tqdm.write(
+            f"+ Diffusion   — "
+            f"macro-F1: {ragg['macro_f1']} | "
+            f"F1-max: {ragg['f1_max']} | "
+            f"accuracy: {ragg['accuracy']} | "
+            f"delta-F1: {delta_f1:+.4f}"
+        )
+
     # --- MechSplit (if provided) ---
     if args.mechsplit:
         mechsplit_loaders = create_dataloaders(args.mechsplit)
@@ -316,8 +426,17 @@ if __name__ == "__main__":
             f"accuracy: {mechsplit_metrics['aggregate']['accuracy']}"
         )
 
-    # --- Save results ---
+    # --- Save results (strip internal tensor fields) ---
+    serializable = {}
+    for key, val in results.items():
+        if isinstance(val, dict):
+            serializable[key] = {
+                k: v for k, v in val.items() if not k.startswith("_")
+            }
+        else:
+            serializable[key] = val
+
     with open(args.output, "w") as f:
-        json.dump(results, f, indent=2)
+        json.dump(serializable, f, indent=2)
 
     tqdm.write(f"Results saved to {args.output}")

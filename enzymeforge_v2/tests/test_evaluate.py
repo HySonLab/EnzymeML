@@ -52,10 +52,11 @@ def _make_loader(records, tmp_path, batch_size=2):
 class TestEvalMetricsDataclass:
     def test_to_dict(self):
         m = EvalMetrics(num_samples=10, accuracy=0.7, macro_f1=0.6,
-                        top_1=0.7, top_3=0.8, top_5=0.9)
+                        f1_max=0.65, top_1=0.7, top_3=0.8, top_5=0.9)
         d = m.to_dict()
         assert d["num_samples"] == 10
         assert d["macro_f1"] == 0.6
+        assert d["f1_max"] == 0.65
         assert d["top_5"] == 0.9
 
 
