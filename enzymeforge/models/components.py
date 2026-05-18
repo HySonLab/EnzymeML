@@ -78,20 +78,29 @@ class AttentionPooling(nn.Module):
         )
         self.norm = nn.LayerNorm(embed_dim)
 
-    def forward(self, x, mask=None):
+    def forward(self, x, mask=None, return_attention=False):
         """
         Args:
             x: Residue features ``[B, L, D]``.
             mask: Boolean mask ``[B, L]`` (True = valid).
+            return_attention: If True, return ``(pooled, attn_weights)``.
 
         Returns:
-            Pooled features ``[B, D]``.
+            Pooled features ``[B, D]``, or ``(pooled, attn_weights)``
+            if ``return_attention=True``. ``attn_weights`` is ``[B, 1, L]``.
         """
         B = x.size(0)
         q = self.query.expand(B, -1, -1)  # [B, 1, D]
         key_padding_mask = ~mask if mask is not None else None
-        out, _ = self.attn(q, x, x, key_padding_mask=key_padding_mask)
+        out, attn_weights = self.attn(
+            q, x, x,
+            key_padding_mask=key_padding_mask,
+            need_weights=return_attention,
+            average_attn_weights=True,
+        )
         out = self.norm(out.squeeze(1))  # [B, D]
+        if return_attention:
+            return out, attn_weights  # attn_weights: [B, 1, L]
         return out
 
 

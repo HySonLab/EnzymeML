@@ -1,0 +1,27 @@
+[
+  {
+    "fold": 0,
+    "best_epoch": 100,
+    "best_val_loss": 0.0010941065265797079
+  },
+  {
+    "fold": 1,
+    "best_epoch": 100,
+    "best_val_loss": 0.0011295715812593699
+  },
+  {
+    "fold": 2,
+    "best_epoch": 100,
+    "best_val_loss": 0.0010709164926083758
+  },
+  {
+    "fold": 3,
+    "best_epoch": 100,
+    "best_val_loss": 0.0011520451516844332
+  },
+  {
+    "fold": 4,
+    "best_epoch": 98,
+    "best_val_loss": 0.001041234063450247
+  }
+]

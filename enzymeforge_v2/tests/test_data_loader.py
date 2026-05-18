@@ -1,6 +1,8 @@
 """Tests for :mod:`enzymeforge_v2.data_loader`."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 import torch
 
@@ -25,6 +27,8 @@ def _make_record(
     cofactor_dim: int = 21,
     ec_label: int = 0,
     seed: int = 0,
+    sequence: str | None = None,
+    pdb_seq: str | None = None,
 ) -> V2Record:
     g = torch.Generator().manual_seed(seed)
     return V2Record(
@@ -34,6 +38,34 @@ def _make_record(
         adj_matrix=torch.eye(length),
         cofactor=torch.randn(length, cofactor_dim, generator=g),
         ec_label=ec_label,
+        sequence=sequence,
+        pdb_seq=pdb_seq,
+    )
+
+
+def _make_lazy_record(
+    uid: str,
+    *,
+    struct_length: int,
+    emb_path: Path,
+    input_dim: int = 1024,
+    cofactor_dim: int = 21,
+    ec_label: int = 0,
+    seed: int = 0,
+    sequence: str | None = None,
+    pdb_seq: str | None = None,
+) -> V2Record:
+    """Create a V2Record with lazy embedding (loaded from *emb_path*)."""
+    g = torch.Generator().manual_seed(seed)
+    return V2Record(
+        uniprot_id=uid,
+        structure=torch.randn(struct_length, 5, 3, generator=g),
+        cofactor=torch.randn(struct_length, cofactor_dim, generator=g),
+        ec_label=ec_label,
+        embedding_path=Path(emb_path),
+        seq_length=struct_length,
+        sequence=sequence,
+        pdb_seq=pdb_seq,
     )
 
 
@@ -236,3 +268,100 @@ class TestDatasetToModelPipeline:
         )
         assert logits.shape == (2, 7)
         assert torch.isfinite(logits).all()
+
+
+# ---------------------------------------------------------------------------
+# Embedding alignment
+# ---------------------------------------------------------------------------
+
+
+class TestEmbeddingAlignment:
+    """Tests for sequence-aware alignment in V2Record.load_embedding."""
+
+    def test_embedding_aligned_with_pdb_seq_substring(self, tmp_path):
+        """When pdb_seq is a substring of the full sequence, the correct
+        residue slice of the embedding should be extracted."""
+        # Full UniProt sequence = 20 residues; PDB covers residues 5..15 (10 aa)
+        full_seq = "AAAAAMKLVDEYGHTAAAAA"  # len 20
+        pdb_seq = "MKLVDEYGHT"  # len 10, starts at offset 5
+
+        input_dim = 64
+        emb = torch.arange(20 * input_dim, dtype=torch.float32).reshape(20, input_dim)
+        emb_path = tmp_path / "P_ALIGN.pt"
+        torch.save(emb, emb_path)
+
+        rec = _make_lazy_record(
+            "P_ALIGN",
+            struct_length=10,
+            emb_path=emb_path,
+            input_dim=input_dim,
+            sequence=full_seq,
+            pdb_seq=pdb_seq,
+        )
+        loaded = rec.load_embedding()
+        assert loaded.shape == (10, input_dim)
+        # Should be residues 5..14 of the original embedding
+        expected = emb[5:15]
+        assert torch.allclose(loaded, expected)
+
+    def test_embedding_alignment_fallback_to_resize(self, tmp_path):
+        """When sequences are available but no substring match exists,
+        fall back to trim/pad."""
+        full_seq = "ACDEFGHIKLMNPQRSTVWY"  # len 20, no shared substring
+        pdb_seq = "ZZZZZZZZZ"  # len 9, not a substring
+
+        input_dim = 64
+        emb = torch.randn(20, input_dim)
+        emb_path = tmp_path / "P_FALL.pt"
+        torch.save(emb, emb_path)
+
+        rec = _make_lazy_record(
+            "P_FALL",
+            struct_length=9,
+            emb_path=emb_path,
+            input_dim=input_dim,
+            sequence=full_seq,
+            pdb_seq=pdb_seq,
+        )
+        loaded = rec.load_embedding()
+        assert loaded.shape == (9, input_dim)
+        # Fallback: align_embedding_to_structure truncates when no match
+        assert torch.allclose(loaded, emb[:9])
+
+    def test_record_without_sequences_uses_trim_pad(self, tmp_path):
+        """When sequence/pdb_seq are None (backward compat), naive
+        trim/pad is used."""
+        input_dim = 64
+        emb = torch.randn(20, input_dim)
+        emb_path = tmp_path / "P_NOALIGN.pt"
+        torch.save(emb, emb_path)
+
+        rec = _make_lazy_record(
+            "P_NOALIGN",
+            struct_length=10,
+            emb_path=emb_path,
+            input_dim=input_dim,
+            # sequence and pdb_seq default to None
+        )
+        loaded = rec.load_embedding()
+        assert loaded.shape == (10, input_dim)
+        # Should simply truncate to first 10 rows
+        assert torch.allclose(loaded, emb[:10])
+
+    def test_short_embedding_padded(self, tmp_path):
+        """When embedding is shorter than structure, zero-pad."""
+        input_dim = 64
+        emb = torch.randn(5, input_dim)
+        emb_path = tmp_path / "P_SHORT.pt"
+        torch.save(emb, emb_path)
+
+        rec = _make_lazy_record(
+            "P_SHORT",
+            struct_length=10,
+            emb_path=emb_path,
+            input_dim=input_dim,
+        )
+        loaded = rec.load_embedding()
+        assert loaded.shape == (10, input_dim)
+        assert torch.allclose(loaded[:5], emb)
+        assert loaded[5:].sum() == 0.0

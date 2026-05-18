@@ -42,3 +42,47 @@ venv/
 node_modules/
 .claude/settings.json
 uv.lock
+
+# Claude Code artifacts
+.agents/
+.claude/agents/
+.claude/commands/
+.claude/hooks/
+.claude/skills/
+package.json
+package-lock.json
+skills-lock.json
+
+# Vendored external repos
+baselines/GraphEC/
+
+# Personal planning docs
+EnzymeForge_Q1_Paper_Plan.md
+PROJECT_OVERVIEW.md
+Project\ proposal.md
+
+# Generated reports (not core)
+scripts/generate_weekly_report*.py
+scripts/generate_weekly_report.js
+reports/weekly_report_*
+
+# Large sweep results (contain checkpoints)
+reports/ablation_sweep_standard/
+reports/ablation_sweep_mechsplit/
+
+# Analysis outputs (regenerable)
+reports/attention_*/
+reports/convergent_evolution/
+reports/per_ec_breakdown/
+reports/figures/
+reports/forgeas_residue_validation/
+reports/research_evaluations/
+reports/reeval_auroc_splits.json
+reports/sweep_full_results.csv
+
+# Model checkpoints (too large for git)
+checkpoint.pt
+checkpoint_resume.pt
+*.ckpt
+reports/graphec_mechsplit/models/
+reports/graphec_mechsplit/active_sites.pkl

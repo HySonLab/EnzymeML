@@ -331,3 +331,76 @@ class TestForgeASLengthFlexibility:
         assert out.catalytic_logits.shape == (length,)
         assert out.ec_embedding.shape == (DEFAULT_EC_EMBED_DIM,)
         assert out.mlm_logits.shape == (length, DEFAULT_NUM_AA)
+
+
+# ---------------------------------------------------------------------------
+# ForgeAS zero_structure mode (seq-only ablation)
+# ---------------------------------------------------------------------------
+
+
+class TestForgeASZeroStructure:
+    """Tests for the ``zero_structure=True`` ablation mode.
+
+    In this mode the GNN structure branch and DualCrossAttention fusion
+    are skipped entirely — ``seq_proj(esm)`` feeds directly into
+    ``embed_proj``. All output shapes and invariants must match the
+    normal mode.
+    """
+
+    @pytest.fixture
+    def zs_model(self):
+        torch.manual_seed(0)
+        return ForgeASModel(zero_structure=True)
+
+    def test_forward_shape(self, zs_model, tiny_esm, tiny_graph):
+        out = zs_model(tiny_esm, tiny_graph)
+        assert out.active_site_embed.shape == (tiny_graph.num_nodes, DEFAULT_ACTIVE_SITE_DIM)
+        assert out.catalytic_logits.shape == (tiny_graph.num_nodes,)
+        assert out.ec_embedding.shape == (DEFAULT_EC_EMBED_DIM,)
+        assert out.mlm_logits.shape == (tiny_graph.num_nodes, DEFAULT_NUM_AA)
+
+    def test_unit_norm_preserved(self, zs_model, tiny_esm, tiny_graph):
+        out = zs_model(tiny_esm, tiny_graph)
+        norms = out.active_site_embed.norm(dim=-1)
+        assert torch.allclose(norms, torch.ones_like(norms), atol=1e-5)
+
+    def test_backward(self, zs_model, tiny_esm, tiny_graph):
+        out = zs_model(tiny_esm, tiny_graph)
+        loss = out.catalytic_logits.sum() + out.ec_embedding.sum() + out.mlm_logits.sum()
+        loss.backward()
+        grads = [p.grad for p in zs_model.parameters() if p.requires_grad and p.grad is not None]
+        assert len(grads) > 0
+        for g in grads:
+            assert torch.isfinite(g).all(), "Gradient contains NaN or Inf"
+
+    def test_deterministic(self, tiny_esm, tiny_graph):
+        torch.manual_seed(0)
+        m = ForgeASModel(zero_structure=True)
+        m.eval()
+        out1 = m(tiny_esm, tiny_graph)
+        out2 = m(tiny_esm, tiny_graph)
+        assert torch.equal(out1.active_site_embed, out2.active_site_embed)
+        assert torch.equal(out1.catalytic_logits, out2.catalytic_logits)
+
+    def test_structure_params_no_gradient(self, zs_model, tiny_esm, tiny_graph):
+        """structure_branch and fusion params should receive no gradient."""
+        out = zs_model(tiny_esm, tiny_graph)
+        loss = out.catalytic_logits.sum()
+        loss.backward()
+        for name, p in zs_model.named_parameters():
+            if name.startswith(("structure_branch.", "fusion.")):
+                assert p.grad is None or p.grad.abs().sum() == 0, (
+                    f"Parameter {name} received gradient in zero_structure mode"
+                )
+
+    def test_seq_proj_has_gradient(self, zs_model, tiny_esm, tiny_graph):
+        """seq_proj must receive gradient — it's the only feature path."""
+        out = zs_model(tiny_esm, tiny_graph)
+        loss = out.catalytic_logits.sum()
+        loss.backward()
+        seq_proj_grads = [
+            p.grad for name, p in zs_model.named_parameters()
+            if name.startswith("seq_proj.") and p.grad is not None
+        ]
+        assert len(seq_proj_grads) > 0
+        assert any(g.abs().sum() > 0 for g in seq_proj_grads)

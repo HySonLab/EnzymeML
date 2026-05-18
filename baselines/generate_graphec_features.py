@@ -16,10 +16,7 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import pickle
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -33,35 +30,42 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 logger = logging.getLogger(__name__)
 
 
-def get_test_proteins(split: str) -> dict[str, str]:
-    """Return {uniprot_id: sequence} for the requested split."""
+def get_proteins(split: str, mode: str = "test") -> dict[str, str]:
+    """Return {uniprot_id: sequence} for the requested split and mode.
+
+    Args:
+        split: "standard", "mechsplit", or "all"
+        mode: "test" (test proteins only) or "train" (train + test for retraining)
+    """
     with open(PROJECT_ROOT / "data/enzymeforge/processed/clean_records.pkl", "rb") as f:
         records = pickle.load(f)
 
     if split == "standard":
-        test = [r for r in records if r["split"] in ("new392", "price149")]
+        if mode == "train":
+            selected = list(records)  # all CLEAN records
+        else:
+            selected = [r for r in records if r["split"] in ("new392", "price149")]
     elif split == "mechsplit":
-        ids_file = PROJECT_ROOT / "enzymeforge_v2/ablation/ids/mechsplit.txt"
-        ids = set(line.strip() for line in open(ids_file) if line.strip())
-        test = [r for r in records if r["entry"] in ids]
+        with open(PROJECT_ROOT / "data/enzymeforge/processed/mechsplit.pkl", "rb") as f:
+            ms = pickle.load(f)
+        ms_ids = set(ms["train_entries"]) | set(ms["test_entries"])
+        if mode == "train":
+            selected = [r for r in records if r["entry"] in ms_ids]
+        else:
+            selected = [r for r in records if r["entry"] in set(ms["test_entries"])]
     elif split == "all":
-        test_std = [r for r in records if r["split"] in ("new392", "price149")]
-        ids_file = PROJECT_ROOT / "enzymeforge_v2/ablation/ids/mechsplit.txt"
-        ids = set(line.strip() for line in open(ids_file) if line.strip())
-        test_mech = [r for r in records if r["entry"] in ids]
-        test = test_std + test_mech
-        # Deduplicate
-        seen = set()
-        deduped = []
-        for r in test:
-            if r["entry"] not in seen:
-                seen.add(r["entry"])
-                deduped.append(r)
-        test = deduped
+        selected = list(records)  # everything
     else:
         raise ValueError(f"Unknown split: {split}")
 
-    return {r["entry"]: r["sequence"] for r in test}
+    # Deduplicate
+    seen = set()
+    deduped = {}
+    for r in selected:
+        if r["entry"] not in seen:
+            seen.add(r["entry"])
+            deduped[r["entry"]] = r["sequence"]
+    return deduped
 
 
 def generate_prottrans(proteins: dict[str, str], device: str = "cuda:0"):
@@ -114,8 +118,76 @@ def generate_prottrans(proteins: dict[str, str], device: str = "cuda:0"):
             np.save(min_path, cat.min(dim=0).values.numpy())
 
 
+def _pdb_string_to_coords(pdb_string: str) -> np.ndarray:
+    """Parse PDB string to [L, 5, 3] backbone coords (N, CA, C, O, R-group centroid).
+
+    Uses GraphEC's original parsing logic from Features/features.py.
+    """
+    current_pos = -1000
+    X = []
+    current_aa = {}
+    for line in pdb_string.splitlines():
+        if (line[0:4].strip() == "ATOM" and int(line[22:26].strip()) != current_pos) or line[0:4].strip() == "TER":
+            if current_aa:
+                R_group = []
+                for atom in current_aa:
+                    if atom not in ["N", "CA", "C", "O"]:
+                        R_group.append(current_aa[atom])
+                if not R_group:
+                    R_group = [current_aa.get("CA", np.zeros(3))]
+                R_group = np.array(R_group).mean(0)
+                X.append([
+                    current_aa.get("N", np.zeros(3)),
+                    current_aa.get("CA", np.zeros(3)),
+                    current_aa.get("C", np.zeros(3)),
+                    current_aa.get("O", np.zeros(3)),
+                    R_group,
+                ])
+                current_aa = {}
+            if line[0:4].strip() != "TER":
+                current_pos = int(line[22:26].strip())
+
+        if line[0:4].strip() == "ATOM":
+            atom = line[13:16].strip()
+            if atom != "H":
+                xyz = np.array([
+                    line[30:38].strip(), line[38:46].strip(), line[46:54].strip()
+                ]).astype(np.float32)
+                current_aa[atom] = xyz
+
+    # Handle last residue
+    if current_aa:
+        R_group = []
+        for atom in current_aa:
+            if atom not in ["N", "CA", "C", "O"]:
+                R_group.append(current_aa[atom])
+        if not R_group:
+            R_group = [current_aa.get("CA", np.zeros(3))]
+        R_group = np.array(R_group).mean(0)
+        X.append([
+            current_aa.get("N", np.zeros(3)),
+            current_aa.get("CA", np.zeros(3)),
+            current_aa.get("C", np.zeros(3)),
+            current_aa.get("O", np.zeros(3)),
+            R_group,
+        ])
+
+    return np.array(X) if X else np.zeros((0, 5, 3))
+
+
+def _pdb_file_to_coords(pdb_path: Path) -> np.ndarray:
+    """Parse a PDB file to [L, 5, 3] backbone coords."""
+    return _pdb_string_to_coords(pdb_path.read_text())
+
+
 def generate_esmfold_structures(proteins: dict[str, str], device: str = "cuda:0"):
-    """Generate ESMFold structures and save as GraphEC .tensor format."""
+    """Generate ESMFold structures and save as GraphEC .tensor format.
+
+    For each protein:
+    1. Check if a .tensor already exists (skip)
+    2. Check if a pre-existing ESMFold PDB exists in data/generated/esmfold_pdbs/
+    3. Otherwise, run ESMFold inference to generate the structure
+    """
     struct_dir = GRAPHEC_DATA / "Structures"
     struct_dir.mkdir(parents=True, exist_ok=True)
 
@@ -126,42 +198,83 @@ def generate_esmfold_structures(proteins: dict[str, str], device: str = "cuda:0"
         return
     logger.info("Structures: generating for %d/%d proteins", len(todo), len(proteins))
 
-    # Check if we have existing ESMFold PDBs
+    # Phase 1: Convert any existing PDB files
     esmfold_pdb_dir = PROJECT_ROOT / "data/generated/esmfold_pdbs"
-    from Bio.PDB import PDBParser
-
-    parser = PDBParser(QUIET=True)
-
-    for uid, seq in tqdm(todo.items(), desc="Structures"):
+    converted = 0
+    need_inference = {}
+    for uid, seq in tqdm(list(todo.items()), desc="Structures (from PDB)"):
         pdb_path = esmfold_pdb_dir / f"{uid}.pdb"
-
         if pdb_path.exists():
-            # Parse PDB to get backbone coordinates
-            structure = parser.get_structure(uid, str(pdb_path))
-            coords = []
-            for model in structure:
-                for chain in model:
-                    for residue in chain:
-                        if residue.id[0] != " ":
-                            continue  # skip hetero
-                        atom_coords = []
-                        for atom_name in ["N", "CA", "C", "O", "CB"]:
-                            if atom_name in residue:
-                                atom_coords.append(residue[atom_name].get_vector().get_array())
-                            else:
-                                atom_coords.append([0.0, 0.0, 0.0])
-                        coords.append(atom_coords)
-                break  # first model only
-
-            if coords:
-                tensor = torch.tensor(np.array(coords), dtype=torch.float32)
+            coords = _pdb_file_to_coords(pdb_path)
+            if len(coords) > 0:
+                tensor = torch.tensor(coords, dtype=torch.float32)
                 torch.save(tensor, struct_dir / f"{uid}.tensor")
-                # Also save PDB
-                if not (struct_dir / f"{uid}.pdb").exists():
-                    os.symlink(str(pdb_path), str(struct_dir / f"{uid}.pdb"))
+                converted += 1
         else:
-            logger.warning("No PDB for %s — need to run ESMFold", uid)
+            need_inference[uid] = seq
+    logger.info("Structures: converted %d from existing PDBs, %d need ESMFold inference",
+                converted, len(need_inference))
 
+    if not need_inference:
+        logger.info("Structures: done, saved to %s", struct_dir)
+        return
+
+    # Phase 2: Run ESMFold inference for missing proteins
+    import esm
+
+    logger.info("Loading ESMFold model (this may take a few minutes)...")
+    esmfold_model = esm.pretrained.esmfold_v1()
+    esmfold_model = esmfold_model.eval()
+    esmfold_model.set_chunk_size(128)
+    esmfold_model = esmfold_model.to(device)
+
+    # Sort by length for efficient batching (short sequences first)
+    sorted_items = sorted(need_inference.items(), key=lambda x: len(x[1]))
+    failed = []
+
+    # atom14 indices: 0=N, 1=CA, 2=C, 3=CB, 4=O  (standard residue ordering)
+    # GraphEC wants [L, 5, 3] as (N, CA, C, O, R-group centroid)
+    # We use CB as the R-group representative (same as GraphEC's fallback for GLY)
+    ATOM14_REORDER = [0, 1, 2, 4, 3]  # N, CA, C, O, CB
+
+    for uid, seq in tqdm(sorted_items, desc="ESMFold inference"):
+        # Double-check (crash-resilient)
+        if (struct_dir / f"{uid}.tensor").exists():
+            continue
+        try:
+            with torch.no_grad():
+                output = esmfold_model.infer([seq])
+
+            # Extract coords directly from atom14 positions (last recycle)
+            # positions shape: [num_recycles, B, L, 14, 3]
+            pos = output["positions"][-1, 0].cpu()  # [L, 14, 3]
+            coords = pos[:, ATOM14_REORDER, :]  # [L, 5, 3] -> N, CA, C, O, CB
+
+            if coords.shape[0] == 0:
+                logger.warning("ESMFold produced empty structure for %s (len=%d)", uid, len(seq))
+                failed.append(uid)
+                continue
+
+            torch.save(coords.to(torch.float32), struct_dir / f"{uid}.tensor")
+
+        except RuntimeError as e:
+            if "CUDA out of memory" in str(e):
+                logger.warning("OOM for %s (len=%d), skipping", uid, len(seq))
+                torch.cuda.empty_cache()
+                failed.append(uid)
+            else:
+                raise
+        except Exception as e:
+            logger.warning("ESMFold failed for %s: %s", uid, e)
+            failed.append(uid)
+
+    # Free ESMFold model memory
+    del esmfold_model
+    torch.cuda.empty_cache()
+
+    if failed:
+        logger.warning("ESMFold failed for %d proteins: %s",
+                        len(failed), failed[:10])
     logger.info("Structures: done, saved to %s", struct_dir)
 
 
@@ -221,6 +334,8 @@ def generate_dssp(proteins: dict[str, str]):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--split", default="standard", choices=["standard", "mechsplit", "all"])
+    parser.add_argument("--mode", default="test", choices=["test", "train"],
+                        help="'test' for test proteins only, 'train' for train+test (retraining)")
     parser.add_argument("--gpu", type=int, default=0)
     parser.add_argument("--skip-prottrans", action="store_true",
                         help="Skip ProtTrans generation (if already done)")
@@ -229,8 +344,8 @@ def main():
     args = parser.parse_args()
 
     device = f"cuda:{args.gpu}" if torch.cuda.is_available() else "cpu"
-    proteins = get_test_proteins(args.split)
-    logger.info("Total proteins for %s split: %d", args.split, len(proteins))
+    proteins = get_proteins(args.split, args.mode)
+    logger.info("Total proteins for %s split (mode=%s): %d", args.split, args.mode, len(proteins))
 
     if not args.skip_structures:
         generate_esmfold_structures(proteins, device)
@@ -242,8 +357,15 @@ def main():
         generate_dssp(proteins)
 
     # Report coverage
-    from baselines.run_graphec_eval import check_features
-    check_features(list(proteins.keys()))
+    total = len(proteins)
+    has_all = 0
+    for uid in proteins:
+        pt = (GRAPHEC_DATA / "ProtTrans" / f"{uid}.tensor").exists()
+        st = (GRAPHEC_DATA / "Structures" / f"{uid}.tensor").exists()
+        ds = (GRAPHEC_DATA / "DSSP" / f"{uid}.tensor").exists()
+        if pt and st and ds:
+            has_all += 1
+    logger.info("Feature coverage: %d/%d (%.1f%%)", has_all, total, 100 * has_all / max(total, 1))
 
 
 if __name__ == "__main__":

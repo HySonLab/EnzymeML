@@ -13,9 +13,9 @@ from enzymeforge_v2.ablation.rows import (
 
 
 class TestRowsList:
-    def test_exactly_twelve_rows(self):
-        """§8 of the design doc defines 12 rows (index 0 through 11)."""
-        assert row_count() == 12
+    def test_exactly_thirty_rows(self):
+        """§8 of the design doc + v2 improvements + gated + ar_scalar + mechcon_low + EDL + diffusion + GraphEC GNN + two-phase = 30 rows (index 0 through 29)."""
+        assert row_count() == 30
 
     def test_row_indices_are_sequential(self):
         indices = [r.index for r in ROWS]
@@ -72,26 +72,38 @@ class TestDisabledRows:
         """Mode 2 joint training is a stretch goal; disabled by default."""
         assert not get_row_by_name("forgeas_full_joint").enabled
 
-    def test_inference_variations_enabled(self):
-        """Rows that reuse the main checkpoint run by default."""
+    def test_paper_essential_rows_enabled(self):
+        """Paper-essential rows (0, 10, 12, 13) are enabled by default."""
         for name in (
             "baseline_no_forgeas",
-            "forgeas_no_mc_dropout",
-            "forgeas_scalar_only",
             "forgeas_full_frozen",
+            "ar_baseline",
+            "ar_forgeas",
         ):
             assert get_row_by_name(name).enabled, f"Row {name} should be enabled"
 
 
 class TestEnabledRows:
     def test_enabled_subset_size(self):
-        """Default enabled set is 4 rows: row 0, 8, 9, 10."""
+        """Default enabled set: 0, 9, 10, 12-14, 16, 18-26."""
         names = [r.name for r in enabled_rows()]
         assert set(names) == {
             "baseline_no_forgeas",
-            "forgeas_no_mc_dropout",
             "forgeas_scalar_only",
             "forgeas_full_frozen",
+            "ar_baseline",
+            "ar_forgeas",
+            "mechcon_forgeas",
+            "stage2_forgeas",
+            "gated_baseline",
+            "gated_forgeas",
+            "gated_ar_baseline",
+            "gated_ar_forgeas",
+            "ar_scalar_forgeas",
+            "mechcon_low_weight",
+            "edl_forgeas",
+            "edl_baseline",
+            "diffusion_forgeas",
         }
 
 

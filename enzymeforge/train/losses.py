@@ -74,6 +74,8 @@ def ec_focal_loss(logits, targets, alpha=0.25, gamma=2.0, label_smoothing=0.0,
         Scalar loss tensor.
     """
     eps = 1e-6
+    # Clamp logits to prevent overflow in softmax/cross_entropy
+    logits = logits.clamp(-30.0, 30.0)
     if targets.dim() == 1:
         # Single-label: targets are class indices [B]
 
