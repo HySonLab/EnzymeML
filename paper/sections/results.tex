@@ -1,17 +1,23 @@
 % figure* must be defined BEFORE the page it should appear on
-\begin{figure*}[t]
+\begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.70\textwidth]{architecture.pdf}
-  \caption{\textbf{EnzymeForge 4-modality architecture.} Four input
-  streams---sequence (ProtTrans), structure (GearNet), cofactor (AlphaFill),
-  and active site (ForgeAS)---are projected to a shared 256-d space,
-  LayerNorm-normalised, and fused via BridgeNetQuad with optional
-  per-modality gating ($\alpha_i \in [0,1]$). A cross-attention block
-  and attention pooling produce a protein-level representation classified
-  by either a flat 5{,}106-class head or an autoregressive EC head
-  (L1$\to$L2$\to$L3$\to$L4). Frozen backbones shown in grey.}
+  \includegraphics[width=\textwidth]{architecture_panels.pdf}
+  \caption{\textbf{EnzymeForge architecture.}
+  \textbf{(a)}~Overall pipeline: four input streams---sequence (ProtTrans),
+  structure (GearNet), cofactor (AlphaFill), and active site
+  (ForgeAS)---are projected to $d{=}256$, LayerNorm-normalised, and fused
+  via BridgeNetQuad. ForgeAS features are extracted offline; ESM-2 does
+  not run at inference.
+  \textbf{(b)}~BridgeNetQuad fusion: learned per-sample gates
+  $\alpha_i = \sigma(\mathbf{w}_i^\top \mathbf{h}_i + b_i)$ scale each
+  modality before concatenation and cross-attention. The autoregressive
+  EC head predicts levels sequentially
+  ($p(\text{EC}) = p(l_1|\mathbf{z}) \prod_k p(l_k|l_{k-1}, \mathbf{z})$).
+  \textbf{(c)}~ForgeAS: frozen ESM-2 and a geometric GNN are fused via
+  dual cross-attention; four heads produce the 130-d output per residue
+  ($[\mathbf{e}_i; \hat{p}_i^{\text{cal}}; \sigma_i]$).}
   \label{fig:architecture}
-\end{figure*}
+\end{figure}
 
 \section{Results}
 
@@ -36,9 +42,9 @@ classes, retrieval fails entirely. This limitation is not unique to CLEAN:
 it applies to any method benchmarked exclusively on splits where train and
 test share EC labels.
 
-\begin{figure}[t]
+\begin{figure}[htbp]
   \centering
-  \includegraphics[width=\columnwidth]{clean_collapse_0508.png}
+  \includegraphics[width=0.75\textwidth]{clean_collapse_0508.png}
   \caption{\textbf{CLEAN collapses under mechanism-aware evaluation.}
   Pretrained CLEAN (241K proteins, 100\% test EC coverage) achieves
   acc$_{\text{L1}}$\,=\,0.955, but when retrained on MechSplit with 0\%
@@ -110,7 +116,7 @@ substantially weaker calibration and accuracy. The AR head provides the
 best macro F1 (0.500) and f1$_{\text{L1}}$ (0.974). Notably, EF is a
 single model while GraphEC averages 5 folds.
 
-\begin{table}[t]
+\begin{table}[htbp]
   \centering
   \caption{\textbf{Standard split results} (541 test proteins, 5{,}106
   EC classes). All methods evaluated on the \emph{same} test set.
@@ -144,7 +150,7 @@ fair comparison. On this subset, GraphEC achieves
 acc$_{\text{L1}}$\,=\,0.470 but f1$_{\text{L1}}$\,=\,0.209; full
 numbers are in Supplementary Section~S11.
 
-\begin{table}[t]
+\begin{table}[htbp]
   \centering
   \caption{\textbf{MechSplit results} (6{,}309 test proteins, 0\% EC
   overlap). Exact-match accuracy is ${\sim}$0 by construction and omitted.
@@ -187,7 +193,7 @@ ForgeAS is absent, suggesting the gate assigns nonzero weight to the
 uninformative zero-filled ForgeAS branch. When ForgeAS features are
 present, gated fusion amplifies their contribution dramatically.
 
-\begin{table}[t]
+\begin{table}[htbp]
   \centering
   \caption{\textbf{Component isolation on MechSplit.} Each row pair
   varies exactly one factor. $\Delta$ reports change in hierarchical
@@ -206,9 +212,9 @@ present, gated fusion amplifies their contribution dramatically.
   \end{tabular}
 \end{table}
 
-\begin{figure}[t]
+\begin{figure}[htbp]
   \centering
-  \includegraphics[width=\columnwidth]{improvement_waterfall_0508.png}
+  \includegraphics[width=0.75\textwidth]{improvement_waterfall_0508.png}
   \caption{\textbf{Component contribution waterfall.} Cumulative
   improvement in MechSplit acc$_{\text{L1}}$ as components are added
   sequentially to the baseline.}
@@ -237,7 +243,7 @@ g-type (P50717) share only 5.8\% identity yet produce near-identical
 ForgeAS embeddings (0.999; Supplementary Fig.~S4), confirming that ForgeAS
 captures active-site geometry independently of sequence or fold.
 
-\begin{table}[t]
+\begin{table}[htbp]
   \centering
   \caption{\textbf{Convergent evolution pairs.} Enzyme pairs sharing an EC
   number but $<$16\% sequence identity. ForgeAS cosine similarity computed

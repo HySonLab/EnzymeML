@@ -519,4 +519,54 @@ EnzymeForge's predictions.
   \label{fig:supp_convergent}
 \end{figure}
 
+% =====================================================================
+\section{Design rationale and lessons learned}
+\label{sec:supp_lessons}
+% =====================================================================
+
+Several design choices were critical for EnzymeForge's performance.
+We document them here for reproducibility and to benefit practitioners
+building multimodal protein models.
+
+\textbf{LayerNorm before fusion.}
+The four modality branches produce representations with heterogeneous
+scales: ForgeAS outputs calibrated probabilities in $[0, 1]$ while
+ProtTrans embeddings have magnitudes ${\sim}0.1$. Without per-branch
+LayerNorm before concatenation, we observed a 75:1 magnitude ratio that
+caused the fusion MLP to ignore the smaller-magnitude branches entirely.
+Adding LayerNorm resolved this and improved macro F1 by $+$3\,pp.
+
+\textbf{Modality dropout ($p{=}0.15$).}
+Approximately 40\% of training proteins lack AlphaFill cofactor
+annotations (zero-filled). Without modality dropout, the model learns to
+treat zero-fill as a negative signal (``no cofactor means hydrolase''),
+creating a spurious correlation. Randomly zeroing entire modality branches
+during training forces the model to make predictions without any single
+stream, preventing over-reliance on cofactor presence.
+
+\textbf{Scalar ForgeAS outperforms full embeddings on MechSplit.}
+On MechSplit, ForgeAS scalar features (probability $+$ uncertainty,
+2 dimensions) outperform the full 130-d features
+(acc$_{\text{L1}}$ 0.484 vs.\ 0.394). We attribute this to the 128-d
+EC-contrastive embeddings overfitting to training EC classes: they
+cluster same-EC proteins tightly, but when test ECs are absent from
+training, the clusters provide no useful signal. The scalar probability
+and uncertainty generalise better because they encode a
+class-agnostic property (``is this residue catalytic?'') rather than
+EC-specific similarity.
+
+\textbf{AR head is essential for MechSplit.}
+The autoregressive EC head provides the single largest improvement on
+MechSplit ($+$7.3\,pp at L1) because it enables hierarchical fallback:
+even if the model cannot predict the exact 4-digit EC, it can still
+correctly predict that a protein is an oxidoreductase (L1) or a
+dehydrogenase (L2). The flat classifier treats all 5{,}106 classes as
+independent and cannot recover from a wrong full-EC prediction.
+
+\textbf{No AMP with focal loss.}
+Mixed-precision training (AMP) causes silent NaN in focal loss when the
+number of classes exceeds ${\sim}$1{,}000. The $(1 - p)^\gamma$ term
+underflows in float16 for rare classes with $p \approx 1$. We use
+float32 throughout and clamp logits to $[-50, 50]$ before softmax.
+
 \end{document}
