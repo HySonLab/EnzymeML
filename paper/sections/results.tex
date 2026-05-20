@@ -1,170 +1,179 @@
-\section*{Results}
-
-% =====================================================================
-\subsection*{Comparison with CLEAN}
-% =====================================================================
-
-We compare EnzymeForge~v2 against CLEAN~\cite{yu2023enzyme} under fully
-controlled conditions: both methods are trained on the same 67{,}735 CLEAN
-training proteins and evaluated on the same test sets (541~proteins for the
-standard split; 6{,}309~proteins for MechSplit). For CLEAN we retrain its
-contrastive learning pipeline on our splits using the published code to
-ensure identical data conditions.
-
-\paragraph{Standard split.}
-Table~\ref{tab:clean_standard} reports results on the standard CLEAN
-evaluation (541~test proteins, 5{,}106~EC classes). EnzymeForge~v2 with
-gated fusion achieves 0.527~accuracy and 0.497~macro~F1, substantially
-outperforming CLEAN's 0.490~accuracy and 0.332~macro~F1 despite using
-identical training data. Even the EnzymeForge baseline (no ForgeAS, no
-gated fusion) surpasses CLEAN on macro~F1 (0.440 vs.\ 0.332,
-$+$10.8\,pp), indicating that the multimodal architecture---combining
-sequence, structure, and cofactor features---provides stronger per-class
-recall than CLEAN's contrastive kNN approach.
-
-Adding ForgeAS active-site features further improves hierarchical
-accuracy: the gated + ForgeAS variant achieves acc$_{\text{L2}}$\,=\,0.935
-and acc$_{\text{L3}}$\,=\,0.852, exceeding both CLEAN (0.913 / 0.848)
-and the EnzymeForge baseline (0.860 / 0.799). The autoregressive EC head
-provides the largest gains at the coarsest level
-(f1$_{\text{L1}}$\,=\,0.974), confirming its value for hierarchical
-classification.
-
-\begin{table}[!ht]
+% figure* must be defined BEFORE the page it should appear on
+\begin{figure*}[t]
   \centering
-  \caption{\textbf{Standard split: EnzymeForge~v2 vs.\ CLEAN.}
-  Both models trained on the same 67K CLEAN training proteins, evaluated
-  on 541~test proteins (5{,}106~EC classes).}
-  \label{tab:clean_standard}
-  \begin{tabular}{lccccccc}
+  \includegraphics[width=0.70\textwidth]{architecture.pdf}
+  \caption{\textbf{EnzymeForge 4-modality architecture.} Four input
+  streams---sequence (ProtTrans), structure (GearNet), cofactor (AlphaFill),
+  and active site (ForgeAS)---are projected to a shared 256-d space,
+  LayerNorm-normalised, and fused via BridgeNetQuad with optional
+  per-modality gating ($\alpha_i \in [0,1]$). A cross-attention block
+  and attention pooling produce a protein-level representation classified
+  by either a flat 5{,}106-class head or an autoregressive EC head
+  (L1$\to$L2$\to$L3$\to$L4). Frozen backbones shown in grey.}
+  \label{fig:architecture}
+\end{figure*}
+
+\section{Results}
+
+% =====================================================================
+\subsection{Standard benchmarks overstate enzyme function prediction}
+\label{sec:clean_collapse}
+% =====================================================================
+
+We first quantify the gap between perceived and actual model capability by
+comparing CLEAN~\cite{yu2023enzyme}---the current state of the art---under
+standard and mechanism-aware evaluation. CLEAN's pretrained model
+(241K training proteins covering 100\% of the 293~test EC classes) achieves
+acc$_{\text{L1}}$\,=\,0.955 on standard splits, suggesting near-perfect
+coarse-level prediction.
+
+MechSplit eliminates this confound by enforcing 0\% EC overlap between
+train and test (Fig.~\ref{fig:clean_collapse}). When retrained under these
+conditions, CLEAN's accuracy drops to 0.411 ($-$54.4\,pp) and AUC falls to
+0.504---indistinguishable from random. CLEAN's contrastive objective pulls
+same-EC embeddings together, but when no anchor prototypes exist for test
+classes, retrieval fails entirely. This limitation is not unique to CLEAN:
+it applies to any method benchmarked exclusively on splits where train and
+test share EC labels.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{clean_collapse_0508.png}
+  \caption{\textbf{CLEAN collapses under mechanism-aware evaluation.}
+  Pretrained CLEAN (241K proteins, 100\% test EC coverage) achieves
+  acc$_{\text{L1}}$\,=\,0.955, but when retrained on MechSplit with 0\%
+  EC overlap, accuracy drops to 0.411 and AUC falls to 0.504 (random
+  chance).}
+  \label{fig:clean_collapse}
+\end{figure}
+
+% =====================================================================
+\subsection{Multimodal fusion with active-site awareness}
+\label{sec:approach}
+% =====================================================================
+
+To address the MechSplit challenge, we designed EnzymeForge (hereafter
+\textbf{EF}) as a modular architecture (Fig.~\ref{fig:architecture})
+with four toggleable components.
+The \textbf{baseline (EF)} fuses three streams---sequence (frozen
+ProtTrans), 3D structure (GearNet), cofactor identity
+(AlphaFill)---via concat cross-attention with a flat 5{,}106-class
+classifier.
+\textbf{+\,G} (gated fusion) adds learned per-sample gates
+$\alpha_i \in [0,1]$ that suppress uninformative modalities per protein.
+\textbf{+\,FA} (ForgeAS) adds a fourth stream of per-residue catalytic
+features ([L,\,130]: 128-d EC-contrastive embedding + calibrated catalytic
+probability + uncertainty) via 4-way BridgeNetQuad; \textbf{FA(sc)} is the
+scalar-only variant (no embedding).
+\textbf{+\,AR} (autoregressive head) predicts EC levels sequentially
+(L1$\to$L2$\to$L3$\to$L4), enabling coarse predictions for unseen ECs.
+Tables use additive notation, e.g., ``EF + G + AR + FA'' = all four
+components enabled.
+
+% =====================================================================
+\subsection{ForgeAS active-site prediction quality}
+\label{sec:forgeas_quality}
+% =====================================================================
+
+Before evaluating ForgeAS as a feature extractor for EC prediction, we
+assessed its standalone catalytic residue prediction performance on a
+held-out set of 373~proteins (148{,}412~residues, 1{,}834~catalytic).
+ForgeAS achieves a per-residue ROC-AUC of 0.732 and average precision of
+0.097 (best F1\,=\,0.188 at threshold 0.9), reflecting the extreme class
+imbalance (1.2\% catalytic residues). For reference, GraphEC reports
+ROC-AUC\,=\,0.958 on its own test set with different proteins and evaluation
+protocol. The modest standalone AUC suggests that ForgeAS features carry
+complementary signal (EC-contrastive embeddings, uncertainty estimates)
+beyond binary catalytic residue classification, which we confirm in the
+ablation analysis below.
+
+% =====================================================================
+\subsection{EnzymeForge outperforms baselines on both benchmarks}
+\label{sec:main_results}
+% =====================================================================
+
+We compare EF against CLEAN~\cite{yu2023enzyme} and
+GraphEC~\cite{song2024graphec}. CLEAN is retrained on the same 67K
+proteins. GraphEC (5-fold ensemble, 74K proteins) is evaluated using
+its pretrained checkpoints. We generated ESMFold structures and DSSP
+features for all 541 test proteins so that GraphEC can be evaluated on the
+\emph{same} test set as CLEAN and EF, ensuring a fully fair comparison.
+
+\paragraph{Standard split (541 test proteins, 5{,}106 EC classes).}
+Table~\ref{tab:standard} compares all methods on the same 541 test
+proteins. Even the EF baseline surpasses CLEAN on macro F1 (0.440 vs.\
+0.332, $+$10.8\,pp) and GraphEC on both accuracy and macro F1. Adding
+gated fusion and ForgeAS achieves 0.527~accuracy ($+$20.7\,pp over
+GraphEC) and 0.497~macro F1 ($+$21.2\,pp). GraphEC achieves comparable
+AUROC (0.941 vs.\ 0.944), indicating similar ranking ability but
+substantially weaker calibration and accuracy. The AR head provides the
+best macro F1 (0.500) and f1$_{\text{L1}}$ (0.974). Notably, EF is a
+single model while GraphEC averages 5 folds.
+
+\begin{table}[t]
+  \centering
+  \caption{\textbf{Standard split results} (541 test proteins, 5{,}106
+  EC classes). All methods evaluated on the \emph{same} test set.
+  GraphEC uses a 5-fold ensemble; all EF variants are single models.
+  G\,=\,gated fusion, FA\,=\,ForgeAS, AR\,=\,autoregressive head.
+  Best in bold.}
+  \label{tab:standard}
+  \small
+  \begin{tabular}{lccccc}
     \toprule
-    Model & Acc & Macro F1 & acc$_{\text{L1}}$ & acc$_{\text{L2}}$ & acc$_{\text{L3}}$ & f1$_{\text{L1}}$ & f1$_{\text{L2}}$ \\
+    Model & Acc & mF1 & AUROC & acc$_{\text{L1}}$ & f1$_{\text{L1}}$ \\
     \midrule
-    CLEAN (retrained, 67K)             & 0.490 & 0.332 & 0.950 & 0.913 & 0.848 & 0.950 & 0.811 \\
+    CLEAN  & .490 & .332 & ---   & .955 & .950 \\
+    GraphEC (5-fold)   & .320 & .285 & .941  & .749 & --- \\
     \midrule
-    EnzymeForge v2 baseline            & 0.462 & 0.440 & 0.939 & 0.860 & 0.799 & 0.931 & 0.821 \\
-    \quad + gated + AR                 & 0.519 & \textbf{0.500} & 0.965 & 0.930 & 0.839 & 0.974 & 0.868 \\
-    \quad + gated + ForgeAS            & \textbf{0.527} & 0.497 & 0.959 & \textbf{0.935} & \textbf{0.852} & 0.948 & 0.866 \\
-    \quad + gated + AR + ForgeAS       & 0.495 & 0.495 & \textbf{0.974} & 0.921 & 0.847 & \textbf{0.973} & \textbf{0.872} \\
-    \quad + AR + ForgeAS scalar        & 0.453 & 0.453 & 0.972 & 0.924 & 0.821 & 0.979 & 0.847 \\
+    EF baseline        & .462 & .440 & ---   & .939 & .931 \\
+    EF + G + FA        & \textbf{.527} & .497 & .942 & .959 & .948 \\
+    EF + G + AR        & .519 & \textbf{.500} & .939 & .965 & \textbf{.974} \\
+    EF + G + AR + FA   & .495 & .495 & \textbf{.944} & \textbf{.974} & .973 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-\paragraph{MechSplit.}
-Table~\ref{tab:clean_mechsplit} evaluates generalization under the
-MechSplit benchmark, where train and test sets share zero EC overlap.
-CLEAN collapses under these conditions: its retrained model achieves
-acc$_{\text{L1}}$\,=\,0.411 and AUC\,=\,0.504 (indistinguishable from
-random), confirming that contrastive learning on sequence embeddings
-provides essentially no signal for extrapolation to novel enzyme
-functions.
+\paragraph{MechSplit (6{,}309 test proteins, 0\% EC overlap).}
+EF with the AR head and ForgeAS scalar features achieves
+acc$_{\text{L1}}$\,=\,0.484 and f1$_{\text{L1}}$\,=\,0.455, surpassing
+retrained CLEAN by $+$7.3\,pp and $+$10.5\,pp respectively.
+We also retrained GraphEC on MechSplit (5-fold); however, features could
+only be generated for 168 of 6{,}309 test proteins (2.7\%), precluding
+fair comparison. On this subset, GraphEC achieves
+acc$_{\text{L1}}$\,=\,0.470 but f1$_{\text{L1}}$\,=\,0.209; full
+numbers are in Supplementary Section~S11.
 
-EnzymeForge~v2 with the autoregressive head and ForgeAS scalar features
-achieves acc$_{\text{L1}}$\,=\,0.484 and f1$_{\text{L1}}$\,=\,0.455,
-surpassing retrained CLEAN by $+$7.3\,pp and $+$10.5\,pp respectively.
-Three findings emerge from the ablation:
-
-\emph{The AR head is the single most impactful component for coarse-level
-generalization.} Comparing the AR variant to the baseline, the
-autoregressive EC head alone improves acc$_{\text{L1}}$ by $+$7.3\,pp
-(0.457 vs.\ 0.384). By predicting EC levels sequentially
-(L1$\to$L2$\to$L3$\to$L4), the AR head correctly identifies the broad
-reaction class even when the exact EC number is unseen.
-
-\emph{ForgeAS scalar features provide additive gains on top of the AR
-head.} The best MechSplit configuration combines the AR head with only
-the 2-dimensional ForgeAS scalar signal (calibrated catalytic probability
-+ MC-dropout uncertainty), reaching acc$_{\text{L1}}$\,=\,0.484 and
-acc$_{\text{L2}}$\,=\,0.288.
-
-\emph{Gated fusion excels at fine-grained hierarchical generalization.}
-The gated + ForgeAS variant achieves the best acc$_{\text{L3}}$\,=\,0.169
-($+$3.9\,pp over baseline) without the AR head, demonstrating that
-learned per-sample gating weights can selectively upweight active-site
-features at deeper EC levels where catalytic mechanism is the primary
-discriminator.
-
-\begin{table}[!ht]
+\begin{table}[t]
   \centering
-  \caption{\textbf{MechSplit: EnzymeForge~v2 vs.\ CLEAN under zero EC
-  overlap.} Both models trained on the MechSplit training set with 0\%
-  EC class overlap with the 6{,}309-protein test set. Exact-match
-  accuracy is ${\sim}0$ by construction and omitted.}
-  \label{tab:clean_mechsplit}
+  \caption{\textbf{MechSplit results} (6{,}309 test proteins, 0\% EC
+  overlap). Exact-match accuracy is ${\sim}$0 by construction and omitted.
+  G\,=\,gated fusion, FA\,=\,ForgeAS, AR\,=\,autoregressive head,
+  FA(sc)\,=\,scalar-only ForgeAS.}
+  \label{tab:mechsplit}
+  \small
   \begin{tabular}{lcccccc}
     \toprule
-    Model & acc$_{\text{L1}}$ & acc$_{\text{L2}}$ & acc$_{\text{L3}}$ & f1$_{\text{L1}}$ & f1$_{\text{L2}}$ & f1$_{\text{L3}}$ \\
+    Model & \rotatebox{70}{acc$_{\text{L1}}$} & \rotatebox{70}{acc$_{\text{L2}}$} & \rotatebox{70}{acc$_{\text{L3}}$} & \rotatebox{70}{f1$_{\text{L1}}$} & \rotatebox{70}{f1$_{\text{L2}}$} & \rotatebox{70}{f1$_{\text{L3}}$} \\
     \midrule
-    CLEAN (retrained, 0\% overlap)     & 0.411 & 0.202 & 0.108 & 0.350 & 0.085 & 0.038 \\
+    CLEAN              & .411 & .202 & .108 & .350 & .085 & .038 \\
     \midrule
-    EnzymeForge v2 baseline            & 0.384 & 0.217 & 0.130 & 0.359 & 0.102 & 0.071 \\
-    \quad + AR                         & 0.457 & 0.253 & 0.135 & 0.429 & 0.135 & 0.079 \\
-    \quad + AR + ForgeAS scalar        & \textbf{0.484} & \textbf{0.288} & 0.159 & \textbf{0.455} & \textbf{0.146} & 0.083 \\
-    \quad + gated + ForgeAS            & 0.433 & 0.266 & \textbf{0.169} & 0.434 & 0.134 & \textbf{0.092} \\
-    \quad + AR + ForgeAS full          & 0.467 & 0.247 & 0.153 & 0.448 & 0.125 & 0.097 \\
+    EF baseline        & .384 & .217 & .130 & .359 & .102 & .071 \\
+    EF + AR            & .457 & .253 & .135 & .429 & .135 & .079 \\
+    EF + AR + FA(sc)   & \textbf{.484} & \textbf{.288} & .159 & \textbf{.455} & \textbf{.146} & .083 \\
+    EF + G + FA        & .433 & .266 & \textbf{.169} & .434 & .134 & \textbf{.092} \\
     \bottomrule
   \end{tabular}
 \end{table}
 
 % =====================================================================
-\subsection*{Comparison with GraphEC}
-% =====================================================================
-
-We additionally compare against GraphEC~\cite{buton2024graphec}, a
-graph neural network that integrates ProtTrans embeddings, ESMFold
-structures, DSSP secondary structure, and predicted active-site residues.
-Because the GraphEC repository provides pretrained model checkpoints but
-not the exact training data or protocol, a fully controlled comparison
-is not possible. Instead, we evaluate GraphEC's pretrained 5-fold
-ensemble as-is on the subset of our standard-split test proteins for
-which all required GraphEC features (ProtTrans, ESMFold structures,
-DSSP) are available (276 out of 541~test proteins). To control for
-training set size, we retrain EnzymeForge~v2 on the same
-${\sim}$34{,}000~training proteins that have GraphEC-compatible features,
-ensuring both models see comparable amounts of data.
-
-Table~\ref{tab:graphec} shows the results. GraphEC achieves a slightly
-higher macro~F1 (0.355 vs.\ 0.343, $+$1.2\,pp) and substantially higher
-AUROC (0.946 vs.\ 0.821), indicating strong ranking ability. EnzymeForge
-achieves higher exact-match accuracy (0.366 vs.\ 0.326, $+$4.0\,pp) and
-higher hierarchical accuracy at L1 (0.808 vs.\ 0.783). When trained on
-the full 67K training set (bottom rows), EnzymeForge~v2 substantially
-outperforms GraphEC (macro~F1\,=\,0.524 vs.\ 0.355), demonstrating that
-its architecture scales more effectively with additional training data.
-
-\begin{table}[!ht]
-  \centering
-  \caption{\textbf{Standard split: EnzymeForge~v2 vs.\ GraphEC.}
-  Both evaluated on the same 276~test proteins. EnzymeForge rows marked
-  ``34K'' are trained on the same ${\sim}$34K proteins for which GraphEC
-  features exist; rows marked ``67K'' use the full training set.
-  GraphEC's training data is unknown (pretrained checkpoints used
-  as-is).}
-  \label{tab:graphec}
-  \begin{tabular}{llccccccc}
-    \toprule
-    Model & Train & Acc & Macro F1 & acc$_{\text{L1}}$ & acc$_{\text{L2}}$ & AUROC & top-3 & top-5 \\
-    \midrule
-    GraphEC pretrained & unk & 0.326 & 0.355 & 0.783 & 0.754 & \textbf{0.946} & 0.504 & 0.601 \\
-    \midrule
-    EF v2 baseline         & 34K & 0.337 & 0.300 & 0.826 & 0.714 & 0.812 & 0.417 & 0.435 \\
-    EF v2 + gated + ForgeAS    & 34K & 0.366 & 0.343 & 0.808 & 0.728 & 0.821 & 0.536 & 0.551 \\
-    EF v2 + gated + AR + ForgeAS & 34K & 0.348 & 0.322 & \textbf{0.851} & \textbf{0.754} & 0.845 & 0.402 & 0.442 \\
-    \midrule
-    EF v2 + gated + ForgeAS    & 67K & \textbf{0.489} & 0.493 & 0.935 & 0.913 & 0.953 & 0.609 & 0.627 \\
-    EF v2 + gated + AR + ForgeAS & 67K & 0.471 & \textbf{0.524} & 0.957 & 0.902 & 0.936 & \textbf{0.623} & \textbf{0.674} \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-% =====================================================================
-\subsection*{Ablation: component isolation}
+\subsection{Component ablation}
+\label{sec:ablation}
 % =====================================================================
 
 To disentangle the contributions of each component, we compare matched
 row pairs on MechSplit where exactly one factor varies
-(Table~\ref{tab:ablation}).
+(Table~\ref{tab:ablation}, Fig.~\ref{fig:waterfall}).
 
 The AR head and ForgeAS features contribute complementary signals: the AR
 head provides the largest L1 gains ($+$7.3\,pp) by enabling hierarchical
@@ -178,45 +187,72 @@ ForgeAS is absent, suggesting the gate assigns nonzero weight to the
 uninformative zero-filled ForgeAS branch. When ForgeAS features are
 present, gated fusion amplifies their contribution dramatically.
 
-\begin{table}[!ht]
+\begin{table}[t]
   \centering
   \caption{\textbf{Component isolation on MechSplit.} Each row pair
-  varies exactly one factor. $\Delta$ reports the change in hierarchical
+  varies exactly one factor. $\Delta$ reports change in hierarchical
   accuracy (pp).}
   \label{tab:ablation}
+  \small
   \begin{tabular}{llrrr}
     \toprule
-    Comparison & Factor isolated & $\Delta$acc$_{\text{L1}}$ & $\Delta$acc$_{\text{L2}}$ & $\Delta$acc$_{\text{L3}}$ \\
+    Comparison & Factor & $\Delta$L1 & $\Delta$L2 & $\Delta$L3 \\
     \midrule
-    + AR vs.\ baseline          & AR head              & $+$7.3  & $+$3.6  & $+$0.6 \\
-    + AR + ForgeAS vs.\ + AR    & ForgeAS scalar       & $+$2.7  & $+$3.5  & $+$2.4 \\
-    + gated + ForgeAS vs.\ gated & ForgeAS full (gated) & $+$0.4  & $+$6.7  & $+$6.2 \\
-    + gated vs.\ baseline       & Gated fusion         & $+$4.5  & $-$1.8  & $-$2.3 \\
+    + AR vs.\ base         & AR head       & $+$7.3  & $+$3.6  & $+$0.6 \\
+    + AR+FA vs.\ +AR       & ForgeAS(sc)   & $+$2.7  & $+$3.5  & $+$2.4 \\
+    + G+FA vs.\ +G         & ForgeAS(full) & $+$0.4  & $+$6.7  & $+$6.2 \\
+    + G vs.\ base          & Gated fusion  & $+$4.5  & $-$1.8  & $-$2.3 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{improvement_waterfall_0508.png}
+  \caption{\textbf{Component contribution waterfall.} Cumulative
+  improvement in MechSplit acc$_{\text{L1}}$ as components are added
+  sequentially to the baseline.}
+  \label{fig:waterfall}
+\end{figure}
+
 % =====================================================================
-\subsection*{Why standard benchmarks overstate performance}
+\subsection{Per-EC breakdown and convergent evolution}
+\label{sec:per_ec}
 % =====================================================================
 
-The CLEAN comparison reveals a fundamental evaluation gap. On the standard
-split, CLEAN and EnzymeForge achieve similar exact-match accuracy
-(${\sim}$0.49), suggesting comparable capability. But this equivalence is
-superficial: both methods' training sets cover the same test EC classes,
-so exact-match accuracy primarily measures whether the model has seen
-enough examples of each class.
+Per-EC-L1 hierarchical F1 analysis (Supplementary Fig.~S3) reveals that the
+AR + ForgeAS scalar model achieves the highest F1 on oxidoreductases
+(EC~1, 0.56) and lyases (EC~4, 0.57)---both cofactor- and
+active-site-dependent classes. Gated fusion shows the most balanced profile,
+with the strongest gains on isomerases (EC~5, $+$33\,pp), suggesting
+that learned gating weights selectively upweight ForgeAS features for
+classes where active-site geometry is the primary discriminator.
 
-MechSplit eliminates this confound. CLEAN's pretrained model (241K
-training proteins covering 100\% of the 293~test EC classes) achieves
-acc$_{\text{L1}}$\,=\,0.955, but when retrained with 0\% EC overlap,
-accuracy drops to 0.411 ($-$54.4\,pp) and AUC falls to 0.504---random
-chance. This confirms that contrastive learning on sequence embeddings,
-while effective for interpolation within known EC space, provides no
-signal for extrapolation to novel enzyme functions.
+To test whether ForgeAS encodes catalytic function rather than sequence
+similarity, we examined convergent evolution pairs: enzymes sharing an EC
+number despite $<$16\% sequence identity (Table~\ref{tab:convergent}).
+Across all five pairs, ForgeAS assigns cosine similarity $>$0.98. The most
+striking case is lysozyme (EC~3.2.1.17): chicken c-type (P05105) and goose
+g-type (P50717) share only 5.8\% identity yet produce near-identical
+ForgeAS embeddings (0.999; Supplementary Fig.~S4), confirming that ForgeAS
+captures active-site geometry independently of sequence or fold.
 
-In contrast, EnzymeForge's multimodal features provide genuine
-out-of-distribution signal: our best model achieves
-acc$_{\text{L1}}$\,=\,0.484 and f1$_{\text{L1}}$\,=\,0.455 under the
-same zero-overlap conditions, outperforming retrained CLEAN by
-$+$7.3\,pp and $+$10.5\,pp respectively.
+\begin{table}[t]
+  \centering
+  \caption{\textbf{Convergent evolution pairs.} Enzyme pairs sharing an EC
+  number but $<$16\% sequence identity. ForgeAS cosine similarity computed
+  on the 128-d per-protein embedding.}
+  \label{tab:convergent}
+  \small
+  \begin{tabular}{llllcc}
+    \toprule
+    EC & Prot A & Prot B & ID (\%) & FA sim \\
+    \midrule
+    3.2.1.17 & P05105 & P50717 &  5.8 & 0.999 \\
+    3.2.2.6  & Q9MYW3 & Q9WV82 &  7.0 & 0.999 \\
+    3.1.11.6 & Q5WF60 & B1YLQ2 &  8.1 & 0.999 \\
+    4.6.1.1  & Q59685 & Q59119 &  8.9 & 0.999 \\
+    4.6.1.24 & E3M3V1 & Q9TZQ3 & 15.9 & 0.987 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

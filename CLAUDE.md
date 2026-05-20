@@ -244,7 +244,7 @@ GitHub Actions (`.github/workflows/ci.yml`): Python 3.10, `uv`, CPU-only torch. 
 
 ### Agents (`.claude/agents/`)
 
-9 agents organized in a paper-to-production pipeline:
+10 agents organized in a paper-to-production pipeline:
 
 | Agent | Model | Writes? | Phase | Role |
 |---|---|---|---|---|
@@ -257,8 +257,9 @@ GitHub Actions (`.github/workflows/ci.yml`): Python 3.10, `uv`, CPU-only torch. 
 | `training-debugger` | sonnet | No | 6: Train | Triage NaN loss, OOM, hangs, slow epochs |
 | `results-comparator` | sonnet | No | 7: Compare | Compare metrics against paper numbers |
 | `experiment-analyst` | sonnet | No | 8: Iterate | Analyze sweep results, diagnose patterns, propose next experiments |
+| `paper-writer` | opus | **Yes** | 9: Publish | Write publication-ready manuscripts with figures, stats, venue formatting |
 
-**Handoff protocol:** bio-research → bio-analyst → (dataset-processor + research-implementer in parallel) → (research-code-reviewer + data-integrity-reviewer + /lint-fix in parallel) → /train-variant → /eval-checkpoint → (results-comparator + experiment-analyst in parallel) → experiment-analyst proposals → /new-experiment → loop back.
+**Handoff protocol:** bio-research → bio-analyst → (dataset-processor + research-implementer in parallel) → (research-code-reviewer + data-integrity-reviewer + /lint-fix in parallel) → /train-variant → /eval-checkpoint → (results-comparator + experiment-analyst in parallel) → experiment-analyst proposals → /new-experiment → loop back. After sweeps complete: `/write-paper` → paper-writer agent (orchestrates bio-research for Related Work + experiment-analyst for results).
 
 ### Skills (`.claude/commands/`)
 
@@ -274,6 +275,7 @@ GitHub Actions (`.github/workflows/ci.yml`): Python 3.10, `uv`, CPU-only torch. 
 | `/diagnose-oom` | Triage OOM errors |
 | `/lint-fix` | Ruff check/format on touched files only |
 | `/run-pipeline` | Run full pipeline via `scripts/run_all.sh` |
+| `/write-paper` | Write/revise a scientific paper for journal/conference submission |
 
 ---
 

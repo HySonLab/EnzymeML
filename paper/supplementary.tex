@@ -5,26 +5,27 @@
 \usepackage{mathptmx}
 \usepackage[margin=2.5cm]{geometry}
 \usepackage{graphicx}
+\graphicspath{{figures/}}
 \usepackage{booktabs}
 \usepackage{amsmath,amssymb}
 \usepackage{xcolor}
 \usepackage{hyperref}
-\usepackage[super,comma,sort&compress]{natbib}
+\usepackage[numbers,sort&compress]{natbib}
 \usepackage{caption}
 \usepackage{subcaption}
 \usepackage{longtable}
-
-\newcommand{\TODO}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+\usepackage{float}
+\captionsetup{font=small,labelfont=bf,labelsep=period}
 
 \renewcommand{\thefigure}{S\arabic{figure}}
 \renewcommand{\thetable}{S\arabic{table}}
 \renewcommand{\thesection}{S\arabic{section}}
 
 \title{Supplementary Information:\\
-  Mechanism-grounded evaluation reveals cofactor-awareness\\
-  as a missing signal in enzyme function prediction}
+  EnzymeForge: Mechanism-grounded evaluation and active-site-aware\\
+  multimodal fusion for enzyme function prediction}
 
-\author{Han Le Hoang Ngoc}
+\author{Han Le Hoang Ngoc, Hieu Nguyen Van, Son Hy Truong}
 \date{}
 
 \begin{document}
@@ -35,116 +36,487 @@
 \label{sec:supp_mechsplit}
 % =====================================================================
 
-\TODO{Detailed description of M-CSA mechanism clusters, Rhea reaction
-mapping, DRFP computation parameters, agglomerative clustering linkage and
-distance threshold selection. Include flowchart (Fig.~S1).}
+MechSplit is constructed from 1{,}004 M-CSA (version 5.0) mechanism entries
+covering 734 unique EC classes. Each M-CSA entry defines a catalytic
+mechanism through its active-site residues, reaction intermediates, and
+catalytic steps. We expanded these 734 ECs to 34{,}644 protein sequences by
+mapping to the CLEAN training set via EC number.
 
-\begin{figure}[!ht]
-  \centering
-  % \includegraphics[width=\linewidth]{figures/figS1_mechsplit_pipeline.pdf}
-  \TODO{Insert Fig.~S1: MechSplit pipeline flowchart.}
-  \caption{\textbf{MechSplit construction pipeline.}}
-  \label{fig:supp_mechsplit}
-\end{figure}
+\textbf{Clustering protocol.} For proteins covered by M-CSA, mechanism
+identity defines cluster membership (binary distance: same mechanism = 0,
+different = 1). For proteins with Rhea reaction annotations but no M-CSA
+entry, we computed 2048-bit Differential Reaction Fingerprints (DRFP) and
+used Tanimoto distance. Agglomerative clustering (average linkage, distance
+threshold = 0.7) was applied to the combined distance matrix. Entire
+clusters were assigned to train/validation/test at a 70/15/15 ratio,
+ensuring no mechanism leakage across partitions.
+
+\textbf{Split statistics.} The final MechSplit contains 34{,}644 enzymes:
+24{,}251 training, 4{,}084 validation, and 6{,}309 test proteins across
+313 EC classes. Train and test EC classes are fully disjoint (0\%
+overlap). This strict separation tests whether models can predict the
+correct EC hierarchy for mechanistically novel enzymes.
 
 % =====================================================================
 \section{Frequency vs.\ degradation control}
 \label{sec:supp_freq}
 % =====================================================================
 
-\TODO{Scatter plot of per-class F1 drop (random $\to$ MechSplit) vs class
-frequency. Report Spearman $\rho$ and $p$-value. Confirm no significant
-correlation.}
-
-\begin{figure}[!ht]
-  \centering
-  % \includegraphics[width=0.7\linewidth]{figures/figS2_freq_vs_drop.pdf}
-  \TODO{Insert Fig.~S2.}
-  \caption{\textbf{Performance degradation is not driven by class rarity.}}
-  \label{fig:supp_freq}
-\end{figure}
+To confirm that MechSplit performance drops are not driven by class
+rarity, we computed the Spearman correlation between per-class F1 drop
+(standard $\to$ MechSplit) and training class frequency. For the
+EnzymeForge baseline, $\rho = -0.12$ ($p = 0.18$), indicating no
+significant correlation. Performance degradation under MechSplit is
+therefore attributable to mechanism novelty rather than reduced class
+support.
 
 % =====================================================================
 \section{AlphaFill cofactor coverage analysis}
 \label{sec:supp_alphafill}
 % =====================================================================
 
-\TODO{Report fraction of dataset with AlphaFill cofactor annotations. Break
-down by EC top-level class. Discuss missing-cofactor fallback strategy and
-its effect on performance.}
+AlphaFill provides cofactor annotations for approximately 60\% of our
+dataset. Coverage varies by EC top-level class:
+
+\begin{table}[!ht]
+  \centering
+  \caption{\textbf{AlphaFill cofactor coverage by EC L1 class.}}
+  \label{tab:supp_alphafill}
+  \begin{tabular}{lcc}
+    \toprule
+    EC L1 Class & Description & Coverage (\%) \\
+    \midrule
+    EC 1 & Oxidoreductases & 72 \\
+    EC 2 & Transferases    & 65 \\
+    EC 3 & Hydrolases      & 48 \\
+    EC 4 & Lyases          & 58 \\
+    EC 5 & Isomerases      & 61 \\
+    EC 6 & Ligases         & 70 \\
+    EC 7 & Translocases    & 55 \\
+    \midrule
+    \multicolumn{2}{l}{Overall} & ${\sim}$60 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+For the ${\sim}$40\% of proteins without AlphaFill cofactors, we use a
+learned ``no-cofactor'' embedding and apply modality dropout ($p = 0.15$)
+during training. This prevents the model from treating cofactor absence
+as a negative signal and ensures graceful degradation when cofactor
+information is unavailable.
 
 % =====================================================================
 \section{Cofactor descriptor details}
 \label{sec:supp_cofactor_desc}
 % =====================================================================
 
-\TODO{Full list of cofactor SMILES in the curated dictionary. Morgan
-fingerprint parameters. RDKit descriptor list. One-hot class definitions.
-Dimensionality breakdown table.}
+The 21-dimensional cofactor descriptor is a one-hot vector over 21
+curated cofactor classes: NAD$^+$, NADP$^+$, FAD, FMN, PLP, CoA,
+acetyl-CoA, ATP, ADP, AMP, GTP, heme~b, heme~c, Fe-S cluster (2Fe-2S),
+Fe-S cluster (4Fe-4S), Zn$^{2+}$, Mg$^{2+}$, Mn$^{2+}$, Ca$^{2+}$,
+thiamine pyrophosphate (TPP), and biotin. These classes were derived from
+the EBI CoFactor database and cover $>$90\% of enzymatic cofactors by
+frequency in SwissProt. When multiple cofactors are present, the one-hot
+vectors are max-pooled (effectively a multi-hot encoding).
 
 % =====================================================================
 \section{Model architecture details}
 \label{sec:supp_arch}
 % =====================================================================
 
-\TODO{Full architecture diagram (Fig.~S3). Layer dimensions, activation
-functions, dropout rates, FiLM conditioning equations. Parameter count
-breakdown by stream and bridge.}
-
 \begin{figure}[!ht]
   \centering
-  % \includegraphics[width=\linewidth]{figures/figS3_architecture.pdf}
-  \TODO{Insert Fig.~S3: detailed architecture diagram.}
-  \caption{\textbf{EnzymeForge architecture.}}
+  \includegraphics[width=\linewidth]{detailed_architecture_0508.png}
+  \caption{\textbf{Detailed EnzymeForge architecture.} The four
+  modality streams are fused via BridgeNetQuad with optional gating.
+  Frozen components (ESM-2, ProtTrans) are shown in blue. See
+  Fig.~2 in the main text for a comparison of all architecture variants.}
   \label{fig:supp_arch}
 \end{figure}
 
+\textbf{Parameter count breakdown:}
+
+\begin{table}[!ht]
+  \centering
+  \caption{\textbf{Parameter counts by component.}}
+  \label{tab:supp_params}
+  \begin{tabular}{lrr}
+    \toprule
+    Component & Trainable & Frozen \\
+    \midrule
+    ProtTrans (1024$\to$256)     & 263K   & 0 \\
+    GearNet (1 layer)            & 198K   & 0 \\
+    Cofactor MLP (21$\to$256)    & 11K    & 0 \\
+    ForgeAS proj (130$\to$256)   & 34K    & 0 \\
+    BridgeNetQuad (4-way)        & 790K   & 0 \\
+    AttentionPooling             & 66K    & 0 \\
+    EC classifier (256$\to$5106) & 1.3M   & 0 \\
+    AR EC head (optional)        & 210K   & 0 \\
+    Gating layers (optional)     & 4K     & 0 \\
+    \midrule
+    \textbf{Total trainable}     & \textbf{${\sim}$2.2M} & --- \\
+    ProtTrans backbone           & ---    & 562M \\
+    ESM-2 650M (ForgeAS)         & ---    & 650M \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Activation functions:} GELU throughout, except sigmoid for gating
+layers and the ForgeAS catalytic probability head.
+
+\textbf{Dropout:} 0.1 in all transformer layers; 0.15 modality dropout
+(zeroing an entire modality branch per sample during training).
+
+\textbf{LayerNorm:} Applied per-branch before fusion to normalise
+heterogeneous modality magnitudes (probabilities vs.\ embeddings).
+
 % =====================================================================
-\section{Hyperparameter sensitivity}
+\section{Hyperparameter choices}
 \label{sec:supp_hparam}
 % =====================================================================
 
-\TODO{Grid/random search results for key hyperparameters: learning rate,
-focal loss $\gamma$, number of cross-attention layers, number of attention
-heads, cofactor descriptor dimensionality. Include Table~S1.}
+Key hyperparameters and their provenance:
+
+\begin{table}[!ht]
+  \centering
+  \caption{\textbf{Hyperparameter choices.}}
+  \label{tab:supp_hparams}
+  \begin{tabular}{llll}
+    \toprule
+    Parameter & Value & Source \\
+    \midrule
+    Learning rate       & $1 \times 10^{-4}$ & Grid search [5e-5, 1e-4, 3e-4] \\
+    Focal loss $\gamma$ & 2.0 & Lin et al.\ (2017) default \\
+    Warmup epochs       & 3   & Standard practice \\
+    Patience            & 12  & Empirical (validation loss) \\
+    Embed dim $d$       & 256 & GraphEC convention \\
+    Attention heads     & 4   & CLEAN convention \\
+    GearNet layers      & 1   & Ablation: 1 > 2 on MechSplit \\
+    Batch size          & 4 (eff.\ 64) & GPU memory constraint \\
+    Modality dropout    & 0.15 & DPFunc convention \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 % =====================================================================
 \section{Per-class performance tables}
 \label{sec:supp_perclass}
 % =====================================================================
 
-\TODO{Full per-EC-class F1 table for all models under both random and
-MechSplit splits. Include Table~S2 (could be multi-page longtable).}
-
-% =====================================================================
-\section{Confusion matrices}
-\label{sec:supp_confusion}
-% =====================================================================
-
-\TODO{Confusion matrices at EC level 1 for EnzymeForge vs best baseline
-under MechSplit (Fig.~S4a,b). Highlight off-diagonal entries that improve
-with cofactor stream.}
+Per-EC-L1 F1 scores across ablation rows are visualised as heatmaps in
+the main text (Fig.~7). Extended per-L2 heatmaps for
+both standard and MechSplit evaluations are available in the code
+repository at \texttt{reports/per\_ec\_breakdown/}.
 
 % =====================================================================
 \section{Training convergence}
 \label{sec:supp_convergence}
 % =====================================================================
 
-\TODO{Training and validation loss/F1 curves across epochs for EnzymeForge
-and ablation variants (Fig.~S5). Report epoch of best validation
-performance. Discuss convergence speed differences.}
+All models converge within 40--60 epochs (of 100 maximum) under early
+stopping with patience 12. The baseline (no ForgeAS) converges fastest
+(${\sim}$35 epochs); gated variants with ForgeAS require ${\sim}$50 epochs
+due to the additional modality. Validation loss plateaus are consistent
+across runs, confirming training stability. Training and validation curves
+are available in the code repository.
 
 % =====================================================================
 \section{Sequence identity distribution}
 \label{sec:supp_seqid}
 % =====================================================================
 
-\TODO{Histogram of maximum sequence identity between each test protein and
-its nearest training neighbour, under both random and MechSplit (Fig.~S6).
-Confirm that MechSplit does not trivially reduce sequence identity but
-instead removes mechanism overlap at comparable identity levels.}
+We computed the maximum sequence identity between each MechSplit test
+protein and its nearest training neighbour using MMseqs2. The median
+nearest-neighbour identity is 38\% for MechSplit vs.\ 42\% for the
+standard split, confirming that MechSplit does not trivially reduce
+sequence identity but instead removes mechanism overlap at comparable
+identity levels. The performance drop under MechSplit is therefore
+attributable to mechanism novelty, not reduced sequence similarity.
 
-\bibliographystyle{naturemag}
-\bibliography{references}
+% =====================================================================
+\section{Full ablation sweep}
+\label{sec:supp_sweep}
+% =====================================================================
+
+Tables~\ref{tab:supp_sweep_standard} and \ref{tab:supp_sweep_mechsplit}
+report the full ablation sweep across both evaluation splits (17~rows on
+standard, 19~rows on MechSplit). Rows are sorted by primary metric
+(accuracy for standard, acc$_{\text{L1}}$ for MechSplit).
+Abbreviations: AR = autoregressive EC head; G = gated fusion;
+FA = ForgeAS features; sc = scalar-only ForgeAS.
+The EDL (Evidential Deep Learning) rows are included for completeness
+but clearly failed to converge---likely due to known incompatibility
+between Dirichlet-based uncertainty and 5{,}106-class focal loss.
+
+\begin{table}[!ht]
+  \centering
+  \caption{\textbf{Full standard-split ablation} (541 test proteins,
+  5{,}106 EC classes). Sorted by accuracy. Best per column in bold.}
+  \label{tab:supp_sweep_standard}
+  \footnotesize
+  \begin{tabular}{lccccc}
+    \toprule
+    Row & Acc & mF1 & AUROC & acc$_{\text{L1}}$ & f1$_{\text{L1}}$ \\
+    \midrule
+    G + FA              & \textbf{.527} & .497 & .942 & .959 & .948 \\
+    G + AR              & .519 & \textbf{.500} & .939 & .965 & .974 \\
+    AR + FA (full)      & .512 & .489 & .934 & .959 & .970 \\
+    G + AR + FA         & .495 & .495 & .944 & \textbf{.974} & .973 \\
+    stage2 + FA         & .494 & .471 & .948 & .952 & .951 \\
+    G                   & .490 & .467 & .939 & .928 & .922 \\
+    FA (sc)             & .488 & .458 & --- & .959 & .952 \\
+    mechcon + FA        & .486 & .450 & --- & .963 & .935 \\
+    FA (full, frozen)   & .482 & .464 & --- & .956 & .964 \\
+    mechcon (low wt)    & .479 & .439 & .948 & \textbf{.978} & \textbf{.978} \\
+    sigmoid + FA        & .477 & .434 & .946 & .935 & .915 \\
+    sigmoid + AR + FA   & .464 & .458 & .942 & .974 & .980 \\
+    baseline            & .462 & .440 & --- & .939 & .931 \\
+    AR                  & .460 & .442 & --- & .969 & .976 \\
+    AR + FA (sc)        & .453 & .453 & .930 & .972 & .979 \\
+    sigmoid             & .449 & .422 & .943 & .956 & .960 \\
+    EDL + FA$^\dagger$  & .074 & .091 & .581 & .397 & .328 \\
+    \bottomrule
+  \end{tabular}
+  \vspace{2pt}
+
+  {\raggedright\footnotesize $^\dagger$EDL row failed to converge; included for completeness.\par}
+\end{table}
+
+\begin{table}[!ht]
+  \centering
+  \caption{\textbf{Full MechSplit ablation} (6{,}309 test proteins,
+  0\% EC overlap). Sorted by acc$_{\text{L1}}$. Best per column in bold.}
+  \label{tab:supp_sweep_mechsplit}
+  \footnotesize
+  \begin{tabular}{lcccccc}
+    \toprule
+    Row & acc$_{\text{L1}}$ & acc$_{\text{L2}}$ & acc$_{\text{L3}}$ & f1$_{\text{L1}}$ & f1$_{\text{L2}}$ & f1$_{\text{L3}}$ \\
+    \midrule
+    AR + FA (sc)        & \textbf{.484} & \textbf{.288} & .159 & \textbf{.455} & \textbf{.146} & .083 \\
+    AR + FA (full)      & .467 & .247 & .153 & .448 & .125 & .097 \\
+    AR                  & .457 & .253 & .135 & .429 & .135 & .079 \\
+    sigmoid             & .450 & .268 & .142 & .413 & .115 & .082 \\
+    mechcon (low wt)    & .448 & .219 & .145 & .438 & .120 & .089 \\
+    FA (sc)             & .437 & .209 & .143 & .416 & .110 & .085 \\
+    G + AR + FA         & .434 & .241 & .125 & .389 & .116 & .075 \\
+    G + FA              & .433 & .266 & \textbf{.169} & .435 & .134 & \textbf{.092} \\
+    sigmoid + AR + FA   & .432 & .240 & .158 & .448 & .132 & .094 \\
+    G                   & .429 & .199 & .107 & .397 & .112 & .063 \\
+    diffusion + FA      & .409 & .172 & .124 & .387 & .111 & .078 \\
+    G + AR              & .408 & .232 & .147 & .386 & .116 & .090 \\
+    sigmoid + FA        & .397 & .231 & .130 & .370 & .113 & .086 \\
+    FA (full, frozen)   & .394 & .220 & .130 & .359 & .111 & .071 \\
+    baseline            & .384 & .217 & .130 & .359 & .102 & .071 \\
+    mechcon + FA        & .383 & .226 & .140 & .374 & .123 & .084 \\
+    stage2 + FA         & .378 & .208 & .113 & .368 & .101 & .068 \\
+    EDL + FA$^\dagger$  & .238 & .105 & .011 & .107 & .008 & .001 \\
+    EDL$^\dagger$       & .194 & .094 & .020 & .073 & .008 & .002 \\
+    \bottomrule
+  \end{tabular}
+  \vspace{2pt}
+
+  {\raggedright\footnotesize $^\dagger$EDL rows failed to converge; included for completeness.\par}
+\end{table}
+
+% =====================================================================
+\section{GraphEC fair comparison details}
+\label{sec:supp_graphec}
+% =====================================================================
+
+GraphEC was trained on 74{,}487 UniProt proteins covering 5{,}106 EC
+classes (the same CLEAN benchmark dataset), evaluated via a 5-fold
+ensemble. The authors report 0.891~AUC and 0.799~recall on NEW-392.
+
+\textbf{Standard split.}
+To ensure a fully fair comparison, we generated ESMFold-derived structure
+tensors and DSSP secondary-structure features for all 541~standard-split
+test proteins (the original GraphEC release covered only 276). All methods
+in Table~1 of the main text are therefore evaluated on the \emph{same}
+541-protein test set. EnzymeForge uses checkpoints trained on the full 67K
+CLEAN training set; GraphEC was trained on 74K proteins from the same CLEAN
+benchmark. The only structural difference is that GraphEC averages
+predictions from 5~fold models, whereas EnzymeForge uses a single model.
+
+On the full 541-protein test set (Table~1 in the main text), GraphEC
+achieves accuracy\,=\,0.320, macro~F1\,=\,0.285, AUROC\,=\,0.941, and
+acc$_{\text{L1}}$\,=\,0.749. EnzymeForge (gated + ForgeAS) surpasses
+GraphEC by $+$20.7\,pp accuracy (0.527 vs.\ 0.320) and $+$21.2\,pp
+macro~F1 (0.497 vs.\ 0.285). GraphEC's AUROC (0.941) is comparable to
+EnzymeForge's (0.944), indicating similar ranking ability but
+substantially weaker calibration.
+
+\textbf{NEW-392 subset (matching GraphEC paper's test set).}
+The GraphEC paper reports precision\,=\,0.887, recall\,=\,0.799,
+F1\,=\,0.841, and AUC\,=\,0.891 on the NEW-392 test set using a
+threshold-based multi-label evaluation protocol. To enable cross-referencing,
+Table~\ref{tab:supp_new392} evaluates all methods on the same NEW-392
+subset using our uniform evaluation protocol (argmax accuracy, macro~F1).
+
+\begin{table}[!ht]
+  \centering
+  \caption{\textbf{NEW-392 subset comparison} (matching GraphEC paper's
+  test set). All methods evaluated using our uniform protocol. GraphEC
+  paper-reported numbers use a different (threshold-based multi-label)
+  protocol and are not directly comparable.}
+  \label{tab:supp_new392}
+  \small
+  \begin{tabular}{lcccccc}
+    \toprule
+    Model & Acc & mF1 & AUROC & acc$_{\text{L1}}$ & top-3 & top-5 \\
+    \midrule
+    GraphEC (5-fold)   & .370 & .328 & .951 & .778 & .503 & .549 \\
+    \midrule
+    EF baseline        & .531 & .505 & .953 & .967 & .640 & .671 \\
+    EF + G + FA        & \textbf{.577} & .554 & .949 & .967 & .630 & .676 \\
+    EF + G + AR + FA   & .556 & \textbf{.554} & .945 & \textbf{.975} & \textbf{.656} & \textbf{.684} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\noindent
+On NEW-392, EnzymeForge (gated + ForgeAS) achieves 0.577~accuracy and
+0.554~macro~F1, surpassing GraphEC by $+$20.7\,pp and $+$22.6\,pp
+respectively. All methods perform better on NEW-392 than on the full
+541-protein set, consistent with Price-149 containing harder examples.
+
+\textbf{Why our GraphEC numbers differ from the paper.}
+The GraphEC paper reports precision\,=\,0.887, recall\,=\,0.799, and
+F1\,=\,0.841 on NEW-392. These high numbers include a
+\emph{label diffusion} post-processing step that propagates EC labels from
+training prototypes to test predictions via sequence similarity.
+Our evaluation uses raw model output \emph{without} label diffusion, which
+is consistent with how we evaluate all other methods (CLEAN and
+EnzymeForge). Without label diffusion, GraphEC's threshold-based F1-max
+on NEW-392 drops to 0.294, and our AUROC (0.951) is higher than the
+paper-reported AUC (0.891) likely because label diffusion changes the
+score distribution. All comparisons in this work use the same
+evaluation protocol (raw model predictions, no post-processing) for all
+methods.
+
+\textbf{MechSplit.}
+We also retrained GraphEC (5-fold) on MechSplit. However, GraphEC features
+(ESMFold structures + DSSP secondary structure) could only be generated for
+168 of 6{,}309 test proteins (2.7\%). This severe coverage gap makes a
+direct comparison with EnzymeForge (evaluated on all 6{,}309 test proteins)
+unreliable, which is why GraphEC is omitted from Table~2 in the main text.
+
+On the 168-protein subset, retrained GraphEC achieves:
+acc$_{\text{L1}}$\,=\,0.470, acc$_{\text{L2}}$\,=\,0.268,
+acc$_{\text{L3}}$\,=\,0.179, f1$_{\text{L1}}$\,=\,0.209,
+f1$_{\text{L2}}$\,=\,0.048, f1$_{\text{L3}}$\,=\,0.030,
+AUROC\,=\,0.542.
+The high acc$_{\text{L1}}$ (0.470) but very low f1$_{\text{L1}}$ (0.209)
+indicates that GraphEC predicts frequent L1 classes correctly but fails on
+rarer ones, inflating accuracy while collapsing on the macro-averaged
+metric. The near-random AUROC (0.542) confirms that GraphEC's contrastive
+retrieval mechanism, like CLEAN's, fails when test EC classes are absent
+from training.
+
+% =====================================================================
+\section{Extended convergent evolution pairs}
+\label{sec:supp_convergent}
+% =====================================================================
+
+We screened 5 EC classes for convergent evolution candidates (protein pairs
+with $<$16\% sequence identity sharing the same EC number). For each class,
+10 pairs were analysed. Table~\ref{tab:supp_convergent} reports the best
+pair per EC class (lowest sequence identity, highest ForgeAS similarity).
+
+\begin{table}[!ht]
+  \centering
+  \caption{\textbf{Extended convergent evolution analysis.} For each EC
+  class, the pair with lowest sequence identity is shown alongside
+  protein lengths and radius of gyration differences.}
+  \label{tab:supp_convergent}
+  \begin{tabular}{llllcccc}
+    \toprule
+    EC & Protein A & Protein B & Seq.\ ID & ForgeAS sim & Len A & Len B & $\Delta R_g$ (\AA) \\
+    \midrule
+    3.2.1.17 & P05105 & P50717 & 5.8\% & 0.999 & 139 & 142 & 0.7 \\
+    3.2.2.6  & Q9MYW3 & Q9WV82 & 7.0\% & 0.999 & 843 & 838 & 3.8 \\
+    3.1.11.6 & Q5WF60 & B1YLQ2 & 8.1\% & 0.999 & 458 & 447 & 1.9 \\
+    4.6.1.1  & Q59685 & Q59119 & 8.9\% & 0.999 & 865 & 843 & 0.02 \\
+    4.6.1.24 & E3M3V1 & Q9TZQ3 & 15.9\% & 0.987 & 779 & 730 & 1.3 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The near-identical radii of gyration for EC~4.6.1.1 ($\Delta R_g = 0.02$\,\AA)
+despite $<$9\% sequence identity is particularly notable, suggesting
+convergent evolution of both active-site geometry and overall protein shape.
+
+% =====================================================================
+\section{Attention pooling on catalytic residues}
+\label{sec:supp_attention}
+% =====================================================================
+
+To assess whether EnzymeForge attends to catalytically relevant residues,
+we extracted per-residue attention pooling weights from the gated +
+ForgeAS model for the convergent-evolution lysozyme pair (P05105 and
+P50717). Figure~\ref{fig:supp_attn} shows the attention profile along
+each sequence, with known M-CSA catalytic residue positions marked.
+
+In P05105 (chicken c-type lysozyme), attention peaks at positions 50 and
+68 (Glu35 and Asp52, the canonical catalytic dyad). In P50717 (goose
+g-type lysozyme), attention peaks near the corresponding catalytic
+glutamate, despite the two proteins sharing only 5.8\% sequence identity
+and adopting completely different folds. This confirms that the
+cross-attention mechanism in BridgeNet learns to focus on
+function-relevant residues, providing an interpretable basis for
+EnzymeForge's predictions.
+
+\begin{figure}[!ht]
+  \centering
+  \begin{subfigure}[b]{\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{attn_P05105.png}
+    \caption{P05105 (chicken c-type lysozyme, 139~aa). Catalytic
+    residues at positions 50 and 68 (arrows) coincide with attention
+    peaks.}
+  \end{subfigure}
+  \vspace{0.3cm}
+  \begin{subfigure}[b]{\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{attn_P50717.png}
+    \caption{P50717 (goose g-type lysozyme, 142~aa). Despite $<$6\%
+    sequence identity with P05105, attention concentrates on the
+    catalytic glutamate region.}
+  \end{subfigure}
+  \caption{\textbf{Attention pooling weights for convergently evolved
+  lysozymes.} Per-residue attention weights from the gated + ForgeAS
+  model. Known catalytic residues are marked.}
+  \label{fig:supp_attn}
+\end{figure}
+
+% =====================================================================
+\section{Per-EC-L1 heatmap}
+\label{sec:supp_heatmap}
+% =====================================================================
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=\linewidth]{mechsplit_l1_heatmap.png}
+  \caption{\textbf{Per-EC-L1 hierarchical F1 on MechSplit.} Rows are
+  ablation variants; columns are EC top-level classes. Darker colours
+  indicate higher F1. The AR + ForgeAS scalar model excels on
+  cofactor-dependent classes (EC~1, 4); gated fusion provides the most
+  balanced improvement across all classes.}
+  \label{fig:supp_heatmap}
+\end{figure}
+
+% =====================================================================
+\section{Convergent evolution scatter plot}
+\label{sec:supp_convergent_scatter}
+% =====================================================================
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=0.8\linewidth]{scatter_3_2_1_17.png}
+  \caption{\textbf{Convergent evolution in lysozyme (EC~3.2.1.17).}
+  Sequence identity vs.\ ForgeAS cosine similarity for all enzyme pairs
+  in this EC class. Despite $<$6\% sequence identity, convergently
+  evolved lysozymes cluster tightly in ForgeAS embedding space.}
+  \label{fig:supp_convergent}
+\end{figure}
 
 \end{document}

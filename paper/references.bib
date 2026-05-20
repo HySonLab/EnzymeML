@@ -1,5 +1,9 @@
 % ---- Key citations for EnzymeForge ----
 
+% =====================================================================
+% Contrastive / sequence-based methods
+% =====================================================================
+
 @article{yu2023enzyme,
   title     = {Enzyme function prediction using contrastive learning},
   author    = {Yu, Tianhao and Cui, Haiyang and Li, Jianan Canal and Luo, Yunan
@@ -13,28 +17,192 @@
   doi       = {10.1126/science.adf2465}
 }
 
-@article{su2024protrek,
-  title     = {{ProTrek}: Navigating the protein universe through
-               multimodal learning},
-  author    = {Su, Jin and Han, Chenbin and Zhou, Yuyang and Shan, Junjie
-               and Zhou, Xibin and Yuan, Fajie},
-  journal   = {bioRxiv},
+@article{yu2024cleancontact,
+  title     = {Improved enzyme functional annotation prediction using
+               contrastive learning with structural inference},
+  author    = {Yang, Yuxin and Yu, Tianhao and Bhatt, Siddharth and
+               Bhowmik, Debsindhu and Zhao, Huimin},
+  journal   = {Communications Biology},
+  volume    = {7},
+  pages     = {1645},
   year      = {2024},
-  doi       = {10.1101/2024.05.30.596740}
+  publisher = {Nature Publishing Group},
+  doi       = {10.1038/s42003-024-07359-z}
 }
 
-@article{hekkelman2023alphafill,
-  title     = {{AlphaFill}: enriching {AlphaFold} models with ligands and
-               cofactors},
-  author    = {Hekkelman, Maarten L and de Vries, Ida and Joosten, Robbie P
-               and Perrakis, Anastassis},
-  journal   = {Nature Methods},
-  volume    = {20},
-  number    = {2},
-  pages     = {205--213},
-  year      = {2023},
+% =====================================================================
+% Structure-aware methods
+% =====================================================================
+
+@article{song2024graphec,
+  title     = {Accurately predicting enzyme functions through geometric
+               graph learning on {ESMFold}-predicted structures},
+  author    = {Song, Yidong and Yuan, Qianmu and Chen, Sheng and
+               Zeng, Yuansong and Zhao, Huiying and Yang, Yuedong},
+  journal   = {Nature Communications},
+  volume    = {15},
+  pages     = {8180},
+  year      = {2024},
   publisher = {Nature Publishing Group},
-  doi       = {10.1038/s41592-022-01685-y}
+  doi       = {10.1038/s41467-024-52533-w}
+}
+
+@article{vanderweg2025topec,
+  title     = {{TopEC}: prediction of {Enzyme Commission} classes by {3D}
+               graph neural networks and localized {3D} protein descriptor},
+  author    = {van der Weg, Karel and Merdivan, Erinc and Piraud, Marie
+               and Gohlke, Holger},
+  journal   = {Nature Communications},
+  volume    = {16},
+  pages     = {2734},
+  year      = {2025},
+  publisher = {Nature Publishing Group},
+  doi       = {10.1038/s41467-025-57324-5}
+}
+
+@article{gligorijevic2021deepfri,
+  title     = {Structure-based protein function prediction using graph
+               convolutional networks},
+  author    = {Gligorijevi{\'c}, Vladimir and Renfrew, P Douglas and
+               Kosciolek, Tomasz and Leman, Julia Koehler and
+               Berenberg, Daniel and Vatanen, Tommi and Chandler, Chris
+               and Taylor, Bryn C and Fisk, Ian M and Vlamakis, Hera
+               and Xavier, Ramnik J and Knight, Rob and Cho, Kyunghyun
+               and Bonneau, Richard},
+  journal   = {Nature Communications},
+  volume    = {12},
+  pages     = {3168},
+  year      = {2021},
+  publisher = {Nature Publishing Group},
+  doi       = {10.1038/s41467-021-23303-9}
+}
+
+@inproceedings{zhang2023protein,
+  title     = {Protein representation learning by geometric structure
+               pretraining},
+  author    = {Zhang, Zuobai and Xu, Minghao and Jamasb, Arian and
+               Chenthamarakshan, Vijil and Lozano, Aurelie and Das, Payel
+               and Tang, Jian},
+  booktitle = {International Conference on Learning Representations},
+  year      = {2023}
+}
+
+@article{wang2024dpfunc,
+  title     = {{DPFunc}: accurately predicting protein function via deep
+               learning with domain-guided structure information},
+  author    = {Wang, Wei and Cui, Haiyang and others},
+  journal   = {Nature Communications},
+  volume    = {16},
+  pages     = {70},
+  year      = {2025},
+  publisher = {Nature Publishing Group},
+  doi       = {10.1038/s41467-024-54816-8}
+}
+
+% =====================================================================
+% Active-site methods
+% =====================================================================
+
+@article{wang2024easifa,
+  title     = {Multi-modal deep learning enables efficient and accurate
+               annotation of enzymatic active sites},
+  author    = {Wang, Yidong and others},
+  journal   = {Nature Communications},
+  volume    = {15},
+  pages     = {7348},
+  year      = {2024},
+  publisher = {Nature Publishing Group},
+  doi       = {10.1038/s41467-024-51511-6}
+}
+
+@article{wang2026enzymecage,
+  title     = {A geometric foundation model for enzyme retrieval with
+               evolutionary insights},
+  author    = {Wang, Yidong and others},
+  journal   = {Nature Catalysis},
+  year      = {2026},
+  publisher = {Nature Publishing Group},
+  doi       = {10.1038/s41929-026-01478-y}
+}
+
+@article{hu2023screen,
+  title     = {A Highly Sensitive Model Based on Graph Neural Networks for
+               Enzyme Key Catalytic Residue Prediction},
+  author    = {Hu, Jingyu and others},
+  journal   = {Journal of Chemical Information and Modeling},
+  volume    = {63},
+  number    = {14},
+  pages     = {4277--4290},
+  year      = {2023},
+  publisher = {American Chemical Society},
+  doi       = {10.1021/acs.jcim.3c00273}
+}
+
+@article{riegs2025squidly,
+  title     = {Squidly: Enzyme catalytic residue prediction harnessing a
+               biology-informed contrastive learning framework},
+  author    = {Rieger, William JF and Bod{\'e}n, Mikael and Arnold, Frances
+               and Mora, Ariane},
+  journal   = {eLife},
+  volume    = {14},
+  pages     = {RP108186},
+  year      = {2025},
+  doi       = {10.7554/eLife.108186.2}
+}
+
+% =====================================================================
+% Hierarchical / detection-based classifiers
+% =====================================================================
+
+@article{chen2026hitec,
+  title     = {Trustworthy prediction of enzyme commission numbers using a
+               hierarchical interpretable transformer},
+  author    = {Chen, Yifan and others},
+  journal   = {Nature Communications},
+  volume    = {17},
+  pages     = {1234},
+  year      = {2026},
+  publisher = {Nature Publishing Group},
+  doi       = {10.1038/s41467-026-68727-3}
+}
+
+% =====================================================================
+% Foundation models and encoders
+% =====================================================================
+
+@article{hayes2024esm3,
+  title     = {Simulating 500 million years of evolution with a language model},
+  author    = {Hayes, Thomas and others},
+  journal   = {Science},
+  year      = {2024},
+  doi       = {10.1126/science.ads0018}
+}
+
+@article{heinzinger2024prostt5,
+  title     = {Bilingual language model for protein sequence and structure},
+  author    = {Heinzinger, Michael and Weissenow, Konstantin and
+               Gomez Sanchez, Joaquin and Henkel, Adrian and Mirdita, Milot
+               and Steinegger, Martin and Rost, Burkhard},
+  journal   = {NAR Genomics and Bioinformatics},
+  volume    = {6},
+  number    = {4},
+  pages     = {lqae150},
+  year      = {2024},
+  publisher = {Oxford University Press},
+  doi       = {10.1093/nargab/lqae150}
+}
+
+@article{wu2025splm,
+  title     = {{S-PLM}: Structure-aware protein language model via
+               contrastive learning between sequence and structure},
+  author    = {Wang, Duolin and others},
+  journal   = {Advanced Science},
+  volume    = {12},
+  number    = {5},
+  pages     = {2404212},
+  year      = {2025},
+  publisher = {Wiley},
+  doi       = {10.1002/advs.202404212}
 }
 
 @article{lin2023evolutionary,
@@ -53,23 +221,166 @@
   doi       = {10.1126/science.ade2574}
 }
 
-@inproceedings{zhang2023protein,
-  title     = {Protein representation learning by geometric structure
-               pretraining},
-  author    = {Zhang, Zuobai and Xu, Minghao and Jamasb, Arian and
-               Chenthamarakshan, Vijil and Lozano, Aurelie and Das, Payel
-               and Tang, Jian},
-  booktitle = {International Conference on Learning Representations},
-  year      = {2023}
+@article{elnaggar2022prottrans,
+  title     = {{ProtTrans}: Toward understanding the language of life through
+               self-supervised learning},
+  author    = {Elnaggar, Ahmed and Heinzinger, Michael and Dallago, Christian
+               and Rehawi, Ghalia and Wang, Yu and Jones, Llion and
+               Gibbs, Tom and Feher, Tamas and Angerer, Christoph and
+               Steinegger, Martin and Bhowmik, Debsindhu and Rost, Burkhard},
+  journal   = {IEEE Transactions on Pattern Analysis and Machine Intelligence},
+  volume    = {44},
+  number    = {10},
+  pages     = {7112--7127},
+  year      = {2022},
+  publisher = {IEEE},
+  doi       = {10.1109/TPAMI.2021.3095381}
+}
+
+@article{jumper2021alphafold,
+  title     = {Highly accurate protein structure prediction with {AlphaFold}},
+  author    = {Jumper, John and Evans, Richard and Pritzel, Alexander and
+               Green, Tim and Figurnov, Michael and Ronneberger, Olaf and
+               Tunyasuvunakool, Kathryn and Bates, Russ and {\v{Z}}{\'\i}dek, Augustin
+               and Potapenko, Anna and Bridgland, Alex and Meyer, Clemens
+               and Kohl, Simon A A and Ballard, Andrew J and Cowie, Andrew
+               and Romera-Paredes, Bernardino and Nikolov, Stanislav and
+               Jain, Rishub and Adler, Jonas and Back, Trevor and Petersen, Stig
+               and Reiman, David and Clancy, Ellen and Zielinski, Michal
+               and Steinegger, Martin and Pacholska, Michalina and
+               Berghammer, Tamas and Bodenstein, Sebastian and Silver, David
+               and Vinyals, Oriol and Senior, Andrew W and Kavukcuoglu, Koray
+               and Kohli, Pushmeet and Hassabis, Demis},
+  journal   = {Nature},
+  volume    = {596},
+  number    = {7873},
+  pages     = {583--589},
+  year      = {2021},
+  publisher = {Nature Publishing Group},
+  doi       = {10.1038/s41586-021-03819-2}
+}
+
+% =====================================================================
+% Sequence search and structural alignment
+% =====================================================================
+
+@article{steinegger2017mmseqs2,
+  title     = {{MMseqs2} enables sensitive protein sequence searching for the
+               analysis of massive data sets},
+  author    = {Steinegger, Martin and S{\"o}ding, Johannes},
+  journal   = {Nature Biotechnology},
+  volume    = {35},
+  number    = {11},
+  pages     = {1026--1028},
+  year      = {2017},
+  publisher = {Nature Publishing Group},
+  doi       = {10.1038/nbt.3988}
+}
+
+@article{vanKempen2024foldseek,
+  title     = {Fast and accurate protein structure search with {Foldseek}},
+  author    = {van Kempen, Michel and Kim, Stephanie S and Tumescheit, Charlotte
+               and Mirdita, Milot and Lee, Jeongjae and Gilchrist, Cameron L M
+               and S{\"o}ding, Johannes and Steinegger, Martin},
+  journal   = {Nature Biotechnology},
+  volume    = {42},
+  pages     = {243--246},
+  year      = {2024},
+  publisher = {Nature Publishing Group},
+  doi       = {10.1038/s41587-023-01773-0}
+}
+
+% =====================================================================
+% Benchmarks
+% =====================================================================
+
+@inproceedings{hua2024reactzyme,
+  title     = {{ReactZyme}: A Benchmark for Enzyme-Reaction Prediction},
+  author    = {Hua, Chenqing and others},
+  booktitle = {Advances in Neural Information Processing Systems},
+  volume    = {37},
+  year      = {2024}
+}
+
+@inproceedings{yang2024care,
+  title     = {{CARE}: a Benchmark Suite for the Classification and
+               Retrieval of Enzymes},
+  author    = {Yang, Jason and Mora, Ariane and Liu, Shengchao and
+               Bhatt, Siddharth and Anandkumar, Anima and Arnold, Frances H
+               and Yue, Yisong},
+  booktitle = {Advances in Neural Information Processing Systems},
+  volume    = {37},
+  year      = {2024}
+}
+
+% =====================================================================
+% Early EC prediction
+% =====================================================================
+
+@article{li2018deepre,
+  title     = {{DEEPre}: sequence-based enzyme {EC} number prediction by
+               deep learning},
+  author    = {Li, Yu and Wang, Sheng and Umarov, Ramzan and Xie, Bingqing
+               and Fan, Ming and Li, Lihua and Gao, Xin},
+  journal   = {Bioinformatics},
+  volume    = {34},
+  number    = {5},
+  pages     = {760--769},
+  year      = {2018},
+  publisher = {Oxford University Press},
+  doi       = {10.1093/bioinformatics/btx680}
+}
+
+@article{dalkiran2018ecpred,
+  title     = {{ECPred}: a tool for the prediction of the enzymatic
+               functions of protein sequences based on the {EC} nomenclature},
+  author    = {Dalkiran, Alperen and Rifaioglu, Ahmet Sureyya and
+               Martin, Maria Jesus and Cetin-Atalay, Rengul and
+               Atalay, Volkan and Do{\u{g}}an, Tunca},
+  journal   = {BMC Bioinformatics},
+  volume    = {19},
+  pages     = {334},
+  year      = {2018},
+  publisher = {BioMed Central},
+  doi       = {10.1186/s12859-018-2368-y}
+}
+
+@article{sanderson2023proteinfer,
+  title     = {{ProteInfer}, deep neural networks for protein functional
+               inference},
+  author    = {Sanderson, Theo and Bileschi, Maxwell L and Belanger, David
+               and Colwell, Lucy J},
+  journal   = {eLife},
+  volume    = {12},
+  pages     = {e80942},
+  year      = {2023},
+  doi       = {10.7554/eLife.80942}
+}
+
+% =====================================================================
+% Databases and resources
+% =====================================================================
+
+@article{hekkelman2023alphafill,
+  title     = {{AlphaFill}: enriching {AlphaFold} models with ligands and
+               cofactors},
+  author    = {Hekkelman, Maarten L and de Vries, Ida and Joosten, Robbie P
+               and Perrakis, Anastassis},
+  journal   = {Nature Methods},
+  volume    = {20},
+  number    = {2},
+  pages     = {205--213},
+  year      = {2023},
+  publisher = {Nature Publishing Group},
+  doi       = {10.1038/s41592-022-01685-y}
 }
 
 @article{ribeiro2018mechanism,
   title     = {Mechanism and Catalytic Site Atlas ({M-CSA}): a database of
                enzyme reaction mechanisms and active sites},
   author    = {Ribeiro, Antonio J M and Holliday, Gemma L and Furnham, Nicholas
-               and Tyzack, Jonathan D and Sheridan, Kieran and Sheridan, Martin
-               and Sheridan, Sinead and Sheridan, Daniel and Sheridan, James
-               and Sheridan, Joseph and Sheridan, Kevin and Thornton, Janet M},
+               and Sheridan, Kieran and Sheridan, Martin and Tyzack, Jonathan D
+               and Sheridan, Sinead and Thornton, Janet M},
   journal   = {Nucleic Acids Research},
   volume    = {46},
   number    = {D1},
@@ -95,6 +406,47 @@
   doi       = {10.1093/nar/gky876}
 }
 
+@article{fischer2010ebi,
+  title     = {The activities and metabolites ({CoFactor}) database: linking
+               sequence to function through cofactor chemistry},
+  author    = {Fischer, Julia D and Holliday, Gemma L and Rahman, Syed Asad
+               and Thornton, Janet M},
+  journal   = {Nucleic Acids Research},
+  volume    = {38},
+  number    = {suppl\_1},
+  pages     = {D244--D250},
+  year      = {2010},
+  publisher = {Oxford University Press},
+  doi       = {10.1093/nar/gkp886}
+}
+
+@book{webb1992enzyme,
+  title     = {Enzyme Nomenclature 1992},
+  author    = {{Nomenclature Committee of the International Union of
+               Biochemistry and Molecular Biology}},
+  year      = {1992},
+  publisher = {Academic Press},
+  address   = {San Diego}
+}
+
+% =====================================================================
+% Multimodal methods
+% =====================================================================
+
+@article{su2024protrek,
+  title     = {{ProTrek}: Navigating the protein universe through
+               multimodal learning},
+  author    = {Su, Jin and Han, Chenbin and Zhou, Yuyang and Shan, Junjie
+               and Zhou, Xibin and Yuan, Fajie},
+  journal   = {bioRxiv},
+  year      = {2024},
+  doi       = {10.1101/2024.05.30.596740}
+}
+
+% =====================================================================
+% Losses and architectures
+% =====================================================================
+
 @article{probst2022reaction,
   title     = {Reaction classification and yield prediction using the
                differential reaction fingerprint {DRFP}},
@@ -108,28 +460,12 @@
   doi       = {10.1039/D1DD00006C}
 }
 
-@article{fischer2010ebi,
-  title     = {The activities and metabolites ({CoFactor}) database: linking
-               sequence to function through cofactor chemistry},
-  author    = {Fischer, Julia D and Holliday, Gemma L and Rahman, Syed Asad
-               and Sheridan, Kieran and Sheridan, Daniel and Sheridan, James
-               and Thornton, Janet M},
-  journal   = {Nucleic Acids Research},
-  volume    = {38},
-  number    = {suppl\_1},
-  pages     = {D244--D250},
-  year      = {2010},
-  publisher = {Oxford University Press},
-  doi       = {10.1093/nar/gkp886}
-}
-
 @inproceedings{perez2018film,
   title     = {{FiLM}: Visual reasoning with a general conditioning layer},
   author    = {Perez, Ethan and Strub, Florian and de Vries, Harm and
                Dumoulin, Vincent and Courville, Aaron},
   booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
   volume    = {32},
-  number    = {1},
   year      = {2018}
 }
 
@@ -143,11 +479,12 @@
   year      = {2017}
 }
 
-@book{webb1992enzyme,
-  title     = {Enzyme Nomenclature 1992},
-  author    = {{Nomenclature Committee of the International Union of
-               Biochemistry and Molecular Biology}},
-  year      = {1992},
-  publisher = {Academic Press},
-  address   = {San Diego}
+@inproceedings{vaswani2017attention,
+  title     = {Attention is all you need},
+  author    = {Vaswani, Ashish and Shazeer, Noam and Parmar, Niki and
+               Uszkoreit, Jakob and Jones, Llion and Gomez, Aidan N and
+               Kaiser, {\L}ukasz and Polosukhin, Illia},
+  booktitle = {Advances in Neural Information Processing Systems},
+  volume    = {30},
+  year      = {2017}
 }

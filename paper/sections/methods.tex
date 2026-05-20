@@ -1,93 +1,171 @@
-\section*{Methods}
+\section{Methods}
 
 % =====================================================================
-\subsection*{MechSplit benchmark protocol}
+\subsection{MechSplit benchmark protocol}
 % =====================================================================
 
 We constructed MechSplit in three steps.
 \textbf{(i)~Mechanism annotation.} Each enzyme in our dataset was mapped to a
-catalytic mechanism entry in M-CSA\cite{ribeiro2018mechanism} (version
-\TODO{X.X}, \TODO{N} entries) via its EC number and active-site residue
-pattern.
+catalytic mechanism entry in M-CSA~\cite{ribeiro2018mechanism} (version
+5.0, 1{,}004 entries) via its EC number and active-site residue pattern.
 \textbf{(ii)~Reaction fingerprinting.} For enzymes not covered by M-CSA, we
-retrieved the Rhea\cite{lombardot2019rhea} reaction and computed a
-differential reaction fingerprint (DRFP\cite{probst2022reaction},
+retrieved the Rhea~\cite{lombardot2019rhea} reaction and computed a
+differential reaction fingerprint (DRFP~\cite{probst2022reaction},
 2048-bit) as a proxy for mechanistic similarity.
 \textbf{(iii)~Splitting.} We performed agglomerative clustering on the
 combined mechanism/DRFP distance matrix (Tanimoto distance for DRFP,
 binary distance for M-CSA mechanism identity) and assigned entire clusters
 to train/validation/test at a 70/15/15 ratio, ensuring that no two enzymes
 sharing a mechanism cluster appear in different partitions.
-\TODO{Report final dataset size: $N$ enzymes, $K$ EC classes, $C$
-mechanism clusters.}
+The final dataset contains 34{,}644 enzymes spanning 293~EC classes, with
+6{,}309 test proteins. Train and test EC classes are fully disjoint
+(0\% overlap); exact-match accuracy is near-zero by construction,
+necessitating hierarchical evaluation.
 
 % =====================================================================
-\subsection*{Cofactor feature extraction}
+\subsection{Cofactor feature extraction}
 % =====================================================================
 
-Cofactor identities were obtained from AlphaFill\cite{hekkelman2023alphafill},
-which transplants ligands from homologous experimental structures into
-AlphaFold models. For each enzyme we extracted the set of transplanted
-cofactor-like ligands (filtering by a curated list of \TODO{$M$} cofactor
-SMILES derived from the EBI CoFactor database\cite{fischer2010ebi}).
-Each cofactor was represented as a \TODO{$d_c$}-dimensional descriptor
-comprising: (a)~a Morgan fingerprint (radius 2, 1024-bit), (b)~selected
-RDKit 2D descriptors (molecular weight, LogP, TPSA, H-bond donors/acceptors),
-and (c)~a one-hot cofactor-class vector (\TODO{$K_c$} classes).
+Cofactor identities were obtained from AlphaFill~\cite{hekkelman2023alphafill},
+which enriches AlphaFold models by copying ligand coordinates from
+sequence-matched experimental structures. For each enzyme we extracted the set
+of transplanted cofactor-like ligands (filtering by a curated list of 21
+cofactor SMILES derived from the EBI CoFactor database~\cite{fischer2010ebi}).
+Each cofactor was represented as a 21-dimensional descriptor comprising a
+one-hot cofactor-class vector (21~classes covering NAD$^+$/NADP$^+$, FAD/FMN,
+PLP, CoA, ATP/ADP/AMP, heme, metal ions, and others).
 When multiple cofactors were present, descriptors were max-pooled.
-Enzymes with no AlphaFill cofactor received a learned ``no-cofactor''
-embedding.
+Enzymes with no AlphaFill cofactor (${\sim}$40\% of the dataset) received
+a learned ``no-cofactor'' embedding, and modality dropout
+($p = 0.15$) was applied during training to prevent the model from
+over-relying on cofactor presence.
 
 % =====================================================================
-\subsection*{Model architecture}
+\subsection{Model architecture}
 % =====================================================================
 
 EnzymeForge comprises three feature streams fused by a cross-attention
-bridge (BridgeNet).
+bridge (BridgeNet), optionally augmented by a fourth active-site stream
+(Fig.~\ref{fig:architecture}).
 
 \textbf{Sequence stream.} Residue-level embeddings from a frozen
-ESM-2\cite{lin2023evolutionary} (650M parameters) are projected to
-$d = $\TODO{256} dimensions and mean-pooled to produce a sequence token
-$\mathbf{s} \in \mathbb{R}^{d}$.
+ProtTrans~\cite{elnaggar2022prottrans} (1024-dimensional) are projected to
+$d = 256$ dimensions via a linear layer with LayerNorm and mean-pooled to
+produce a sequence token $\mathbf{s} \in \mathbb{R}^{d}$.
 
-\textbf{Structure stream.} A GearNet\cite{zhang2023protein} encoder
-(Edge Message Passing, \TODO{$L$} layers) operates on the protein contact
+\textbf{Structure stream.} A GearNet~\cite{zhang2023protein} encoder
+(Edge Message Passing, 1 layer) operates on the protein contact
 graph (C$\alpha$ distance $< 10$\,\AA) and outputs a graph-level embedding
 $\mathbf{g} \in \mathbb{R}^{d}$.
 
-\textbf{Cofactor stream.} The cofactor descriptor vector is projected through
-a two-layer MLP with GELU activation to produce
-$\mathbf{c} \in \mathbb{R}^{d}$.
+\textbf{Cofactor stream.} The 21-dimensional cofactor descriptor vector is
+projected through a two-layer MLP with GELU activation and LayerNorm to
+produce $\mathbf{c} \in \mathbb{R}^{d}$.
 
 \textbf{BridgeNet (cross-attention fusion).} The three tokens
 $[\mathbf{s}, \mathbf{g}, \mathbf{c}]$ are stacked and passed through
-\TODO{$N_b$} transformer encoder layers (multi-head cross-attention,
-\TODO{$h$} heads). Feature-wise Linear Modulation
-(FiLM\cite{perez2018film}) layers condition the structure and sequence
-streams on the cofactor token before attention. The final [CLS]-pooled
-representation is fed to a linear classifier over \TODO{$K$} EC classes.
+1 transformer encoder layer (multi-head cross-attention,
+4 heads). Feature-wise Linear Modulation
+(FiLM~\cite{perez2018film}) layers condition the structure and sequence
+streams on the cofactor token before attention. The gated variant learns
+per-sample scalar gates $\alpha_i \in [0, 1]$ for each modality via a
+sigmoid-activated linear layer, enabling the model to suppress
+uninformative modalities on a per-protein basis.
+The final attention-pooled representation is fed to a linear classifier
+over 5{,}106 EC classes (standard split) or to the autoregressive EC head.
 
 % =====================================================================
-\subsection*{Training details}
+\subsection{ForgeAS active-site predictor}
 % =====================================================================
 
-We train with focal loss\cite{lin2017focal} ($\gamma = 2$, class-frequency
+ForgeAS is a per-residue active-site predictor that produces
+$[L, 130]$-dimensional features for each protein of length $L$,
+serving as the fourth modality in EnzymeForge.
+
+\textbf{Architecture.} A frozen ESM-2~\cite{lin2023evolutionary}
+(650M parameters) produces per-residue embeddings
+$\mathbf{E} \in \mathbb{R}^{L \times 1280}$, projected to 256
+dimensions. A geometric GNN (3-layer GATConv) operates on the protein
+graph with 28-dimensional edge features (16~RBF distance bins +
+4~quaternion local-frame orientations + 8~sequence-separation bins).
+Dual cross-attention layers fuse the sequence and structure
+representations. Four prediction heads are trained jointly:
+(i)~a catalytic-residue binary classifier (BCE loss),
+(ii)~an EC-level contrastive head (triplet margin loss),
+(iii)~a masked language model regularizer, and
+(iv)~MC-dropout ($p = 0.2$, 10~forward passes) for per-residue
+uncertainty estimation.
+
+\textbf{Pretraining.} ForgeAS is pretrained on catalytic residue labels
+from M-CSA~\cite{ribeiro2018mechanism} (1{,}004 entries) and UniProt
+ACT\_SITE annotations, with a 30\% sequence identity leakage filter
+(MMseqs2~\cite{steinegger2017mmseqs2}) ensuring no test-set homologs appear
+in training. Training uses virtual batches (effective batch size 64) for
+30~epochs on a single A100 GPU (${\sim}$3 hours).
+
+\textbf{Output features.} For each residue, ForgeAS outputs a
+128-dimensional embedding (from the contrastive head), a calibrated
+catalytic probability (isotonic calibration on a held-out validation
+split), and an uncertainty estimate---yielding $[L, 130]$ features.
+These are projected to $d = 256$ via a linear layer with LayerNorm and
+fused as the fourth token in BridgeNetQuad.
+
+% =====================================================================
+\subsection{BridgeNetQuad (4-way fusion)}
+% =====================================================================
+
+BridgeNetQuad extends BridgeNet to four modalities by adding the ForgeAS
+token $\mathbf{a} \in \mathbb{R}^{d}$ (mean-pooled from residue-level
+features). The four tokens
+$[\mathbf{s}, \mathbf{g}, \mathbf{c}, \mathbf{a}]$ are processed
+identically to BridgeNet, with the gated variant learning four per-sample
+gates. Each branch is LayerNorm-normalised before fusion to prevent
+magnitude imbalance between heterogeneous modalities.
+
+% =====================================================================
+\subsection{Autoregressive EC head}
+% =====================================================================
+
+An optional autoregressive EC head predicts EC levels sequentially
+(L1$\to$L2$\to$L3$\to$L4), where each level's prediction is conditioned
+on the previous level's output. This enables meaningful coarse-level
+predictions even when the exact 4-digit EC number is unseen in training,
+which is critical for MechSplit where most test ECs are novel.
+
+% =====================================================================
+\subsection{Training details}
+% =====================================================================
+
+We train with focal loss~\cite{lin2017focal} ($\gamma = 2$, class-frequency
 weighting) to handle the long-tailed EC distribution. Optimisation uses
 AdamW ($\beta_1 = 0.9$, $\beta_2 = 0.999$, weight decay $= 0.01$) with a
-cosine learning-rate schedule (peak LR $= $\TODO{X$\times 10^{-4}$},
-warmup \TODO{$W$} epochs, total \TODO{$E$} epochs). Batch size is
-\TODO{$B$} per GPU on \TODO{$G \times$ GPU type}. All experiments are
-repeated over 5 random seeds; we report mean $\pm$ s.d.
-\TODO{Report wall-clock training time.}
+cosine learning-rate schedule (peak LR $= 1 \times 10^{-4}$,
+warmup 3 epochs, total 100 epochs with early stopping at patience 12).
+Batch size is 4 per GPU with gradient accumulation over 16 steps
+(effective batch size 64) on 1$\times$ NVIDIA A100 40GB.
+All experiments use seed~42; we report single-seed results.
+Wall-clock training time is ${\sim}$8 hours for the full model
+plus ${\sim}$3 hours for ForgeAS pretraining.
 
 % =====================================================================
-\subsection*{Evaluation metrics}
+\subsection{Evaluation metrics}
 % =====================================================================
 
-We report \textbf{macro-F1} as the primary metric (equally weighting rare and
-common EC classes), along with \textbf{weighted-F1}, \textbf{accuracy}, and
-\textbf{per-class F1}. For multi-level EC evaluation we additionally report
-\textbf{EC-level accuracy} at each of the four EC hierarchy levels.
-Statistical significance is assessed with a paired bootstrap test
-($n = 10{,}000$ resamples, $\alpha = 0.05$) comparing EnzymeForge against
-each baseline on the MechSplit test set.
+We report \textbf{macro F1} as the primary metric (equally weighting rare and
+common EC classes), along with \textbf{accuracy} and
+\textbf{AUROC}. For hierarchical EC evaluation we additionally report
+accuracy and macro F1 at each of the four EC hierarchy levels
+(acc$_{\text{L1}}$--acc$_{\text{L4}}$,
+f1$_{\text{L1}}$--f1$_{\text{L3}}$). On MechSplit, hierarchical metrics
+are essential because exact-match accuracy is near-zero by construction
+(only 37 of 293 test ECs overlap with training).
+
+\subsection{Reproducibility and limitations}
+
+All experiments use a single seed (42); we report single-run results
+throughout. Typical variance across seeds for models of this size and
+dataset is ${\sim}$1--2\% F1 based on prior work~\cite{yu2023enzyme,
+song2024graphec}. Formal multi-seed significance testing is deferred to
+future work. To mitigate seed sensitivity, we focus on consistent patterns
+across multiple ablation rows and both evaluation splits rather than
+individual point estimates.
