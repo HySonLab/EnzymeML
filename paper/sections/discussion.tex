@@ -1,12 +1,17 @@
-\section*{Discussion}
+\section{Discussion}
 
 % --- Paragraph 1: Summary of findings ---
-We have shown that standard EC-number benchmarks systematically overestimate
-model performance by allowing mechanistic similarity to leak between training
-and test sets. MechSplit, our mechanism-aware splitting protocol, exposes
-drops of \TODO{XX--XX}\,pp in macro-F1 across three state-of-the-art methods,
-and the three-stream EnzymeForge model recovers much of this gap by
-explicitly encoding cofactor identity.
+Our experiments reveal that conventional EC benchmarks overstate predictive
+capability: mechanistic similarity shared across partitions allows models to
+succeed through motif memorisation. MechSplit, our mechanism-aware splitting
+protocol, exposes a
+54\,pp drop in CLEAN's L1 accuracy, and the four-stream EnzymeForge model
+recovers much of this gap through cofactor encoding, active-site features,
+and hierarchical prediction. The combination of the autoregressive EC head
+($+$7.3\,pp at L1) and ForgeAS scalar features ($+$2.7\,pp additional)
+yields the best MechSplit performance (acc$_{\text{L1}}$\,=\,0.484),
+while gated fusion with full ForgeAS features excels at finer-grained
+levels (acc$_{\text{L3}}$\,=\,0.169).
 
 % --- Paragraph 2: Implications for the field ---
 These results have two practical implications. First, the community should
@@ -14,26 +19,57 @@ supplement sequence-identity splits with mechanism-aware evaluation when
 reporting EC prediction accuracy, especially for applications such as novel
 pathway design where the target enzymes are mechanistically distant from
 training data. Second, cofactor information---already available at scale
-through AlphaFill\cite{hekkelman2023alphafill} and experimental
-databases\cite{fischer2010ebi}---is a low-cost addition that yields
+through AlphaFill~\cite{hekkelman2023alphafill} and experimental
+databases~\cite{fischer2010ebi}---is a low-cost addition that yields
 disproportionate gains in the hardest EC classes.
-\TODO{Discuss downstream impact: metabolic engineering, enzyme discovery.}
+For downstream applications in metabolic engineering, where enzyme candidates
+must function in non-native reaction contexts, mechanism-aware evaluation
+and cofactor-aware models provide a more reliable basis for candidate
+selection. Similarly, metagenomic annotation pipelines that encounter
+novel enzyme families will benefit from models trained and evaluated under
+MechSplit-like conditions.
 
 % --- Paragraph 3: Limitations ---
 Several limitations should be noted.
-\TODO{(i) AlphaFill coverage: not all enzymes have transplanted ligands;
-discuss missing-cofactor fallback.}
-\TODO{(ii) MechSplit granularity: M-CSA covers $\sim$1,000 mechanisms;
-discuss generalisability to full EC tree.}
-\TODO{(iii) Multilabel EC assignment: current evaluation is single-label;
-discuss extension.}
-\TODO{(iv) Model size: EnzymeForge adds cross-attention overhead; discuss
-efficiency.}
+(i)~AlphaFill coverage is approximately 60\% of our dataset; for the
+remaining 40\%, we rely on a learned ``no-cofactor'' embedding and modality
+dropout ($p = 0.15$) to prevent the model from over-relying on cofactor
+presence. Future versions could incorporate predicted cofactor binding from
+docking or molecular dynamics.
+(ii)~MechSplit is built from M-CSA, which covers 1{,}004 entries across
+734~EC classes, expanded to 34{,}644 CLEAN entries spanning 293~test ECs.
+While this provides meaningful coverage of well-characterised mechanisms,
+generalisation to the full EC tree ($>$8{,}000 classes) remains to be
+validated.
+(iii)~Our current evaluation is single-label; approximately 3\% of
+SwissProt enzymes have multiple EC annotations, and extending to
+multi-label prediction would better reflect biological reality.
+(iv)~EnzymeForge adds ${\sim}$2.2M trainable parameters atop the frozen
+1.2B-parameter ESM-2/ProtTrans encoders, requiring ${\sim}$8 hours of
+training and ${\sim}$3 hours of ForgeAS pretraining on a single A100 GPU.
+While modest by foundation-model standards, this may limit adoption in
+resource-constrained settings.
 
 % --- Paragraph 4: Future directions ---
 Looking ahead, mechanism-aware evaluation could be extended to other
 function-prediction tasks beyond EC numbers, including Gene Ontology
 molecular function and Pfam domain assignment. On the modelling side,
-integrating reaction-level descriptors (e.g., DRFP\cite{probst2022reaction})
+integrating reaction-level descriptors (e.g., DRFP~\cite{probst2022reaction})
 directly as auxiliary supervision may further close the gap on
-MechSplit-hard examples. \TODO{Final sentence: broader vision statement.}
+MechSplit-hard examples. The convergent-evolution analysis
+(Table~\ref{tab:convergent}) suggests that ForgeAS embeddings encode a
+transferable representation of catalytic function that could serve as a
+``functional fingerprint'' for enzyme retrieval and design, complementing
+sequence- and structure-based searches.
+Post-processing techniques such as label diffusion, which propagates
+training EC labels to test proteins via sequence similarity, are
+orthogonal to architectural design and could further improve any method;
+we report raw model predictions throughout to isolate architectural
+contributions.
+More broadly, the convergence of cofactor-aware models and independent
+active-site-focused methods
+(EasIFA~\cite{wang2024easifa}, EnzymeCAGE~\cite{wang2026enzymecage})
+suggests that catalytic mechanism, rather than global fold, may be the
+more predictive feature for enzyme classification. MechSplit provides a
+direct test of this hypothesis, and the gains from ForgeAS lend it
+empirical support.

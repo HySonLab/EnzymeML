@@ -1,25 +1,2 @@
-\begin{abstract}
-
-Enzyme Commission (EC) number prediction from protein sequence and structure has
-advanced rapidly, yet standard benchmarks evaluate models under conditions that
-inflate accuracy by leaking mechanistic similarity between training and test
-sets. Here we introduce \textbf{MechSplit}, a benchmark that partitions enzymes
-by catalytic mechanism using M-CSA and Rhea reaction fingerprints, and show that
-state-of-the-art methods (CLEAN, ProTrek, GearNet) suffer a
-\TODO{XX}\,pp drop in macro-F1 under this realistic split. We trace much of the
-degradation to \textbf{cofactor-dependent} EC classes (oxidoreductases,
-transferases, ligases), where the identity of the cofactor---NAD$^+$, PLP,
-CoA---is essential to catalytic specificity but absent from current feature
-sets. To close this gap, we present \textbf{EnzymeForge}, a three-stream model
-that fuses ESM-2 sequence embeddings, GearNet structure features, and
-AlphaFill-derived cofactor descriptors through a lightweight cross-attention
-bridge. On MechSplit, EnzymeForge recovers \TODO{XX}\,pp of the lost
-performance, with the largest gains in cofactor-heavy EC classes. Ablation
-confirms that cofactor features---not additional parameters---drive the
-improvement. Our results establish mechanism-aware evaluation and
-cofactor-awareness as two complementary advances for reliable enzyme function
-prediction.
-
-%% Target: <=200 words, no references.
-
-\end{abstract}
+% Abstract is now in main.tex as structured abstract (Bioinformatics format).
+% This file kept for backward compatibility but is no longer \input'd.

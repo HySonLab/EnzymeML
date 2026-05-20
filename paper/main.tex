@@ -1,63 +1,158 @@
-\documentclass[10pt,a4paper]{article}
+\documentclass[10pt,twocolumn]{article}
 
-% ---- Packages ----
+% ---- Bioinformatics (Oxford) formatting ----
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage{mathptmx}                % Times-like font
-\usepackage[margin=2.5cm]{geometry}
+\usepackage{mathptmx}                       % Times font
+\usepackage[top=1.8cm,bottom=1.8cm,left=1.6cm,right=1.6cm]{geometry}
 \usepackage{graphicx}
+\graphicspath{{figures/}}
 \usepackage{booktabs}
 \usepackage{amsmath,amssymb}
 \usepackage{xcolor}
 \usepackage{hyperref}
-\usepackage[super,comma,sort&compress]{natbib}
-\usepackage{lineno}
-\usepackage{setspace}
+\usepackage[numbers,sort&compress]{natbib}
 \usepackage{caption}
 \usepackage{subcaption}
 \usepackage{multirow}
 \usepackage{array}
+\usepackage{float}
+\usepackage{titlesec}
+\usepackage{authblk}
+\usepackage{fancyhdr}
+\usepackage{balance}                         % Balance final page columns
 
-% ---- Nature MI style tweaks ----
-\linenumbers
-\onehalfspacing
-\captionsetup{font=small,labelfont=bf}
+% ---- Bioinformatics style tweaks ----
+\setlength{\columnsep}{0.6cm}
+\captionsetup{font=small,labelfont=bf,labelsep=period}
+\titleformat{\section}{\normalfont\bfseries\large}{\thesection}{0.5em}{}
+\titleformat{\subsection}{\normalfont\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing{\section}{0pt}{8pt}{3pt}
+\titlespacing{\subsection}{0pt}{6pt}{2pt}
+
+% Tighter float spacing
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{4pt}
+\setlength{\belowcaptionskip}{2pt}
+
+% ---- Header ----
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[C]{\small\thepage}
+
+% ---- Compact lists ----
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.2em}
 
 % ---- TODO command ----
 \newcommand{\TODO}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
 
 % ---- Title ----
 \title{%
-  Mechanism-grounded evaluation reveals cofactor-awareness\\
-  as a missing signal in enzyme function prediction%
+  \vspace{-1.2cm}
+  \textbf{EnzymeForge: Mechanism-grounded evaluation and active-site-aware
+  multimodal fusion for enzyme function prediction}%
 }
 
-\author{%
-  Han Le Hoang Ngoc\textsuperscript{1}\\[4pt]
-  \small\textsuperscript{1}HySonLab\\[2pt]
-  \small Correspondence: \texttt{hanlehngoc080601@gmail.com}
-}
+% ---- Authors (Bioinformatics style) ----
+\author[1]{Han Le Hoang Ngoc}
+\author[1]{Hieu Nguyen Van}
+\author[1,*]{Son Hy Truong}
+\affil[1]{HySonLab}
+\affil[*]{Corresponding author: \texttt{sonht@hcmiu.edu.vn}}
 
 \date{}
 
 \begin{document}
 
-\maketitle
+\twocolumn[
+  \maketitle
+  \vspace{-0.4cm}
 
-% ---- Abstract ----
-\input{sections/abstract}
+  % ---- Structured Abstract (Bioinformatics format) ----
+  \begin{center}
+  \parbox{0.92\textwidth}{%
+    \small
+    \textbf{Motivation:}
+    Enzyme Commission (EC) number prediction has advanced rapidly, yet standard
+    benchmarks inflate accuracy by allowing mechanistic similarity to leak between
+    training and test sets. No current method explicitly encodes cofactor
+    information, and the extent to which models generalise across catalytic
+    mechanisms has not been systematically quantified.
 
-% ---- Main text (target: <3,000 words) ----
+    \textbf{Results:}
+    We introduce \textbf{MechSplit}, a mechanism-clustered benchmark built from
+    1{,}004 M-CSA entries expanded to 34{,}644 enzymes, where train and test sets
+    share zero EC overlap. Under MechSplit, CLEAN drops from
+    acc$_{\text{L1}}$\,=\,0.955 to 0.411 ($-$54.4\,pp).
+    We present \textbf{EnzymeForge}, a multimodal architecture fusing protein
+    language model embeddings, GearNet structure features, and AlphaFill-derived
+    cofactor descriptors through gated cross-attention, augmented by
+    \textbf{ForgeAS}---a fourth-modality active-site predictor combining frozen
+    ESM-2, a geometric GNN, and EC-contrastive pretraining.
+    On MechSplit, EnzymeForge achieves acc$_{\text{L1}}$\,=\,0.484 and
+    f1$_{\text{L1}}$\,=\,0.455, surpassing retrained CLEAN by $+$7.3\,pp and
+    $+$10.5\,pp respectively. On the standard CLEAN benchmark (5{,}106 EC
+    classes), EnzymeForge reaches 0.527 accuracy and 0.497 macro F1.
+    Convergent-evolution analysis confirms that ForgeAS assigns cosine
+    similarity\,$>$\,0.98 to enzyme pairs sharing fewer than 16\% sequence
+    identity but identical EC numbers.
+
+    \textbf{Availability and Implementation:}
+    Code, checkpoints, and MechSplit splits are available at
+    \url{https://github.com/hanlehngoc080601/EnzymeForge}.
+
+    \textbf{Contact:} \texttt{sonht@hcmiu.edu.vn}
+
+    \textbf{Supplementary information:} Supplementary data are available at
+    \textit{Bioinformatics} online.
+  }
+  \end{center}
+  \vspace{0.5cm}
+]
+
+% ---- Main text ----
 \input{sections/introduction}
+\input{sections/related_work}
+\input{sections/methods}
 \input{sections/results}
 \input{sections/discussion}
 
-% ---- Methods ----
-\input{sections/methods}
+% ---- Data and Code Availability ----
+\section{Data and Code Availability}
+All code, trained model checkpoints, MechSplit benchmark splits, and
+ForgeAS features are available at
+\url{https://github.com/hanlehngoc080601/EnzymeForge}.
+Raw data sources include M-CSA v5.0 (\url{https://www.ebi.ac.uk/thornton-srv/m-csa/}),
+UniProt (\url{https://www.uniprot.org/}), AlphaFill
+(\url{https://alphafill.eu/}), and AlphaFold DB
+(\url{https://alphafold.ebi.ac.uk/}).
+
+% ---- Author Contributions ----
+\section*{Author Contributions}
+H.L.H.N.\ conceived the project, designed the MechSplit benchmark,
+implemented the EnzymeForge architecture and ForgeAS active-site
+predictor, conducted all experiments and analyses, and wrote the
+manuscript. H.N.V.\ and S.H.T.\ supervised the research, provided
+guidance on experimental design, and revised the manuscript.
+
+% ---- Acknowledgements ----
+\section*{Acknowledgements}
+We thank the developers of CLEAN, GraphEC, and Squidly for making their
+code publicly available. Computational resources were provided by the
+HySonLab cluster.
+
+\section*{Funding}
+This work was supported by [funding information to be added].
 
 % ---- References ----
-\small
-\bibliographystyle{naturemag}
+\balance
+\footnotesize
+\setlength{\bibsep}{1pt plus 0.5pt}
+\bibliographystyle{plainnat}
 \bibliography{references}
 
 \end{document}
