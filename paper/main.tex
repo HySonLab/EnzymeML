@@ -1,10 +1,12 @@
-\documentclass[10pt,twocolumn]{article}
+% For submission: \documentclass[10pt,twocolumn]{article}
+\documentclass[11pt]{article}
 
 % ---- Bioinformatics (Oxford) formatting ----
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{mathptmx}                       % Times font
-\usepackage[top=1.8cm,bottom=1.8cm,left=1.6cm,right=1.6cm]{geometry}
+% For submission: \usepackage[top=1.8cm,bottom=1.8cm,left=1.6cm,right=1.6cm]{geometry}
+\usepackage[top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.5cm]{geometry}
 \usepackage{graphicx}
 \graphicspath{{figures/}}
 \usepackage{booktabs}
@@ -17,25 +19,28 @@
 \usepackage{multirow}
 \usepackage{array}
 \usepackage{float}
+\usepackage[section]{placeins}           % Keep floats within their section
 \usepackage{titlesec}
 \usepackage{authblk}
 \usepackage{fancyhdr}
-\usepackage{balance}                         % Balance final page columns
+\usepackage{balance}                         % Balance final page columns (two-col only)
+\usepackage{setspace}                        % For single-column review mode
+\onehalfspacing
 
 % ---- Bioinformatics style tweaks ----
-\setlength{\columnsep}{0.6cm}
+% \setlength{\columnsep}{0.6cm}              % two-col only
 \captionsetup{font=small,labelfont=bf,labelsep=period}
 \titleformat{\section}{\normalfont\bfseries\large}{\thesection}{0.5em}{}
 \titleformat{\subsection}{\normalfont\bfseries}{\thesubsection}{0.5em}{}
 \titlespacing{\section}{0pt}{8pt}{3pt}
 \titlespacing{\subsection}{0pt}{6pt}{2pt}
 
-% Tighter float spacing
-\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
-\setlength{\floatsep}{6pt plus 2pt minus 2pt}
-\setlength{\intextsep}{6pt plus 2pt minus 2pt}
-\setlength{\abovecaptionskip}{4pt}
-\setlength{\belowcaptionskip}{2pt}
+% Tighter float spacing (uncomment for two-col submission)
+% \setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+% \setlength{\floatsep}{6pt plus 2pt minus 2pt}
+% \setlength{\intextsep}{6pt plus 2pt minus 2pt}
+% \setlength{\abovecaptionskip}{4pt}
+% \setlength{\belowcaptionskip}{2pt}
 
 % ---- Header ----
 \pagestyle{fancy}
@@ -68,9 +73,7 @@
 
 \begin{document}
 
-\twocolumn[
-  \maketitle
-  \vspace{-0.4cm}
+\maketitle
 
   % ---- Structured Abstract (Bioinformatics format) ----
   \begin{center}
@@ -112,7 +115,6 @@
   }
   \end{center}
   \vspace{0.5cm}
-]
 
 % ---- Main text ----
 \input{sections/introduction}
@@ -149,9 +151,9 @@ HySonLab cluster.
 This work was supported by [funding information to be added].
 
 % ---- References ----
-\balance
-\footnotesize
-\setlength{\bibsep}{1pt plus 0.5pt}
+% \balance  % two-col only
+\small
+% \setlength{\bibsep}{1pt plus 0.5pt}  % tight spacing for two-col only
 \bibliographystyle{plainnat}
 \bibliography{references}
 
