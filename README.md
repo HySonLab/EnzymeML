@@ -210,18 +210,6 @@ ruff check .
 
 ## Citation
 
-If you use EnzymeForge or MechSplit in your work, please cite:
-
-```bibtex
-@article{le2026enzymeforge,
-  title={EnzymeForge: Mechanism-grounded evaluation and active-site-aware
-         multimodal fusion for enzyme function prediction},
-  author={Le, Han Hoang Ngoc and Nguyen, Hieu Van and Hy Truong, Son},
-  journal={Bioinformatics},
-  year={2026}
-}
-```
-
 ## License
 
 [To be added]
