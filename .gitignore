@@ -23,7 +23,6 @@ logs/
 enzymeforge/runs/
 new_enzyme_function_prediction/runs/
 new_enzyme_function_prediction/logs/
-autoresearch/run.log
 *.log
 
 # Scratch / temp files
@@ -31,8 +30,13 @@ autoresearch/run.log
 *.swp
 *.swo
 *~
-new-28245.fasta
-embedding_log.txt
+
+# LaTeX temp files
+*.aux
+*.out
+*.bbl
+*.blg
+texput.log
 
 # Environment & IDE
 venv/
@@ -42,6 +46,9 @@ venv/
 node_modules/
 .claude/settings.json
 uv.lock
+.ruff_cache/
+.pytest_cache/
+docs/
 
 # Claude Code artifacts
 .agents/
@@ -55,6 +62,9 @@ skills-lock.json
 
 # Vendored external repos
 baselines/GraphEC/
+AutoResearchClaw/
+research_code/
+autoresearch/
 
 # Personal planning docs
 EnzymeForge_Q1_Paper_Plan.md
@@ -86,3 +96,18 @@ checkpoint_resume.pt
 *.ckpt
 reports/graphec_mechsplit/models/
 reports/graphec_mechsplit/active_sites.pkl
+
+# Paper build outputs (regenerable)
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.out
+paper/*.pdf
+paper/*.docx
+main.docx
+main_formatted.docx
+paper_overleaf.zip
+
+# Reviewer experiment results (regenerable from scripts)
+reports/reviewer_experiments/
+reports/reproduction/
