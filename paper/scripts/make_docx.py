@@ -202,7 +202,7 @@ add_fig(
 )
 
 add_fig(
-    "figures/clean_collapse_0508.png",
+    "figures/clean_collapse.png",
     "Figure 2. CLEAN collapses under mechanism-aware evaluation. "
     "acc_L1 drops from 0.955 to 0.411 on MechSplit.",
     10,
@@ -218,12 +218,13 @@ add_tbl(
         ["CLEAN", ".490", ".332", "\u2014", ".955", ".950"],
         ["GraphEC (5-fold)", ".320", ".285", ".941", ".749", "\u2014"],
         ["", "", "", "", "", ""],
-        ["EF baseline", ".462", ".440", "\u2014", ".939", ".931"],
-        ["EF + G + FA", ".527", ".497", ".942", ".959", ".948"],
-        ["EF + G + AR", ".519", ".500", ".939", ".965", ".974"],
-        ["EF + G + AR + FA", ".495", ".495", ".944", ".974", ".973"],
+        ["EF baseline", ".466\u00b1.011", ".453\u00b1.023", "\u2014", ".930\u00b1.010", ".921\u00b1.020"],
+        ["EF + G + FA", ".503\u00b1.024", ".488\u00b1.009", ".944\u00b1.005", ".948\u00b1.019", ".927\u00b1.040"],
+        ["EF + G + AR", ".504\u00b1.015", ".492\u00b1.009", ".942\u00b1.003", ".965\u00b1.005", ".969\u00b1.012"],
+        ["EF + G + AR + FA", ".511\u00b1.015", ".496\u00b1.016", ".944\u00b1.002", ".972\u00b1.007", ".974\u00b1.011"],
     ],
-    "Table 1. Standard split (541 test, 5,106 EC). G=gated, FA=ForgeAS, AR=autoregressive.",
+    "Table 1. Standard split (541 test, 5,106 EC). G=gated, FA=ForgeAS, AR=autoregressive. "
+    "EF rows are mean\u00b1std over 3 seeds (42, 43, 44); CLEAN and GraphEC are single runs.",
 )
 
 add_tbl(
@@ -231,28 +232,30 @@ add_tbl(
     [
         ["CLEAN", ".411", ".202", ".108", ".350", ".085", ".038"],
         ["", "", "", "", "", "", ""],
-        ["EF baseline", ".384", ".217", ".130", ".359", ".102", ".071"],
-        ["EF + AR", ".457", ".253", ".135", ".429", ".135", ".079"],
-        ["EF + AR + FA(sc)", ".484", ".288", ".159", ".455", ".146", ".083"],
-        ["EF + G + FA", ".433", ".266", ".169", ".434", ".134", ".092"],
+        ["EF baseline", ".395±.013", ".194±.024", ".121±.015", ".346±.011", ".098±.004", ".073±.002"],
+        ["EF + AR", ".453±.029", ".260±.019", ".140±.012", ".428±.015", ".139±.006", ".078±.008"],
+        ["EF + AR + FA(sc)", ".481±.021", ".274±.015", ".135±.021", ".428±.034", ".130±.015", ".074±.011"],
+        ["EF + G + FA", ".412±.019", ".229±.033", ".135±.029", ".376±.057", ".114±.025", ".076±.014"],
     ],
-    "Table 2. MechSplit (6,309 test, 0% EC overlap). FA(sc)=scalar ForgeAS.",
+    "Table 2. MechSplit (6,309 test, 0% EC overlap). FA(sc)=scalar ForgeAS. "
+    "EF rows are mean±std over 3 seeds (42, 43, 44); CLEAN is a single run.",
 )
 
 add_tbl(
     ["Comparison", "Factor", "\u0394L1", "\u0394L2", "\u0394L3"],
     [
-        ["+ AR vs. base", "AR head", "+7.3", "+3.6", "+0.6"],
-        ["+ AR+FA vs. +AR", "ForgeAS(sc)", "+2.7", "+3.5", "+2.4"],
-        ["+ G+FA vs. +G", "ForgeAS(full)", "+0.4", "+6.7", "+6.2"],
-        ["+ G vs. base", "Gated fusion", "+4.5", "-1.8", "-2.3"],
+        ["+ AR vs. base", "AR head", "+5.8", "+6.6", "+1.8"],
+        ["+ AR+FA vs. +AR", "ForgeAS(sc)", "+2.8", "+1.3", "-0.5"],
+        ["+ G+FA vs. +G", "ForgeAS(full)", "-2.5", "-0.3", "+1.0"],
+        ["+ G vs. base", "Gated fusion", "+4.2", "+3.9", "+0.4"],
     ],
-    "Table 3. Component ablation on MechSplit. \u0394 in percentage points.",
+    "Table 3. Component ablation on MechSplit. \u0394 in percentage points, "
+    "computed from 3-seed (42, 43, 44) mean accuracies.",
 )
 
 add_fig(
-    "figures/improvement_waterfall_0508.png",
-    "Figure 3. Component contribution waterfall on MechSplit f1_L1.",
+    "figures/improvement_waterfall.png",
+    "Figure 3. Component contribution waterfall on MechSplit acc_L1.",
     10,
 )
 
