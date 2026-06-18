@@ -1,0 +1,22 @@
+% Standalone wrapper to render the DETAILED TikZ architecture (Fig S1) as a
+% raster PNG for the editable DOCX. Compile from the paper/ directory:
+%   pdflatex scripts/detarch_standalone.tex
+% Preamble mirrors supplementary.tex (colours + tikz libraries).
+\documentclass{article}
+\usepackage[paperwidth=44cm,paperheight=30cm,margin=1cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows,fit,backgrounds,calc}
+\definecolor{inC}{HTML}{10B981}
+\definecolor{enC}{HTML}{2563EB}
+\definecolor{fuC}{HTML}{7C3AED}
+\definecolor{ouC}{HTML}{EA580C}
+\definecolor{arC}{HTML}{1F2937}
+\pagestyle{empty}
+\begin{document}
+\noindent\input{sections/detailed_architecture_tikz}
+\end{document}
