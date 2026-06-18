@@ -7,11 +7,12 @@ succeed through motif memorisation. MechSplit, our mechanism-aware splitting
 protocol, exposes a
 54\,pp drop in CLEAN's L1 accuracy, and the four-stream EnzymeForge model
 recovers much of this gap through cofactor encoding, active-site features,
-and hierarchical prediction. The combination of the autoregressive EC head
-($+$7.3\,pp at L1) and ForgeAS scalar features ($+$2.7\,pp additional)
-yields the best MechSplit performance (acc$_{\text{L1}}$\,=\,0.484),
-while gated fusion with full ForgeAS features excels at finer-grained
-levels (acc$_{\text{L3}}$\,=\,0.169).
+and hierarchical prediction. Component isolation
+(Table~\ref{tab:ablation}, 3-seed means) shows the autoregressive EC head
+is the dominant contributor (largest gains at both L1 and L2), with gated
+fusion and ForgeAS scalar features adding complementary L1 improvements;
+together they yield the best MechSplit acc$_{\text{L1}}$ (0.481, 3-seed
+mean).
 
 % --- Paragraph 2: Implications for the field ---
 These results have two practical implications. First, the community should

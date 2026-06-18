@@ -63,13 +63,18 @@ per protein at inference, whereas the current design runs ProtTrans
 once plus loads cached ForgeAS features.
 
 \textbf{Sequence stream.} Residue-level embeddings from a frozen
-ProtTrans~\cite{elnaggar2022prottrans} ($\mathbb{R}^{L \times 1024}$) are
-projected and mean-pooled:
+ProtTrans~\cite{elnaggar2022prottrans}
+($\mathbf{E}_{\text{seq}} \in \mathbb{R}^{L \times 1024}$) are linearly
+projected and LayerNorm-normalised \emph{per residue} (no pooling at this
+stage):
 \begin{equation}
-  \mathbf{s} = \text{MeanPool}\bigl(\text{LN}(\mathbf{W}_s \mathbf{E}_{\text{seq}} + \mathbf{b}_s)\bigr) \in \mathbb{R}^{d}
+  \mathbf{H}_s = \text{LN}\bigl(\mathbf{E}_{\text{seq}}\mathbf{W}_s^\top + \mathbf{b}_s\bigr) \in \mathbb{R}^{L \times d}
   \label{eq:seq}
 \end{equation}
-where $d = 256$ and LN denotes LayerNorm applied per-branch before fusion.
+where $d = 256$. All four branches stay at residue resolution
+($\mathbb{R}^{L \times d}$) until a single attention-pooling step
+\emph{after} fusion (Eq.~\ref{eq:pool}); LN is applied per branch to
+equalise the heterogeneous modality magnitudes.
 
 \textbf{Structure stream.} Backbone coordinates are obtained from
 AlphaFold DB~\cite{jumper2021alphafold}, which covers 99.6\% of our
@@ -82,71 +87,78 @@ generating ESMFold structures for all 541~test proteins during the
 GraphEC comparison (Section~\ref{sec:main_results}) and confirmed
 that GearNet performs comparably on ESMFold-predicted and
 AlphaFold-predicted structures.
-A GearNet~\cite{zhang2023protein} encoder (Edge Message Passing, 1 layer)
-operates on the protein contact graph
-($\text{C}\alpha$ distance $< 10$\,\AA):
+Backbone coordinates $\mathbf{X} \in \mathbb{R}^{L \times 5 \times 3}$
+(five backbone atoms per residue) are flattened to $\mathbb{R}^{L \times 15}$,
+linearly projected to $d$, and passed through a
+GearNet~\cite{zhang2023protein} encoder---one GRU-gated message-passing
+step with a residual connection and LayerNorm---on the C$\alpha$ contact
+graph (distance $< 10$\,\AA, adjacency $\mathbf{A}$):
 \begin{equation}
-  \mathbf{g} = \text{LN}\bigl(\text{GearNet}(\mathbf{X}_{\text{CA}}, \mathcal{E})\bigr) \in \mathbb{R}^{d}
+  \mathbf{H}_g = \text{LN}\bigl(\text{GearNet}(\mathbf{X}\mathbf{W}_x^\top,\; \mathbf{A})\bigr) \in \mathbb{R}^{L \times d}
   \label{eq:struct}
 \end{equation}
-where $\mathbf{X}_{\text{CA}} \in \mathbb{R}^{L \times 3}$ are C$\alpha$
-coordinates and $\mathcal{E}$ is the radius-based edge set.
+The structure stream therefore also remains at residue resolution.
 
-\textbf{Cofactor stream.} The 21-dimensional cofactor descriptor is
-projected through a two-layer MLP:
+\textbf{Cofactor stream.} The 21-dimensional per-residue cofactor
+descriptor is projected through a two-layer MLP:
 \begin{equation}
-  \mathbf{c} = \text{LN}\bigl(\text{MLP}(\mathbf{v}_{\text{cof}})\bigr) \in \mathbb{R}^{d}
+  \mathbf{H}_c = \text{LN}\bigl(\text{MLP}(\mathbf{V}_{\text{cof}})\bigr) \in \mathbb{R}^{L \times d}
   \label{eq:cof}
 \end{equation}
 
-\textbf{Active-site stream (ForgeAS).} Per-residue catalytic features
-from ForgeAS (Section~\ref{sec:forgeas}) are projected and mean-pooled:
+\textbf{Active-site stream (ForgeAS).} The per-residue ForgeAS features
+$\mathbf{F}_{\text{AS}} \in \mathbb{R}^{L \times 130}$
+(Section~\ref{sec:forgeas}) are split into the two scalar channels
+$\mathbf{F}^{\text{sc}} \in \mathbb{R}^{L \times 2}$ (calibrated catalytic
+probability and uncertainty) and the 128-d embedding
+$\mathbf{F}^{\text{emb}} \in \mathbb{R}^{L \times 128}$. Each is projected
+by a \emph{separate} linear map and the two are summed before LayerNorm,
+avoiding the ${\sim}$75:1 magnitude ratio that a single shared projection
+would impose:
 \begin{equation}
-  \mathbf{a} = \text{MeanPool}\bigl(\text{LN}(\mathbf{W}_a \mathbf{F}_{\text{AS}} + \mathbf{b}_a)\bigr) \in \mathbb{R}^{d}
+  \mathbf{H}_a = \text{LN}\bigl(\mathbf{F}^{\text{sc}}\mathbf{W}_{\text{sc}}^\top + \mathbf{F}^{\text{emb}}\mathbf{W}_{\text{emb}}^\top\bigr) \in \mathbb{R}^{L \times d}
   \label{eq:forgeas_proj}
 \end{equation}
-where $\mathbf{F}_{\text{AS}} \in \mathbb{R}^{L \times 130}$ comprises a
-128-d EC-contrastive embedding, a calibrated catalytic probability, and an
-uncertainty estimate per residue.
+where $\mathbf{F}_{\text{AS}}$ comprises a 128-d EC-contrastive embedding,
+a calibrated catalytic probability, and an uncertainty estimate per
+residue.
 
 % =====================================================================
 \subsection{BridgeNetQuad: gated cross-attention fusion}
 \label{sec:bridgenet}
 % =====================================================================
 
-The four branch tokens $\mathbf{h}_1{=}\mathbf{s},\;
-\mathbf{h}_2{=}\mathbf{g},\;\mathbf{h}_3{=}\mathbf{c},\;
-\mathbf{h}_4{=}\mathbf{a}$ are fused via gated cross-attention.
-In the \emph{concat} variant, the tokens are simply concatenated and
-projected:
+The four branch tokens $\mathbf{H}_1{=}\mathbf{H}_s,\;
+\mathbf{H}_2{=}\mathbf{H}_g,\;\mathbf{H}_3{=}\mathbf{H}_c,\;
+\mathbf{H}_4{=}\mathbf{H}_a$ (each $\mathbb{R}^{L\times d}$) are fused
+\emph{per residue}. In the \emph{concat} variant the tokens are
+concatenated and passed through a two-layer MLP:
 \begin{equation}
-  \mathbf{z}_{\text{concat}} = \mathbf{W}_f [\mathbf{h}_1; \mathbf{h}_2; \mathbf{h}_3; \mathbf{h}_4] + \mathbf{b}_f
+  \tilde{\mathbf{Z}} = \text{MLP}\bigl([\mathbf{H}_1; \mathbf{H}_2; \mathbf{H}_3; \mathbf{H}_4]\bigr) \in \mathbb{R}^{L\times d}
   \label{eq:concat}
 \end{equation}
-
-In the \emph{gated} variant, each modality receives a learned scalar gate:
+In the \emph{gated} variant a small MLP scores the concatenated tokens and
+a per-residue softmax distribution over the four branches combines them by
+a weighted sum, followed by an output projection and LayerNorm:
 \begin{equation}
-  \alpha_i = \sigma\!\bigl(\mathbf{w}_i^\top \mathbf{h}_i + b_i\bigr),
-  \quad i \in \{1,2,3,4\}
-  \label{eq:gate}
-\end{equation}
-\begin{equation}
-  \mathbf{z}_{\text{gated}} = \mathbf{W}_f [\alpha_1 \mathbf{h}_1;\;
-    \alpha_2 \mathbf{h}_2;\;
-    \alpha_3 \mathbf{h}_3;\;
-    \alpha_4 \mathbf{h}_4] + \mathbf{b}_f
+  \boldsymbol{\pi} = \mathrm{softmax}\bigl(\text{MLP}([\mathbf{H}_1;\dots;\mathbf{H}_4])\bigr) \in \mathbb{R}^{L\times 4},
+  \qquad
+  \tilde{\mathbf{Z}} = \text{LN}\Bigl(\text{FFN}\bigl(\textstyle\sum_{i=1}^{4}\pi_i\,\mathbf{H}_i\bigr)\Bigr)
   \label{eq:gated}
 \end{equation}
-where $\sigma$ is the sigmoid function. The gates allow the model to
-suppress uninformative modalities on a per-protein basis---for example,
-downweighting the cofactor stream when no AlphaFill annotation exists.
+Unlike independent per-modality sigmoids, this softmax \emph{reallocates}
+weight across modalities at each position---for example downweighting the
+cofactor branch where no AlphaFill annotation exists.
 
-The fused representation is refined by a transformer encoder layer
-(4-head self-attention, $d{=}256$) and aggregated via attention pooling:
+The fused tokens are refined by a transformer encoder layer (4-head
+self-attention, $d{=}256$) and then reduced to a single protein vector by
+a learned-query attention-pooling step (Set-Transformer PMA):
 \begin{equation}
-  \mathbf{z} = \sum_{i} \text{softmax}\bigl(\mathbf{w}_p^\top \mathbf{z}_i\bigr) \cdot \mathbf{z}_i
+  \mathbf{z} = \text{AttnPool}_{\mathbf{q}}\bigl(\text{TransformerEnc}(\tilde{\mathbf{Z}})\bigr) \in \mathbb{R}^{d}
   \label{eq:pool}
 \end{equation}
+This learned-query pooling is the only sequence-reduction operation in the
+network.
 
 % =====================================================================
 \subsection{ForgeAS active-site predictor}
@@ -197,17 +209,26 @@ in training.
 \subsection{Autoregressive EC head}
 % =====================================================================
 
-The optional AR head predicts EC levels sequentially, conditioning each
-level on the previous prediction:
+The optional AR head replaces the flat classifier with a hierarchy-aware
+predictor that runs two parallel flows from the pooled vector $\mathbf{z}$.
+The \emph{local} flow predicts the EC hierarchy as a parent-conditioned
+cascade,
 \begin{equation}
   p(\text{EC}) = p(l_1 \mid \mathbf{z}) \prod_{k=2}^{4}
-    p(l_k \mid l_{k-1}, \mathbf{z})
+    p(l_k \mid l_{k-1}, \mathbf{z}),
   \label{eq:ar}
 \end{equation}
-where each $p(l_k \mid \cdot)$ is a separate linear classifier. This
-factorisation enables meaningful coarse-level predictions even when the
-exact 4-digit EC number is unseen in training, which is critical for
-MechSplit.
+where the level-$k$ head ($k\!\ge\!2$) takes $\mathbf{z}$ concatenated with
+a 64-d embedding of the predicted parent $l_{k-1}$ and masks out children
+that are invalid under the EC tree; teacher forcing is used during
+training and greedy argmax at inference. A parallel \emph{global} flow
+predicts all four levels \emph{independently} from $\mathbf{z}$ via
+separate heads. The local flow yields the hierarchy-constrained
+prediction used for metrics, while the global flow supplies an
+always-finite auxiliary loss that guards against cascade error
+propagation. This hierarchical factorisation enables meaningful
+coarse-level predictions even when the exact 4-digit EC number is unseen
+in training, which is critical for MechSplit.
 
 % =====================================================================
 \subsection{Training objective}

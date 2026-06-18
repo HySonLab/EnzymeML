@@ -1,0 +1,295 @@
+"""Build editable DOCX with real text, embedded figure PNGs, and formatted tables."""
+import re
+import os
+from docx import Document
+from docx.shared import Pt, Cm, RGBColor
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.table import WD_TABLE_ALIGNMENT
+
+os.chdir(os.path.dirname(os.path.abspath(__file__)) + "/..")
+
+doc = Document()
+for s in doc.sections:
+    s.page_width = Cm(21.0)
+    s.page_height = Cm(29.7)
+    s.top_margin = Cm(2.54)
+    s.bottom_margin = Cm(2.54)
+    s.left_margin = Cm(2.54)
+    s.right_margin = Cm(2.54)
+
+sn = doc.styles["Normal"]
+sn.font.name = "Times New Roman"
+sn.font.size = Pt(11)
+sn.paragraph_format.line_spacing = 1.5
+sn.paragraph_format.space_after = Pt(6)
+
+
+def h1(t):
+    h = doc.add_heading(t, 1)
+    for r in h.runs:
+        r.font.color.rgb = RGBColor(0, 0, 0)
+        r.font.size = Pt(14)
+
+
+def h2(t):
+    h = doc.add_heading(t, 2)
+    for r in h.runs:
+        r.font.color.rgb = RGBColor(0, 0, 0)
+        r.font.size = Pt(12)
+
+
+def add_para(t, bold=False, italic=False, size=11, color=None, align=None):
+    pp = doc.add_paragraph()
+    if align:
+        pp.alignment = align
+    r = pp.add_run(t)
+    r.font.size = Pt(size)
+    r.bold = bold
+    r.italic = italic
+    if color:
+        r.font.color.rgb = color
+    return pp
+
+
+def add_fig(path, caption, w=14):
+    pp = doc.add_paragraph()
+    pp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    pp.add_run().add_picture(path, width=Cm(w))
+    cp = doc.add_paragraph()
+    cp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    cr = cp.add_run(caption)
+    cr.font.size = Pt(9)
+    cr.italic = True
+
+
+def add_tbl(hdrs, rows, caption=""):
+    if caption:
+        add_para(caption, bold=True, size=10)
+    t = doc.add_table(rows=1 + len(rows), cols=len(hdrs))
+    t.style = "Light Shading Accent 1"
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    for i, hd in enumerate(hdrs):
+        c = t.rows[0].cells[i]
+        c.text = hd
+        for pp in c.paragraphs:
+            for r in pp.runs:
+                r.bold = True
+                r.font.size = Pt(9)
+    for ri, row in enumerate(rows):
+        for ci, v in enumerate(row):
+            c = t.rows[ri + 1].cells[ci]
+            c.text = str(v)
+            for pp in c.paragraphs:
+                for r in pp.runs:
+                    r.font.size = Pt(9)
+    doc.add_paragraph()
+
+
+def strip_latex(t):
+    t = re.sub(r"(?<!\\)%.*?$", "", t, flags=re.MULTILINE)
+    for cmd in ["textbf", "textit", "emph", "texttt"]:
+        t = re.sub(rf"\\{cmd}\{{([^}}]+)\}}", r"\1", t)
+    t = re.sub(r"~?\\cite\{([^}]+)\}", r"[\1]", t)
+    t = re.sub(r"\\ref\{([^}]+)\}", r"[\1]", t)
+    t = re.sub(r"\\label\{[^}]+\}", "", t)
+    t = re.sub(r"\\url\{([^}]+)\}", r"\1", t)
+    t = t.replace("\\,", " ").replace("{,}", ",").replace("\\_", "_")
+    t = t.replace("\\&", "&").replace("\\%", "%").replace("$", "")
+    t = re.sub(r"\\[a-zA-Z]+\[[^\]]*\]\{([^}]*)\}", r"\1", t)
+    t = re.sub(r"\\[a-zA-Z]+\{([^}]*)\}", r"\1", t)
+    t = re.sub(r"\\[a-zA-Z]+", "", t)
+    t = t.replace("{", "").replace("}", "")
+    t = re.sub(r" +", " ", t)
+    return t.strip()
+
+
+def add_section_text(filepath):
+    with open(filepath) as f:
+        tex = f.read()
+    for env in ["figure\\*", "figure", "table", "equation", "align"]:
+        tex = re.sub(
+            rf"\\begin\{{{env}\}}.*?\\end\{{{env}\}}", "", tex, flags=re.DOTALL
+        )
+    tex = re.sub(
+        r"\\begin\{itemize\}(.*?)\\end\{itemize\}", r"\1", tex, flags=re.DOTALL
+    )
+    tex = re.sub(r"\\item\s*", "  - ", tex)
+    parts = re.split(r"\\subsection\*?\{([^}]+)\}", tex)
+    i = 0
+    while i < len(parts):
+        pt = parts[i].strip()
+        if not pt:
+            i += 1
+            continue
+        if i + 1 < len(parts) and len(pt) < 100 and "\n" not in pt:
+            h2(strip_latex(pt))
+            i += 1
+            continue
+        cl = strip_latex(pt)
+        if len(cl) < 5:
+            i += 1
+            continue
+        for pp in cl.split("\n\n"):
+            pp = pp.strip()
+            if pp and len(pp) > 5:
+                add_para(pp)
+        i += 1
+
+
+# ══════════════════════════════════════════════════════════════
+# TITLE
+# ══════════════════════════════════════════════════════════════
+tp = doc.add_paragraph()
+tp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+tr = tp.add_run(
+    "EnzymeForge: Mechanism-grounded evaluation and active-site-aware "
+    "multimodal fusion for enzyme function prediction"
+)
+tr.font.size = Pt(16)
+tr.bold = True
+
+ap = doc.add_paragraph()
+ap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+ap.add_run(
+    "Han Le Hoang Ngoc\u00b9, Hieu Nguyen Van\u00b9, Son Hy Truong\u00b9*"
+).font.size = Pt(11)
+ap2 = doc.add_paragraph()
+ap2.alignment = WD_ALIGN_PARAGRAPH.CENTER
+r2 = ap2.add_run("\u00b9HySonLab | *sonht@hcmiu.edu.vn")
+r2.font.size = Pt(10)
+r2.italic = True
+
+# ══════════════════════════════════════════════════════════════
+# ABSTRACT
+# ══════════════════════════════════════════════════════════════
+h1("Abstract")
+with open("main.tex") as f:
+    main = f.read()
+for label, pat in [
+    ("Motivation", r"Motivation:(.*?)Results:"),
+    ("Results", r"Results:(.*?)Availability and Implementation:"),
+    ("Availability", r"Availability and Implementation:(.*?)Contact:"),
+]:
+    m = re.search(pat, main, re.DOTALL)
+    if m:
+        pp = doc.add_paragraph()
+        rb = pp.add_run(f"{label}: ")
+        rb.bold = True
+        rb.font.size = Pt(10)
+        rt = pp.add_run(strip_latex(m.group(1)))
+        rt.font.size = Pt(10)
+
+# ══════════════════════════════════════════════════════════════
+# SECTIONS
+# ══════════════════════════════════════════════════════════════
+h1("1  Introduction")
+add_section_text("sections/introduction.tex")
+
+h1("2  Related Work")
+add_section_text("sections/related_work.tex")
+
+h1("3  Methods")
+add_section_text("sections/methods.tex")
+
+h1("4  Results")
+
+# Figures
+add_fig(
+    "figures/architecture_panels_for_docx.png",
+    "Figure 1. EnzymeForge architecture. "
+    "(a) Overall pipeline (b) BridgeNetQuad fusion & AR head (c) ForgeAS predictor.",
+    16,
+)
+
+add_fig(
+    "figures/clean_collapse_0508.png",
+    "Figure 2. CLEAN collapses under mechanism-aware evaluation. "
+    "acc_L1 drops from 0.955 to 0.411 on MechSplit.",
+    10,
+)
+
+# Results text
+add_section_text("sections/results.tex")
+
+# Tables
+add_tbl(
+    ["Model", "Acc", "mF1", "AUROC", "acc_L1", "f1_L1"],
+    [
+        ["CLEAN", ".490", ".332", "\u2014", ".955", ".950"],
+        ["GraphEC (5-fold)", ".320", ".285", ".941", ".749", "\u2014"],
+        ["", "", "", "", "", ""],
+        ["EF baseline", ".462", ".440", "\u2014", ".939", ".931"],
+        ["EF + G + FA", ".527", ".497", ".942", ".959", ".948"],
+        ["EF + G + AR", ".519", ".500", ".939", ".965", ".974"],
+        ["EF + G + AR + FA", ".495", ".495", ".944", ".974", ".973"],
+    ],
+    "Table 1. Standard split (541 test, 5,106 EC). G=gated, FA=ForgeAS, AR=autoregressive.",
+)
+
+add_tbl(
+    ["Model", "acc_L1", "acc_L2", "acc_L3", "f1_L1", "f1_L2", "f1_L3"],
+    [
+        ["CLEAN", ".411", ".202", ".108", ".350", ".085", ".038"],
+        ["", "", "", "", "", "", ""],
+        ["EF baseline", ".384", ".217", ".130", ".359", ".102", ".071"],
+        ["EF + AR", ".457", ".253", ".135", ".429", ".135", ".079"],
+        ["EF + AR + FA(sc)", ".484", ".288", ".159", ".455", ".146", ".083"],
+        ["EF + G + FA", ".433", ".266", ".169", ".434", ".134", ".092"],
+    ],
+    "Table 2. MechSplit (6,309 test, 0% EC overlap). FA(sc)=scalar ForgeAS.",
+)
+
+add_tbl(
+    ["Comparison", "Factor", "\u0394L1", "\u0394L2", "\u0394L3"],
+    [
+        ["+ AR vs. base", "AR head", "+7.3", "+3.6", "+0.6"],
+        ["+ AR+FA vs. +AR", "ForgeAS(sc)", "+2.7", "+3.5", "+2.4"],
+        ["+ G+FA vs. +G", "ForgeAS(full)", "+0.4", "+6.7", "+6.2"],
+        ["+ G vs. base", "Gated fusion", "+4.5", "-1.8", "-2.3"],
+    ],
+    "Table 3. Component ablation on MechSplit. \u0394 in percentage points.",
+)
+
+add_fig(
+    "figures/improvement_waterfall_0508.png",
+    "Figure 3. Component contribution waterfall on MechSplit f1_L1.",
+    10,
+)
+
+add_tbl(
+    ["EC", "Prot A", "Prot B", "ID (%)", "FA sim"],
+    [
+        ["3.2.1.17", "P05105", "P50717", "5.8", "0.999"],
+        ["3.2.2.6", "Q9MYW3", "Q9WV82", "7.0", "0.999"],
+        ["3.1.11.6", "Q5WF60", "B1YLQ2", "8.1", "0.999"],
+        ["4.6.1.1", "Q59685", "Q59119", "8.9", "0.999"],
+        ["4.6.1.24", "E3M3V1", "Q9TZQ3", "15.9", "0.987"],
+    ],
+    "Table 4. Convergent evolution pairs (<16% identity, same EC).",
+)
+
+h1("5  Discussion")
+add_section_text("sections/discussion.tex")
+
+h1("6  Data and Code Availability")
+add_para(
+    "All code, checkpoints, MechSplit splits, and ForgeAS features: "
+    "https://github.com/hanlehngoc080601/EnzymeForge"
+)
+
+h1("Author Contributions")
+add_para(
+    "H.L.H.N. conceived the project, designed MechSplit, implemented "
+    "EnzymeForge and ForgeAS, ran all experiments, wrote the manuscript. "
+    "H.N.V. and S.H.T. supervised and revised."
+)
+
+h1("Funding")
+add_para("[FUNDING INFORMATION TO BE ADDED]", bold=True, color=RGBColor(200, 0, 0))
+
+# Save
+out = "../paper_for_googledocs.docx"
+doc.save(out)
+wc = sum(len(pp.text.split()) for pp in doc.paragraphs if pp.text.strip())
+sz = os.path.getsize(out) / 1024
+print(f"Saved: {out} ({sz:.0f} KB, ~{wc} words)")

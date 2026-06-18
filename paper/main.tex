@@ -8,12 +8,22 @@
 % For submission: \usepackage[top=1.8cm,bottom=1.8cm,left=1.6cm,right=1.6cm]{geometry}
 \usepackage[top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.5cm]{geometry}
 \usepackage{graphicx}
+\usepackage{helvet}                          % Helvetica-like sans for diagrams
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows,fit,backgrounds,calc}
+\definecolor{inC}{HTML}{10B981}              % architecture-figure palette
+\definecolor{enC}{HTML}{2563EB}
+\definecolor{fuC}{HTML}{7C3AED}
+\definecolor{ouC}{HTML}{EA580C}
+\definecolor{arC}{HTML}{1F2937}
 \graphicspath{{figures/}}
 \usepackage{booktabs}
 \usepackage{amsmath,amssymb}
 \usepackage{xcolor}
 \usepackage{hyperref}
 \usepackage[numbers,sort&compress]{natbib}
+\usepackage{xr}                              % cross-references into supplementary
+\externaldocument{supplementary}
 \usepackage{caption}
 \usepackage{subcaption}
 \usepackage{multirow}
@@ -96,10 +106,10 @@
     cofactor descriptors through gated cross-attention, augmented by
     \textbf{ForgeAS}---a fourth-modality active-site predictor combining frozen
     ESM-2, a geometric GNN, and EC-contrastive pretraining.
-    On MechSplit, EnzymeForge achieves acc$_{\text{L1}}$\,=\,0.484 and
-    f1$_{\text{L1}}$\,=\,0.455, surpassing retrained CLEAN by $+$7.3\,pp and
-    $+$10.5\,pp respectively. On the standard CLEAN benchmark (5{,}106 EC
-    classes), EnzymeForge reaches 0.527 accuracy and 0.497 macro F1.
+    On MechSplit, EnzymeForge achieves acc$_{\text{L1}}$\,=\,0.481 and
+    f1$_{\text{L1}}$\,=\,0.428, surpassing retrained CLEAN by $+$7.0\,pp and
+    $+$7.8\,pp respectively. On the standard CLEAN benchmark (5{,}106 EC
+    classes), EnzymeForge reaches 0.511 accuracy and 0.496 macro F1.
     Convergent-evolution analysis confirms that ForgeAS assigns cosine
     similarity\,$>$\,0.98 to enzyme pairs sharing fewer than 16\% sequence
     identity but identical EC numbers.

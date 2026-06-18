@@ -1,0 +1,62 @@
+% EnzymeForge architecture — native TikZ (vector), exact to the implementation.
+% All four streams stay per-residue [L x 256]; gated fusion is a per-residue
+% softmax over branches (not sigmoid scalar gates); a single learned-query
+% attention pooling follows the transformer; the AR head has local + global flows.
+% Style: paper-illustration CVPR/NeurIPS spec. Colours/libraries from preamble.
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  >=stealth,
+  stream/.style={rounded corners=2pt, draw=inC!85, line width=1pt, fill=inC!10,
+                 align=center, text width=37mm, minimum height=14mm, inner sep=3pt},
+  frozenb/.style={draw=enC!90, fill=enC!16},
+  proc/.style={rounded corners=3pt, draw=fuC!85, line width=1.2pt, fill=fuC!10,
+               align=center, text width=34mm, minimum height=13mm, inner sep=4pt},
+  head/.style={rounded corners=2pt, draw=ouC!90, line width=1.1pt, fill=ouC!12,
+               align=center, text width=42mm, minimum height=12mm, inner sep=4pt},
+  ec/.style={rounded corners=2pt, draw=ouC!90, line width=0.9pt, fill=ouC!7,
+             align=center, minimum width=10mm, minimum height=6.5mm, font=\sffamily\scriptsize},
+  fa/.style={rounded corners=3pt, draw=enC!85, line width=1pt, fill=enC!7, dashed,
+             align=center, text width=104mm, minimum height=15mm, inner sep=5pt},
+  flow/.style={->, line width=1.2pt, draw=arC},
+  lbl/.style={font=\sffamily\scriptsize, text=arC, inner sep=1pt},
+]
+
+% ---- four per-residue streams ----
+\node[stream] (s1) at (0,5.0)  {\textbf{Sequence}\\ProtTrans \textit{(frozen)}\\Linear $1024{\to}256$ $+$ LN\\$\Rightarrow \mathbf{H}_s\!\in\!\mathbb{R}^{L\times256}$};
+\node[stream] (s2) at (0,3.2)  {\textbf{Structure}\\backbone $L{\times}5{\times}3$\\Linear $\to$ GearNet (GRU,1)$+$LN\\$\Rightarrow \mathbf{H}_g$};
+\node[stream] (s3) at (0,1.4)  {\textbf{Cofactor}\\AlphaFill $21$-d\\MLP $+$ LN\\$\Rightarrow \mathbf{H}_c$};
+\node[stream] (s4) at (0,-0.5) {\textbf{Active site} (ForgeAS)\\$[L{\times}130]$ split $2\,|\,128$\\Linear$+$Linear $+$ LN\\$\Rightarrow \mathbf{H}_a$};
+
+% ---- fusion (per-residue softmax over branches) ----
+\node[proc, text width=38mm, minimum height=30mm] (fuse) at (4.9,2.3)
+  {\textbf{BridgeNetQuad}\\(gated)\\[2pt]gate MLP $\to$ softmax\\$\boldsymbol{\pi}\!\in\!\mathbb{R}^{L\times4}$\\$\sum_i \pi_i \mathbf{H}_i$\\FFN $+$ LN\\$\Rightarrow [L{\times}256]$};
+
+% ---- transformer + pooling ----
+\node[proc] (tenc) at (8.6,3.4) {Transformer enc.\\4-head self-attn\\$[L{\times}256]$};
+\node[proc] (pool) at (8.6,1.0) {Attention pooling\\learned query, 4-head\\$\Rightarrow \mathbf{z}\!\in\!\mathbb{R}^{256}$};
+
+% ---- AR head: local cascade + global flow ----
+\node[head] (loc) at (13.0,3.7) {\textbf{AR head — local cascade}\\$l_1{\to}l_2|l_1{\to}l_3|l_2{\to}l_4|l_3$\\\textit{64-d parent embed, child-mask}};
+\node[head, fill=ouC!6] (glob) at (13.0,1.3) {global flow\\4 independent heads\\\textit{(auxiliary loss)}};
+\node[lbl] at (12.0,2.55) {prediction};
+\node[ec] (e1) at (11.0,-0.7) {3};
+\node[ec] (e2) at (12.3,-0.7) {3.2};
+\node[ec] (e3) at (13.6,-0.7) {3.2.1};
+\node[ec] (e4) at (15.1,-0.7) {3.2.1.17};
+
+% ---- ForgeAS detail (feeds the active-site stream) ----
+\node[fa] (fa) at (5.0,-2.9)
+  {\textbf{ForgeAS} \textit{(pretrained offline, cached)}\;\; \textbf{ESM-2 650M} \textit{(frozen)} $+$ 3-layer GATConv (28-d edges)\\
+   $+$ dual cross-attention $\Rightarrow [L{\times}130]$: 128-d embedding $\mathbf{e}_i$, calibrated prob.\ $\hat{p}_i$, uncertainty $\sigma_i$};
+
+% ---- arrows ----
+\foreach \i in {1,2,3,4} { \draw[flow] (s\i.east) -- (fuse.west); }
+\draw[flow] (fuse.east) |- (tenc.west);
+\draw[flow] (tenc.east) -- ++(0.5,0) |- (pool.east);
+\draw[flow] (pool.east) -- (loc.west);
+\draw[flow] (pool.east) -- (glob.west);
+\draw[flow] (loc.south) -- (e1.north);
+\draw[flow] (e1) -- (e2); \draw[flow] (e2) -- (e3); \draw[flow] (e3) -- (e4);
+\draw[flow] (fa.north -| s4.south) -- (s4.south);
+
+\end{tikzpicture}

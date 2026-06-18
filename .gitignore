@@ -104,6 +104,9 @@ paper/*.blg
 paper/*.out
 paper/*.pdf
 paper/*.docx
+# generated raster previews; vector PDFs are the source of truth
+paper/figures/*.png
+paper/paper_for_googledocs.docx
 main.docx
 main_formatted.docx
 paper_overleaf.zip

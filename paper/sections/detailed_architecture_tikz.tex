@@ -1,0 +1,71 @@
+% Detailed EnzymeForge architecture — native TikZ (vector), exact to the code.
+% Adds tensor shapes, parameter counts, frozen (blue) vs trainable colouring,
+% the per-residue softmax gating, the transformer+pooling, both heads, and the
+% full ForgeAS sub-pipeline. Palette/libraries declared in supplementary.tex.
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  >=stealth,
+  frozen/.style={rounded corners=2pt, draw=enC!90, line width=1.1pt, fill=enC!16,
+                 align=center, text width=30mm, minimum height=12mm, inner sep=3pt},
+  input/.style={rounded corners=2pt, draw=black!55, line width=0.9pt, fill=black!7,
+                align=center, text width=30mm, minimum height=11mm, inner sep=3pt},
+  train/.style={rounded corners=2pt, draw=inC!85, line width=1pt, fill=inC!10,
+                align=center, text width=33mm, minimum height=13mm, inner sep=3pt},
+  proc/.style={rounded corners=3pt, draw=fuC!85, line width=1.2pt, fill=fuC!10,
+               align=center, text width=34mm, minimum height=13mm, inner sep=4pt},
+  head/.style={rounded corners=2pt, draw=ouC!90, line width=1.1pt, fill=ouC!12,
+               align=center, text width=40mm, minimum height=12mm, inner sep=4pt},
+  fa/.style={rounded corners=3pt, draw=enC!85, line width=1pt, fill=enC!7, dashed,
+             align=center, text width=120mm, minimum height=20mm, inner sep=5pt},
+  flow/.style={->, line width=1.2pt, draw=arC},
+  lbl/.style={font=\sffamily\scriptsize, text=arC, inner sep=1pt},
+]
+
+% ---- frozen backbone / inputs ----
+\node[frozen] (pt)  at (0,5.7) {\textbf{ProtTrans}\\\textit{frozen, 562M}};
+\node[input]  (af)  at (0,3.9) {\textbf{AlphaFold}\\backbone $L{\times}5{\times}3$ $+$ C$\alpha$ edges};
+\node[input]  (cof) at (0,2.1) {\textbf{AlphaFill}\\cofactor $21$-d};
+
+% ---- trainable per-residue projections ----
+\node[train] (p1) at (3.9,5.7) {Seq.\ proj\\$1024{\to}256$ $+$ LN\\\textit{263K} $\Rightarrow \mathbf{H}_s$};
+\node[train] (p2) at (3.9,3.9) {flatten $15$ $\to$ Linear\\GearNet (GRU,1 step)$+$LN\\\textit{198K} $\Rightarrow \mathbf{H}_g$};
+\node[train] (p3) at (3.9,2.1) {Cofactor MLP\\$21{\to}256$ $+$ LN\\\textit{11K} $\Rightarrow \mathbf{H}_c$};
+\node[train] (p4) at (3.9,-0.4) {ForgeAS proj: split $2{\mid}128$\\Linear$+$Linear, sum, LN\\\textit{34K} $\Rightarrow \mathbf{H}_a$};
+
+% ---- fusion (per-residue softmax over branches) ----
+\node[proc, text width=37mm, minimum height=30mm] (fuse) at (7.7,2.6)
+  {\textbf{BridgeNetQuad} (gated)\\\textit{790K}\\[2pt]gate MLP $\to$ softmax\\$\boldsymbol{\pi}\!\in\!\mathbb{R}^{L\times4}$\\$\sum_i \pi_i\mathbf{H}_i$\\FFN $+$ LN\\$\Rightarrow [L{\times}256]$};
+
+% ---- transformer + pooling ----
+\node[proc] (tenc) at (11.4,4.0) {Transformer enc.\\4-head, $d{=}256$\\$[L{\times}256]$};
+\node[proc] (pool) at (11.4,1.4) {Attention pooling\\learned query, 4-head\\\textit{66K} $\Rightarrow \mathbf{z}\!\in\!\mathbb{R}^{256}$};
+
+% ---- heads ----
+\node[head] (clf) at (15.7,4.4) {EC classifier\\$256{\to}256{\to}5106$\\\textit{1.3M}};
+\node[head] (ar)  at (15.7,1.6) {AR head \textit{(210K)}\\local cascade (64-d parent\\embed, child-mask) $+$\\global flow (4 heads, aux)};
+
+% ---- ForgeAS detail (feeds p4) ----
+\node[fa] (fa) at (6.0,-3.1)
+  {\textbf{ForgeAS} \textit{(pretrained offline, cached)} \quad \textbf{ESM-2 650M} \textit{(frozen)} $\to$ Linear proj $\;+\;$ 3-layer GATConv on protein graph,
+   28-d edges ($16$ RBF $+$ $4$ quaternion $+$ $8$ seq-sep), residual$+$LN\\
+   $\to$ dual cross-attention (MHA$+$FFN) $\to$ Linear$({\cdot},128)+$LN$+$L2-norm; heads: catalytic $\mathrm{Linear}(128,1)$,
+   EC-contrastive $\to 64$, MLM $\to 20$, MC-dropout $\sigma$ $\;\Rightarrow\; [L{\times}130]$};
+
+% ---- legend ----
+\node[draw=black!40, rounded corners=2pt, fill=white, align=left, inner sep=4pt,
+      font=\sffamily\scriptsize] at (14.6,6.4)
+  {\textcolor{enC}{$\blacksquare$}\, frozen backbone \quad total trainable $\approx$ 2.2M};
+
+% ---- arrows with tensor shapes ----
+\draw[flow] (pt)  -- (p1) node[lbl,midway,above] {$L{\times}1024$};
+\draw[flow] (af)  -- (p2) node[lbl,midway,above] {$L{\times}5{\times}3$};
+\draw[flow] (cof) -- (p3) node[lbl,midway,above] {$21$};
+\draw[flow] (fa.north -| p4.south) -- (p4.south) node[lbl,midway,right] {$L{\times}130$};
+
+\foreach \i in {1,2,3,4} { \draw[flow] (p\i.east) -- (fuse.west); }
+\draw[flow] (fuse.east) |- (tenc.west);
+\draw[flow] (tenc.east) -- ++(0.4,0) |- (pool.east);
+\draw[flow] (pool.east) -- (clf.west);
+\draw[flow] (pool.east) -- (ar.west);
+
+\end{tikzpicture}

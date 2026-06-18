@@ -72,61 +72,60 @@ ax.text(0, 10.2, '(a) Overall pipeline', fontsize=9, fontweight='bold')
 
 bw, bh = 1.6, 0.5
 cx = [1, 3, 5, 7]  # 4 columns
-labels = ['ProtTrans\n[B,L,1024]', 'GearNet\n[B,L,5,3]', 'AlphaFill\n[B,21]', 'ForgeAS\n[B,L,130]']
+labels = ['Seq. embed.\n[B, L, 1280]', 'Backbone\n[B, L, 5, 3]', 'Cofactor\n[B, L, 21]', 'ForgeAS\n[B, L, 130]']
 colors = [C['seq'], C['struct'], C['cof'], C['forgeas']]
 
 # Frozen backbones
 y = 9.5
-for i, (x, lab) in enumerate(zip(cx, ['ProtTrans', 'AlphaFold', 'AlphaFill', 'ESM-2'])):
-    box(ax, x, y, bw, 0.4, lab, C['frozen'], tc='#333', fs=5.5)
+for i, (x, lab) in enumerate(zip(cx, ['ESM-2\n(frozen)', 'AlphaFold', 'AlphaFill', 'ForgeAS\n(cached)'])):
+    box(ax, x, y, bw, 0.5, lab, C['frozen'], tc='#333', fs=5)
 
 # Input features
 y = 8.5
 for i, (x, lab, col) in enumerate(zip(cx, labels, colors)):
     box(ax, x, y, bw, bh, lab, col, fs=5)
-    arr(ax, x, 9.5-0.2, x, 8.5+bh/2)
+    arr(ax, x, 9.5-0.25, x, 8.5+bh/2)
 
 # Encoders
 y = 7.3
-enc_labels = ['Linear+LN\n→[B,256]', 'GearNet\n→[B,256]', 'MLP+LN\n→[B,256]', 'GNN+XAttn\n→[B,130]']
+enc_labels = ['Linear+LN\n→[B,L,256]', 'Proj+GearNet\n+LN→[B,L,256]', 'Linear+LN\n→[B,L,256]', 'Split proj\n+LN→[B,L,256]']
 for i, (x, lab, col) in enumerate(zip(cx, enc_labels, colors)):
     box(ax, x, y, bw, bh, lab, col, fs=5)
     arr(ax, x, 8.5-bh/2, x, 7.3+bh/2)
 
-# LN + Pool
-y = 6.2
-for i, (x, col) in enumerate(zip(cx, colors)):
-    box(ax, x, y, bw, 0.35, 'LN + Pool', col, fs=5, alpha=0.7)
-    arr(ax, x, 7.3-bh/2, x, 6.2+0.35/2)
-
-# Fusion
-y = 4.8
+# Fusion (encoders connect directly — no pooling before fusion in v2)
+y = 5.5
 for x in cx:
-    arr(ax, x, 6.2-0.35/2, 4, 4.8+0.35)
-box(ax, 4, 4.8, 3.5, 0.55, 'BridgeNetQuad\n(see panel b)', C['fusion'], fs=6)
+    arr(ax, x, 7.3-bh/2, 4, 5.5+0.35)
+box(ax, 4, 5.5, 3.5, 0.55, 'BridgeNetQuad\n(see panel b)', C['fusion'], fs=6)
 
-# Attention + Pool
-y = 3.6
-arr(ax, 4, 4.8-0.55/2, 4, 3.6+0.4/2)
-box(ax, 4, 3.6, 2.8, 0.4, 'CrossAttn + Pool → [B,256]', C['attn'], fs=5.5)
+# Cross-attention [B,L,256]
+y = 4.3
+arr(ax, 4, 5.5-0.55/2, 4, 4.3+0.4/2)
+box(ax, 4, 4.3, 2.8, 0.4, 'CrossAttn → [B,L,256]', C['attn'], fs=5.5)
+
+# Attention pooling [B,256]
+y = 3.3
+arr(ax, 4, 4.3-0.4/2, 4, 3.3+0.4/2)
+box(ax, 4, 3.3, 2.8, 0.4, 'Attn Pool → [B,256]', C['attn'], fs=5.5)
 
 # Classifiers
-y = 2.3
-arr(ax, 4, 3.6-0.4/2, 2.5, 2.3+0.4/2)
-arr(ax, 4, 3.6-0.4/2, 5.5, 2.3+0.4/2)
-box(ax, 2.5, 2.3, 2.0, 0.45, 'Flat Classifier\n256→5106', C['output'], fs=5.5)
-box(ax, 5.5, 2.3, 2.0, 0.45, 'AR EC Head\n(see panel b)', C['output'], fs=5.5)
-ax.text(4, 2.3, 'OR', ha='center', va='center', fontsize=7, fontweight='bold', color='#999')
+y = 2.1
+arr(ax, 4, 3.3-0.4/2, 2.5, 2.1+0.4/2)
+arr(ax, 4, 3.3-0.4/2, 5.5, 2.1+0.4/2)
+box(ax, 2.5, 2.1, 2.0, 0.45, 'Flat Classifier\n256→5106', C['output'], fs=5.5)
+box(ax, 5.5, 2.1, 2.0, 0.45, 'AR EC Head\n(see panel b)', C['output'], fs=5.5)
+ax.text(4, 2.1, 'OR', ha='center', va='center', fontsize=7, fontweight='bold', color='#999')
 
 # Loss
-y = 1.2
-arr(ax, 2.5, 2.3-0.45/2, 2.5, 1.2+0.3/2)
-arr(ax, 5.5, 2.3-0.45/2, 5.5, 1.2+0.3/2)
-box(ax, 2.5, 1.2, 1.6, 0.3, 'Focal Loss', '#AA3333', fs=5.5)
-box(ax, 5.5, 1.2, 1.6, 0.3, 'Hier. Loss', '#AA3333', fs=5.5)
+y = 0.8
+arr(ax, 2.5, 2.1-0.45/2, 2.5, 0.8+0.3/2)
+arr(ax, 5.5, 2.1-0.45/2, 5.5, 0.8+0.3/2)
+box(ax, 2.5, 0.8, 1.6, 0.3, 'Focal Loss', '#AA3333', fs=5.5)
+box(ax, 5.5, 0.8, 1.6, 0.3, 'Hier. Loss', '#AA3333', fs=5.5)
 
-# Note about ESM-2
-ax.text(7, 5.8, 'ForgeAS features\nextracted offline\n(ESM-2 not used\nat inference)',
+# Note about ForgeAS caching
+ax.text(7, 6.5, 'ForgeAS features\nextracted offline\nand cached',
         ha='center', va='center', fontsize=4.5, color='#777', fontstyle='italic',
         bbox=dict(boxstyle='round,pad=0.3', facecolor='#f0f0f0', edgecolor='#ccc', lw=0.5))
 
@@ -147,20 +146,20 @@ tokens = [('s', C['seq'], 1.5), ('g', C['struct'], 3.2),
 for name, col, x in tokens:
     box(ax, x, y, 1.2, 0.4, f'h = {name}  ∈ ℝᵈ', col, fs=5.5)
 
-# Per-branch gating
+# Concat all tokens
 y = 8.1
 for name, col, x in tokens:
-    box(ax, x, y, 1.2, 0.5, f'αᵢ = σ(wᵢᵀhᵢ+bᵢ)\nαᵢ·hᵢ', C['gate'], fs=5, tc='white')
-    arr(ax, x, 9.2-0.4/2, x, 8.1+0.5/2)
+    arr(ax, x, 9.2-0.4/2, 4, 8.1+0.5/2)
 
-ax.text(8, 8.1, 'Learned\nper-sample\ngates\nαᵢ ∈ [0,1]', ha='center', va='center',
+box(ax, 4, 8.1, 4.5, 0.5, 'Concat [h₁; h₂; h₃; h₄]\nMLP → softmax gate  α ∈ Δ⁴', C['gate'], fs=5, tc='white')
+
+ax.text(8, 8.1, 'Learned\nper-position\nsoftmax gate\nΣαᵢ = 1', ha='center', va='center',
         fontsize=5, color=C['gate'], fontstyle='italic')
 
-# Concatenation
+# Weighted sum
 y = 6.8
-for _, _, x in tokens:
-    arr(ax, x, 8.1-0.5/2, 4, 6.8+0.4/2)
-box(ax, 4, 6.8, 4.5, 0.4, 'Concat [α₁h₁; α₂h₂; α₃h₃; α₄h₄]  →  Wf · [...] + bf', C['fusion'], fs=5)
+arr(ax, 4, 8.1-0.5/2, 4, 6.8+0.4/2)
+box(ax, 4, 6.8, 4.5, 0.4, 'Weighted sum  z = Σᵢ αᵢ·hᵢ  →  LN + MLP', C['fusion'], fs=5)
 
 # Transformer encoder
 y = 5.7
@@ -218,7 +217,7 @@ box(ax, 1.5, 2.2, 2.0, 0.45, 'Linear 1280→256', C['forgeas'], fs=5.5, alpha=0.
 arr(ax, 1.5, 3.2-0.5/2, 1.5, 2.2+0.45/2)
 
 # Structure input
-box(ax, 4.5, 4.2, 2.0, 0.5, '3D Coords\n[L, 3]', C['struct'], fs=5.5)
+box(ax, 4.5, 4.2, 2.3, 0.5, 'AlphaFold / ESMFold\n[L, 5, 3] → Cα [L, 3]', C['struct'], fs=5)
 
 # GNN
 box(ax, 4.5, 3.2, 2.0, 0.5, 'Geometric GNN\n3-layer GATConv', C['struct'], fs=5.5)

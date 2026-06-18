@@ -57,9 +57,12 @@ recovering substantial performance on MechSplit with the largest gains in
 cofactor-dependent classes.
 \textbf{Third}, we introduce \textbf{ForgeAS}, a fourth-modality
 active-site predictor that combines frozen ESM-2, a geometric GNN, and
-EC-contrastive pretraining to produce per-residue catalytic features,
-boosting MechSplit acc$_{\text{L1}}$ to 0.484---surpassing retrained
-CLEAN by $+$7.3\,pp.
+EC-contrastive pretraining to produce per-residue catalytic features. As
+scalar features, ForgeAS adds a modest further L1 gain on top of the
+autoregressive head ($+$2.8\,pp, 3-seed mean); its most distinctive
+property is that it assigns high similarity (cosine\,$>$\,0.98) to
+convergently evolved enzyme pairs sharing $<$16\% sequence identity,
+capturing catalytic mechanism beyond sequence homology.
 Together, these advances establish mechanism-aware evaluation and
 active-site-aware multimodal fusion as two complementary directions for
 reliable enzyme function prediction.

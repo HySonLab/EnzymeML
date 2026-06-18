@@ -5,6 +5,14 @@
 \usepackage{mathptmx}
 \usepackage[margin=2.5cm]{geometry}
 \usepackage{graphicx}
+\usepackage{helvet}                          % Helvetica-like sans for diagrams
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows,fit,backgrounds,calc}
+\definecolor{inC}{HTML}{10B981}              % architecture-figure palette
+\definecolor{enC}{HTML}{2563EB}
+\definecolor{fuC}{HTML}{7C3AED}
+\definecolor{ouC}{HTML}{EA580C}
+\definecolor{arC}{HTML}{1F2937}
 \graphicspath{{figures/}}
 \usepackage{booktabs}
 \usepackage{amsmath,amssymb}
@@ -126,11 +134,15 @@ vectors are max-pooled (effectively a multi-hot encoding).
 
 \begin{figure}[!ht]
   \centering
-  \includegraphics[width=\linewidth]{detailed_architecture_0508.png}
-  \caption{\textbf{Detailed EnzymeForge architecture.} The four
-  modality streams are fused via BridgeNetQuad with optional gating.
-  Frozen components (ESM-2, ProtTrans) are shown in blue. See
-  Fig.~2 in the main text for a comparison of all architecture variants.}
+  \resizebox{\linewidth}{!}{\input{sections/detailed_architecture_tikz}}
+  \caption{\textbf{Detailed EnzymeForge architecture.} The four modality
+  streams are projected to $d{=}256$ and fused via BridgeNetQuad with
+  optional per-modality gating, then refined by a 4-head self-attention
+  encoder and attention-pooled to $\mathbf{z}$, which feeds the EC
+  classifier and the optional autoregressive EC head. Frozen backbones
+  (ProtTrans; ESM-2 inside ForgeAS) are shown in blue; trainable
+  components are annotated with parameter counts (total ${\sim}$2.2M).
+  Tensor shapes are shown on the arrows.}
   \label{fig:supp_arch}
 \end{figure}
 
@@ -251,7 +263,10 @@ between Dirichlet-based uncertainty and 5{,}106-class focal loss.
 \begin{table}[!ht]
   \centering
   \caption{\textbf{Full standard-split ablation} (541 test proteins,
-  5{,}106 EC classes). Sorted by accuracy. Best per column in bold.}
+  5{,}106 EC classes). Sorted by accuracy. Best per column in bold.
+  Values are single-seed (seed-42) point estimates from the full sweep;
+  the four headline configurations are reported as 3-seed mean$\pm$std in
+  main-text Table~1.}
   \label{tab:supp_sweep_standard}
   \footnotesize
   \begin{tabular}{lccccc}
@@ -339,9 +354,10 @@ predictions from 5~fold models, whereas EnzymeForge uses a single model.
 
 On the full 541-protein test set (Table~1 in the main text), GraphEC
 achieves accuracy\,=\,0.320, macro~F1\,=\,0.285, AUROC\,=\,0.941, and
-acc$_{\text{L1}}$\,=\,0.749. EnzymeForge (gated + ForgeAS) surpasses
-GraphEC by $+$20.7\,pp accuracy (0.527 vs.\ 0.320) and $+$21.2\,pp
-macro~F1 (0.497 vs.\ 0.285). GraphEC's AUROC (0.941) is comparable to
+acc$_{\text{L1}}$\,=\,0.749. EnzymeForge's best configuration
+(EF\,+\,G\,+\,AR\,+\,FA) surpasses GraphEC by $+$19.1\,pp accuracy
+(0.511 vs.\ 0.320) and $+$21.1\,pp macro~F1 (0.496 vs.\ 0.285); these are
+3-seed means (main-text Table~1). GraphEC's AUROC (0.941) is comparable to
 EnzymeForge's (0.944), indicating similar ranking ability but
 substantially weaker calibration.
 
@@ -357,7 +373,9 @@ subset using our uniform evaluation protocol (argmax accuracy, macro~F1).
   \caption{\textbf{NEW-392 subset comparison} (matching GraphEC paper's
   test set). All methods evaluated using our uniform protocol. GraphEC
   paper-reported numbers use a different (threshold-based multi-label)
-  protocol and are not directly comparable.}
+  protocol and are not directly comparable. EnzymeForge values are
+  single-seed (seed-42); the multi-seed checkpoints were evaluated only on
+  the full 541-protein standard test set (main-text Table~1).}
   \label{tab:supp_new392}
   \small
   \begin{tabular}{lcccccc}
@@ -469,7 +487,7 @@ EnzymeForge's predictions.
   \centering
   \begin{subfigure}[b]{\linewidth}
     \centering
-    \includegraphics[width=\linewidth]{attn_P05105.png}
+    \includegraphics[width=\linewidth]{attn_P05105.pdf}
     \caption{P05105 (chicken c-type lysozyme, 139~aa). Catalytic
     residues at positions 50 and 68 (arrows) coincide with attention
     peaks.}
@@ -477,7 +495,7 @@ EnzymeForge's predictions.
   \vspace{0.3cm}
   \begin{subfigure}[b]{\linewidth}
     \centering
-    \includegraphics[width=\linewidth]{attn_P50717.png}
+    \includegraphics[width=\linewidth]{attn_P50717.pdf}
     \caption{P50717 (goose g-type lysozyme, 142~aa). Despite $<$6\%
     sequence identity with P05105, attention concentrates on the
     catalytic glutamate region.}
@@ -495,7 +513,7 @@ EnzymeForge's predictions.
 
 \begin{figure}[!ht]
   \centering
-  \includegraphics[width=\linewidth]{mechsplit_l1_heatmap.png}
+  \includegraphics[width=\linewidth]{mechsplit_l1_heatmap.pdf}
   \caption{\textbf{Per-EC-L1 hierarchical F1 on MechSplit.} Rows are
   ablation variants; columns are EC top-level classes. Darker colours
   indicate higher F1. The AR + ForgeAS scalar model excels on
@@ -511,7 +529,7 @@ EnzymeForge's predictions.
 
 \begin{figure}[!ht]
   \centering
-  \includegraphics[width=0.8\linewidth]{scatter_3_2_1_17.png}
+  \includegraphics[width=0.8\linewidth]{scatter_3_2_1_17.pdf}
   \caption{\textbf{Convergent evolution in lysozyme (EC~3.2.1.17).}
   Sequence identity vs.\ ForgeAS cosine similarity for all enzyme pairs
   in this EC class. Despite $<$6\% sequence identity, convergently

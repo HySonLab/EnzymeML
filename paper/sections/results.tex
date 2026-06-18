@@ -1,21 +1,24 @@
 % figure* must be defined BEFORE the page it should appear on
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=\textwidth]{architecture_panels.pdf}
+  \resizebox{\textwidth}{!}{\input{sections/architecture_tikz}}
   \caption{\textbf{EnzymeForge architecture.}
-  \textbf{(a)}~Overall pipeline: four input streams---sequence (ProtTrans),
-  structure (GearNet), cofactor (AlphaFill), and active site
-  (ForgeAS)---are projected to $d{=}256$, LayerNorm-normalised, and fused
-  via BridgeNetQuad. ForgeAS features are extracted offline; ESM-2 does
-  not run at inference.
-  \textbf{(b)}~BridgeNetQuad fusion: learned per-sample gates
-  $\alpha_i = \sigma(\mathbf{w}_i^\top \mathbf{h}_i + b_i)$ scale each
-  modality before concatenation and cross-attention. The autoregressive
-  EC head predicts levels sequentially
-  ($p(\text{EC}) = p(l_1|\mathbf{z}) \prod_k p(l_k|l_{k-1}, \mathbf{z})$).
-  \textbf{(c)}~ForgeAS: frozen ESM-2 and a geometric GNN are fused via
-  dual cross-attention; four heads produce the 130-d output per residue
-  ($[\mathbf{e}_i; \hat{p}_i^{\text{cal}}; \sigma_i]$).}
+  Four \emph{per-residue} streams---sequence (frozen ProtTrans), structure
+  (backbone coordinates $\to$ GearNet on the C$\alpha$ contact graph),
+  cofactor (AlphaFill 21-d), and active site (ForgeAS, whose 2 scalar
+  channels and 128-d embedding are projected separately)---are mapped to
+  $d{=}256$ and LayerNorm-normalised to tokens
+  $\mathbf{H}_1\dots\mathbf{H}_4\!\in\!\mathbb{R}^{L\times d}$. BridgeNetQuad
+  fuses them per residue; the gated variant scores the branches with a
+  small MLP, takes a per-residue softmax $\boldsymbol{\pi}\!\in\!\mathbb{R}^{L\times4}$,
+  and forms the weighted sum $\sum_i\pi_i\mathbf{H}_i$. A 4-head
+  self-attention encoder then refines the fused tokens, and a single
+  learned-query attention pooling produces $\mathbf{z}$. The autoregressive
+  head runs a parent-conditioned local cascade ($l_1{\to}l_4$, used for
+  prediction) alongside an independent global flow (auxiliary loss).
+  ForgeAS (frozen ESM-2 $+$ 3-layer GAT $+$ EC-contrastive pretraining) is
+  trained separately; its $[L{\times}130]$ features are cached, so ESM-2
+  does not run at inference.}
   \label{fig:architecture}
 \end{figure}
 
@@ -44,7 +47,7 @@ test share EC labels.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.75\textwidth]{clean_collapse_0508.png}
+  \includegraphics[width=0.95\textwidth]{clean_collapse.pdf}
   \caption{\textbf{CLEAN collapses under mechanism-aware evaluation.}
   Pretrained CLEAN (241K proteins, 100\% test EC coverage) achieves
   acc$_{\text{L1}}$\,=\,0.955, but when retrained on MechSplit with 0\%
@@ -107,14 +110,16 @@ features for all 541 test proteins so that GraphEC can be evaluated on the
 
 \paragraph{Standard split (541 test proteins, 5{,}106 EC classes).}
 Table~\ref{tab:standard} compares all methods on the same 541 test
-proteins. Even the EF baseline surpasses CLEAN on macro F1 (0.440 vs.\
-0.332, $+$10.8\,pp) and GraphEC on both accuracy and macro F1. Adding
-gated fusion and ForgeAS achieves 0.527~accuracy ($+$20.7\,pp over
-GraphEC) and 0.497~macro F1 ($+$21.2\,pp). GraphEC achieves comparable
-AUROC (0.941 vs.\ 0.944), indicating similar ranking ability but
-substantially weaker calibration and accuracy. The AR head provides the
-best macro F1 (0.500) and f1$_{\text{L1}}$ (0.974). Notably, EF is a
-single model while GraphEC averages 5 folds.
+proteins. Even the EF baseline surpasses CLEAN on macro F1 (0.453 vs.\
+0.332, $+$12.1\,pp) and GraphEC on both accuracy and macro F1. The full
+model (EF\,+\,G\,+\,AR\,+\,FA) achieves the best accuracy
+(0.511, $+$19.1\,pp over GraphEC) and macro F1 (0.496, $+$21.1\,pp).
+GraphEC achieves comparable AUROC (0.941 vs.\ 0.944), indicating similar
+ranking ability but substantially weaker calibration and accuracy. The
+AR head sharpens the L1 hierarchy---adding it lifts acc$_{\text{L1}}$ to
+0.965 and f1$_{\text{L1}}$ to 0.969---and combined with ForgeAS yields
+the best acc$_{\text{L1}}$ (0.972) and f1$_{\text{L1}}$ (0.974). Notably,
+EF is a single model while GraphEC averages 5 folds.
 
 \begin{table}[htbp]
   \centering
@@ -122,9 +127,12 @@ single model while GraphEC averages 5 folds.
   EC classes). All methods evaluated on the \emph{same} test set.
   GraphEC uses a 5-fold ensemble; all EF variants are single models.
   G\,=\,gated fusion, FA\,=\,ForgeAS, AR\,=\,autoregressive head.
-  Best in bold.}
+  EF variants are mean$\pm$std over 3 seeds (42, 43, 44); CLEAN and
+  GraphEC are single runs. Best EF mean in bold. EF baseline AUROC was not
+  logged by the canonical (seed-42) run and is omitted.}
   \label{tab:standard}
-  \small
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
   \begin{tabular}{lccccc}
     \toprule
     Model & Acc & mF1 & AUROC & acc$_{\text{L1}}$ & f1$_{\text{L1}}$ \\
@@ -132,18 +140,21 @@ single model while GraphEC averages 5 folds.
     CLEAN  & .490 & .332 & ---   & .955 & .950 \\
     GraphEC (5-fold)   & .320 & .285 & .941  & .749 & --- \\
     \midrule
-    EF baseline        & .462 & .440 & ---   & .939 & .931 \\
-    EF + G + FA        & \textbf{.527} & .497 & .942 & .959 & .948 \\
-    EF + G + AR        & .519 & \textbf{.500} & .939 & .965 & \textbf{.974} \\
-    EF + G + AR + FA   & .495 & .495 & \textbf{.944} & \textbf{.974} & .973 \\
+    EF baseline        & .466$\pm$.011 & .453$\pm$.023 & ---           & .930$\pm$.010 & .921$\pm$.020 \\
+    EF + G + FA        & .503$\pm$.024 & .488$\pm$.009 & \textbf{.944}$\pm$.005 & .948$\pm$.019 & .927$\pm$.040 \\
+    EF + G + AR        & .504$\pm$.015 & .492$\pm$.009 & .942$\pm$.003          & .965$\pm$.005 & .969$\pm$.012 \\
+    EF + G + AR + FA   & \textbf{.511}$\pm$.015 & \textbf{.496}$\pm$.016 & \textbf{.944}$\pm$.002 & \textbf{.972}$\pm$.007 & \textbf{.974}$\pm$.011 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
 \paragraph{MechSplit (6{,}309 test proteins, 0\% EC overlap).}
-EF with the AR head and ForgeAS scalar features achieves
-acc$_{\text{L1}}$\,=\,0.484 and f1$_{\text{L1}}$\,=\,0.455, surpassing
-retrained CLEAN by $+$7.3\,pp and $+$10.5\,pp respectively.
+EF with the AR head and ForgeAS scalar features achieves the best
+acc$_{\text{L1}}$\,=\,0.481 and f1$_{\text{L1}}$\,=\,0.428 (the latter
+tied with the AR head alone), surpassing retrained CLEAN by $+$7.0\,pp
+and $+$7.8\,pp respectively. The AR head alone is strongest at deeper
+levels (acc$_{\text{L3}}$\,=\,0.140, f1$_{\text{L2}}$\,=\,0.139,
+f1$_{\text{L3}}$\,=\,0.078).
 We also retrained GraphEC on MechSplit (5-fold); however, features could
 only be generated for 168 of 6{,}309 test proteins (2.7\%), precluding
 fair comparison. On this subset, GraphEC achieves
@@ -155,19 +166,22 @@ numbers are in Supplementary Section~S11.
   \caption{\textbf{MechSplit results} (6{,}309 test proteins, 0\% EC
   overlap). Exact-match accuracy is ${\sim}$0 by construction and omitted.
   G\,=\,gated fusion, FA\,=\,ForgeAS, AR\,=\,autoregressive head,
-  FA(sc)\,=\,scalar-only ForgeAS.}
+  FA(sc)\,=\,scalar-only ForgeAS. EF variants are mean$\pm$std over 3
+  seeds (42, 43, 44); CLEAN is a single run. Best EF mean in bold (ties
+  bolded jointly).}
   \label{tab:mechsplit}
-  \small
+  \footnotesize
+  \setlength{\tabcolsep}{3.5pt}
   \begin{tabular}{lcccccc}
     \toprule
     Model & \rotatebox{70}{acc$_{\text{L1}}$} & \rotatebox{70}{acc$_{\text{L2}}$} & \rotatebox{70}{acc$_{\text{L3}}$} & \rotatebox{70}{f1$_{\text{L1}}$} & \rotatebox{70}{f1$_{\text{L2}}$} & \rotatebox{70}{f1$_{\text{L3}}$} \\
     \midrule
     CLEAN              & .411 & .202 & .108 & .350 & .085 & .038 \\
     \midrule
-    EF baseline        & .384 & .217 & .130 & .359 & .102 & .071 \\
-    EF + AR            & .457 & .253 & .135 & .429 & .135 & .079 \\
-    EF + AR + FA(sc)   & \textbf{.484} & \textbf{.288} & .159 & \textbf{.455} & \textbf{.146} & .083 \\
-    EF + G + FA        & .433 & .266 & \textbf{.169} & .434 & .134 & \textbf{.092} \\
+    EF baseline        & .395$\pm$.013 & .194$\pm$.024 & .121$\pm$.015 & .346$\pm$.011 & .098$\pm$.004 & .073$\pm$.002 \\
+    EF + AR            & .453$\pm$.029 & .260$\pm$.019 & \textbf{.140}$\pm$.012 & \textbf{.428}$\pm$.015 & \textbf{.139}$\pm$.006 & \textbf{.078}$\pm$.008 \\
+    EF + AR + FA(sc)   & \textbf{.481}$\pm$.021 & \textbf{.274}$\pm$.015 & .135$\pm$.021 & \textbf{.428}$\pm$.034 & .130$\pm$.015 & .074$\pm$.011 \\
+    EF + G + FA        & .412$\pm$.019 & .229$\pm$.033 & .135$\pm$.029 & .376$\pm$.057 & .114$\pm$.025 & .076$\pm$.014 \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -179,45 +193,50 @@ numbers are in Supplementary Section~S11.
 
 To disentangle the contributions of each component, we compare matched
 row pairs on MechSplit where exactly one factor varies
-(Table~\ref{tab:ablation}, Fig.~\ref{fig:waterfall}).
+(Table~\ref{tab:ablation}, Fig.~\ref{fig:waterfall}); all deltas are
+computed from 3-seed mean accuracies.
 
-The AR head and ForgeAS features contribute complementary signals: the AR
-head provides the largest L1 gains ($+$7.3\,pp) by enabling hierarchical
-prediction, while ForgeAS features provide the largest L2/L3 gains
-(especially under gated fusion: $+$6.7\,pp at L2, $+$6.2\,pp at L3) by
-supplying catalytic residue information that disambiguates enzyme
-subfamilies.
+The autoregressive (AR) head is the dominant contributor, providing the
+largest gains at both L1 ($+$5.8\,pp) and L2 ($+$6.6\,pp) by enabling
+hierarchical prediction. Gated fusion adds broad, complementary gains
+($+$4.2\,pp at L1, $+$3.9\,pp at L2), and ForgeAS scalar features give a
+further L1 boost ($+$2.8\,pp) on top of the AR head.
 
-Gated fusion improves L1 ($+$4.5\,pp) but slightly hurts L2/L3 when
-ForgeAS is absent, suggesting the gate assigns nonzero weight to the
-uninformative zero-filled ForgeAS branch. When ForgeAS features are
-present, gated fusion amplifies their contribution dramatically.
+Averaged over three seeds, full ForgeAS features under gated fusion are
+approximately neutral on hierarchical accuracy ($-$2.5\,pp at L1,
+$-$0.3\,pp at L2, $+$1.0\,pp at L3): the large single-seed L2/L3 gains we
+had previously attributed to ForgeAS do not survive multi-seed averaging.
+The catalytic-residue signal still produces high ForgeAS similarity for
+convergent-evolution pairs (Table~\ref{tab:convergent}), but its aggregate
+effect on hierarchical accuracy is within seed-to-seed noise.
 
 \begin{table}[htbp]
   \centering
   \caption{\textbf{Component isolation on MechSplit.} Each row pair
   varies exactly one factor. $\Delta$ reports change in hierarchical
-  accuracy (pp).}
+  accuracy (pp), computed from 3-seed (42, 43, 44) mean accuracies.}
   \label{tab:ablation}
   \small
   \begin{tabular}{llrrr}
     \toprule
     Comparison & Factor & $\Delta$L1 & $\Delta$L2 & $\Delta$L3 \\
     \midrule
-    + AR vs.\ base         & AR head       & $+$7.3  & $+$3.6  & $+$0.6 \\
-    + AR+FA vs.\ +AR       & ForgeAS(sc)   & $+$2.7  & $+$3.5  & $+$2.4 \\
-    + G+FA vs.\ +G         & ForgeAS(full) & $+$0.4  & $+$6.7  & $+$6.2 \\
-    + G vs.\ base          & Gated fusion  & $+$4.5  & $-$1.8  & $-$2.3 \\
+    + AR vs.\ base         & AR head       & $+$5.8  & $+$6.6  & $+$1.8 \\
+    + AR+FA vs.\ +AR       & ForgeAS(sc)   & $+$2.8  & $+$1.3  & $-$0.5 \\
+    + G+FA vs.\ +G         & ForgeAS(full) & $-$2.5  & $-$0.3  & $+$1.0 \\
+    + G vs.\ base          & Gated fusion  & $+$4.2  & $+$3.9  & $+$0.4 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.75\textwidth]{improvement_waterfall_0508.png}
+  \includegraphics[width=0.75\textwidth]{improvement_waterfall.pdf}
   \caption{\textbf{Component contribution waterfall.} Cumulative
-  improvement in MechSplit acc$_{\text{L1}}$ as components are added
-  sequentially to the baseline.}
+  improvement in MechSplit acc$_{\text{L1}}$ along the best branch
+  (baseline $\to$ $+$AR head $\to$ $+$ForgeAS scalar); bars show
+  per-component gains and error bars the across-seed std (3 seeds). Full
+  component isolation is in Table~\ref{tab:ablation}.}
   \label{fig:waterfall}
 \end{figure}
 
