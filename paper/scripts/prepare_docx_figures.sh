@@ -1,26 +1,31 @@
 #!/usr/bin/env bash
-# Regenerate every raster PNG that the DOCX builders embed, from the current
+# Regenerate the raster PNGs that the DOCX builders embed, from the current
 # vector figures, so both editable DOCX pipelines stay in sync with the PDFs:
 #   - make_docx.py            (paper_for_googledocs.docx)
 #   - update_revised_docx.py  (EnzymeForge_revised.docx + supplementary)
 # Run from the paper/ directory. Requires pdftoppm, pdflatex, ImageMagick (convert).
+#
+# NOTE: Figure 1 (the multi-panel a/b/c architecture, architecture_panels_for_docx.png)
+# is NOT regenerated here — the current fig_architecture_panels.py output clips
+# interior text. The clean multi-panel image is kept as a preserved asset; the
+# _revised.docx leaves its original Fig 1 in place, and make_docx.py embeds the
+# preserved PNG. The main paper PDF uses the inline TikZ architecture instead.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Plot figures: rasterize the vector PDFs at 300 dpi.
+# Plot figures: rasterize the vector PDFs at 300 dpi (trim is safe for these —
+# they are saved with a tight bbox and a white margin).
 for f in clean_collapse improvement_waterfall attn_P05105 attn_P50717 \
          mechsplit_l1_heatmap scatter_3_2_1_17; do
-  pdftoppm -png -r 300 -singlefile "figures/${f}.pdf" "figures/${f}"
+  pdftoppm -png -r 300 -singlefile "figures/${f}.pdf" /tmp/_fig_raw
+  convert /tmp/_fig_raw.png -trim +repage "figures/${f}.png"
 done
 
-# TikZ architectures: compile each standalone wrapper, rasterize, auto-trim.
-render_tikz () {  # $1 = wrapper basename (in scripts/), $2 = output png basename
-  pdflatex -interaction=nonstopmode -halt-on-error "scripts/$1.tex" >/dev/null
-  pdftoppm -png -r 300 -singlefile "$1.pdf" /tmp/_tikz_raw
-  convert /tmp/_tikz_raw.png -trim +repage "figures/$2.png"
-  rm -f "$1.aux" "$1.log" "$1.pdf" /tmp/_tikz_raw.png
-}
-render_tikz arch_standalone    architecture_panels_for_docx      # main Fig 1
-render_tikz detarch_standalone detailed_architecture_for_docx    # supp Fig S1
+# Detailed architecture (Fig S1): compile the TikZ wrapper, rasterize, auto-trim.
+pdflatex -interaction=nonstopmode -halt-on-error scripts/detarch_standalone.tex >/dev/null
+pdftoppm -png -r 300 -singlefile detarch_standalone.pdf /tmp/_det_raw
+convert /tmp/_det_raw.png -trim +repage figures/detailed_architecture_for_docx.png
+rm -f detarch_standalone.aux detarch_standalone.log detarch_standalone.pdf \
+      /tmp/_fig_raw.png /tmp/_det_raw.png
 
-echo "docx figures regenerated (6 plots + 2 architectures)."
+echo "docx figures regenerated (6 plots + detailed-arch S1)."

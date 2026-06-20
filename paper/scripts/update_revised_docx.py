@@ -77,19 +77,13 @@ update_row(t3, "+ G vs. base",       ["Gated fusion",  "+4.2", "+3.9",      "+0.
 fill_placeholder(d.tables[0], "figures/clean_collapse.png", 12)        # Figure 2
 fill_placeholder(d.tables[4], "figures/improvement_waterfall.png", 12)  # Figure 3
 
-# --- Figure 1: replace stale 3-panel matplotlib image with current TikZ ---
-# the image lives in the empty paragraph just before the "Figure 1." caption
-for i, p in enumerate(d.paragraphs):
-    if p.text.startswith("Figure 1. EnzymeForge architecture"):
-        img_p = d.paragraphs[i - 1]
-        for r in list(img_p.runs):
-            r._element.getparent().remove(r._element)
-        img_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        img_p.add_run().add_picture("figures/architecture_panels_for_docx.png", width=Cm(16))
-        break
+# Figure 1 (the multi-panel (a)/(b)/(c) architecture image) is left UNTOUCHED:
+# the clean original in the docx matches its caption, and the current
+# architecture_panels.pdf clips interior text. The main paper PDF uses the
+# inline TikZ version instead.
 
 d.save("EnzymeForge_revised.docx")
-print("main: tables 1-3 refreshed; Fig 1 (TikZ) + Fig 2/3 embedded.")
+print("main: tables 1-3 refreshed; Fig 2/3 embedded (Fig 1 preserved).")
 
 # ════════════════════════════════════════════════════════════════════
 # SUPPLEMENTARY
