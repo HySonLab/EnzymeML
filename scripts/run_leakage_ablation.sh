@@ -21,14 +21,19 @@ else
         --epochs 10 --virtual-batch-size 8 --lr 1e-4 --seed 42 --device "$DEV"
 fi
 
-echo "=== [$(date)] Stage 2/4: extract ForgeAS features for MechSplit universe (32,232) ==="
-python -u -m new_enzyme_function_prediction.features.forgeas.extract \
-    --checkpoint enzymeforge/checkpoints/forgeas_noleak/forgeas_pretrained.pt \
-    --calibrator enzymeforge/checkpoints/forgeas_noleak/calibrator.pkl \
-    --uniprot-ids-file data/generated/forgeas_training/mechsplit_extract_ids.txt \
-    --esm-cache-dir data/generated/esm2_650m_pt \
-    --output-dir data/generated/forgeas_features_noleak \
-    --device "$DEV"
+NFEAT=$(find data/generated/forgeas_features_noleak -name '*.pt' 2>/dev/null | wc -l)
+if [[ "$NFEAT" -ge 32232 ]]; then
+    echo "=== [$(date)] Stage 2/4: SKIP ($NFEAT no-leak features already extracted) ==="
+else
+    echo "=== [$(date)] Stage 2/4: extract ForgeAS features for MechSplit universe (32,232) ==="
+    python -u -m new_enzyme_function_prediction.features.forgeas.extract \
+        --checkpoint enzymeforge/checkpoints/forgeas_noleak/forgeas_pretrained.pt \
+        --calibrator enzymeforge/checkpoints/forgeas_noleak/calibrator.pkl \
+        --uniprot-ids-file data/generated/forgeas_training/mechsplit_extract_ids.txt \
+        --esm-cache-dir data/generated/esm2_650m_pt \
+        --output-dir data/generated/forgeas_features_noleak \
+        --device "$DEV"
+fi
 
 echo "=== [$(date)] Stage 3/4: downstream ar_scalar_forgeas_noleak on MechSplit (seed 42) ==="
 python -u -m enzymeforge_v2.ablation.run_sweep --row ar_scalar_forgeas_noleak \

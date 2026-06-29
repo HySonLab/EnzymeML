@@ -105,6 +105,7 @@ ARTIFACT_PATHS: dict[str, str] = {
     ),
     "forgeas_main_features": "data/generated/forgeas_features",
     "forgeas_features": "data/generated/forgeas_features",
+    "forgeas_features_noleak": "data/generated/forgeas_features_noleak",
     "forgeas_features_det": "data/generated/forgeas_features_det",
     "forgeas_seq_only_checkpoint": (
         "enzymeforge/checkpoints/forgeas/forgeas_seq_only.pt"
