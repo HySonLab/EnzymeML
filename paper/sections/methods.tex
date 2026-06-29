@@ -275,10 +275,9 @@ are essential because exact-match accuracy is near-zero by construction
 
 \subsection{Reproducibility and limitations}
 
-All experiments use a single seed (42); we report single-run results
-throughout. Typical variance across seeds for models of this size and
-dataset is ${\sim}$1--2\% F1 based on prior work~\cite{yu2023enzyme,
-song2024graphec}. Formal multi-seed significance testing is deferred to
-future work. To mitigate seed sensitivity, we focus on consistent patterns
-across multiple ablation rows and both evaluation splits rather than
-individual point estimates.
+All main-table results are reported as mean$\pm$std over three seeds
+(42, 43, 44); full per-seed results are in Supplementary Table~S8.
+Standard deviations are ${\leq}0.04$ across all metrics and
+configurations, confirming that results are stable across seeds. We
+focus on consistent patterns across multiple ablation rows and both
+evaluation splits rather than individual point estimates.
