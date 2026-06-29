@@ -35,8 +35,10 @@ standard and mechanism-aware evaluation. CLEAN's pretrained model
 acc$_{\text{L1}}$\,=\,0.955 on standard splits, suggesting near-perfect
 coarse-level prediction.
 
-MechSplit eliminates this confound by enforcing 0\% EC overlap between
-train and test (Fig.~\ref{fig:clean_collapse}). When retrained under these
+MechSplit reduces this confound by partitioning enzymes by catalytic
+mechanism: 256 of 293 test EC classes are entirely unseen in training,
+and the remaining 37 recur only under distinct mechanisms
+(Fig.~\ref{fig:clean_collapse}). When retrained under these
 conditions, CLEAN's accuracy drops to 0.411 ($-$54.4\,pp) and AUC falls to
 0.504---indistinguishable from random. CLEAN's contrastive objective pulls
 same-EC embeddings together, but when no anchor prototypes exist for test
@@ -49,8 +51,8 @@ test share EC labels.
   \includegraphics[width=0.95\textwidth]{clean_collapse.pdf}
   \caption{\textbf{CLEAN collapses under mechanism-aware evaluation.}
   Pretrained CLEAN (241K proteins, 100\% test EC coverage) achieves
-  acc$_{\text{L1}}$\,=\,0.955, but when retrained on MechSplit with 0\%
-  EC overlap, accuracy drops to 0.411 and AUC falls to 0.504 (random
+  acc$_{\text{L1}}$\,=\,0.955, but when retrained on MechSplit
+  (mechanism-disjoint), accuracy drops to 0.411 and AUC falls to 0.504 (random
   chance).}
   \label{fig:clean_collapse}
 \end{figure}
@@ -148,7 +150,7 @@ EF is a single model while GraphEC averages 5 folds.
   \end{tabular}
 \end{table}
 
-\paragraph{MechSplit (6{,}309 test proteins, 0\% EC overlap).}
+\paragraph{MechSplit (6{,}309 test proteins, mechanism-disjoint split).}
 EF with the AR head and ForgeAS scalar features achieves the best
 acc$_{\text{L1}}$\,=\,0.481 and f1$_{\text{L1}}$\,=\,0.428 (the latter
 tied with the AR head alone), surpassing retrained CLEAN by $+$7.0\,pp
@@ -163,8 +165,8 @@ numbers are in Supplementary Section~S11.
 
 \begin{table}[htbp]
   \centering
-  \caption{\textbf{MechSplit results} (6{,}309 test proteins, 0\% EC
-  overlap). Exact-match accuracy is ${\sim}$0 by construction and omitted.
+  \caption{\textbf{MechSplit results} (6{,}309 test proteins,
+  mechanism-disjoint split). Exact-match accuracy is ${\sim}$0 by construction and omitted.
   G\,=\,gated fusion, FA\,=\,ForgeAS, AR\,=\,autoregressive head,
   FA(sc)\,=\,scalar-only ForgeAS. EF variants are mean$\pm$std over 3
   seeds (42, 43, 44); CLEAN is a single run. Best EF mean in bold (ties

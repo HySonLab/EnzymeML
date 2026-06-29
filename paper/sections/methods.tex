@@ -7,7 +7,7 @@
 We constructed MechSplit in three steps.
 \textbf{(i)~Mechanism annotation.} Each enzyme in our dataset was mapped to a
 catalytic mechanism entry in M-CSA~\cite{ribeiro2018mechanism} (version
-5.0, 1{,}004 entries) via its EC number and active-site residue pattern.
+5.0, 1{,}003 entries) via its EC number and active-site residue pattern.
 \textbf{(ii)~Reaction fingerprinting.} For enzymes not covered by M-CSA, we
 retrieved the Rhea~\cite{lombardot2019rhea} reaction and computed a
 differential reaction fingerprint (DRFP~\cite{probst2022reaction},
@@ -17,10 +17,12 @@ combined mechanism/DRFP distance matrix (Tanimoto distance for DRFP,
 binary distance for M-CSA mechanism identity) and assigned entire clusters
 to train/validation/test at a 70/15/15 ratio, ensuring that no two enzymes
 sharing a mechanism cluster appear in different partitions.
-The final dataset contains 34{,}644 enzymes spanning 293~EC classes, with
-6{,}309 test proteins. Train and test EC classes are fully disjoint
-(0\% overlap); exact-match accuracy is near-zero by construction,
-necessitating hierarchical evaluation.
+The final dataset contains 34{,}644 enzymes, with 6{,}309 test proteins
+across 293 disjoint test EC classes. Train and test are partitioned by
+catalytic mechanism: 256 of the 293 test EC classes are entirely unseen
+in training and the remaining 37 recur only under distinct mechanisms
+(5.9\% of test proteins), so exact-match accuracy is near-zero by
+construction, necessitating hierarchical evaluation.
 
 % =====================================================================
 \subsection{Cofactor feature extraction}
@@ -200,7 +202,7 @@ $\hat{p}_i^{\text{cal}}$ is the isotonically-calibrated catalytic
 probability, and $\sigma_i$ is the MC-dropout uncertainty.
 
 \textbf{Pretraining.} ForgeAS is pretrained on catalytic residue labels
-from M-CSA~\cite{ribeiro2018mechanism} (1{,}004 entries) and UniProt
+from M-CSA~\cite{ribeiro2018mechanism} (1{,}003 entries) and UniProt
 ACT\_SITE annotations, with a 30\% sequence identity leakage filter
 (MMseqs2~\cite{steinegger2017mmseqs2}) ensuring no test-set homologs appear
 in training.

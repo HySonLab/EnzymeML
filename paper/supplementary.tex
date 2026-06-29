@@ -44,7 +44,7 @@
 \label{sec:supp_mechsplit}
 % =====================================================================
 
-MechSplit is constructed from 1{,}004 M-CSA (version 5.0) mechanism entries
+MechSplit is constructed from 1{,}003 M-CSA (version 5.0) mechanism entries
 covering 734 unique EC classes. Each M-CSA entry defines a catalytic
 mechanism through its active-site residues, reaction intermediates, and
 catalytic steps. We expanded these 734 ECs to 34{,}644 protein sequences by
@@ -61,8 +61,9 @@ ensuring no mechanism leakage across partitions.
 
 \textbf{Split statistics.} The final MechSplit contains 34{,}644 enzymes:
 24{,}251 training, 4{,}084 validation, and 6{,}309 test proteins across
-313 EC classes. Train and test EC classes are fully disjoint (0\%
-overlap). This strict separation tests whether models can predict the
+293 disjoint test EC classes. Train and test are partitioned by catalytic
+mechanism (37 of 293 test ECs recur under distinct mechanisms). This
+strict separation tests whether models can predict the
 correct EC hierarchy for mechanistically novel enzymes.
 
 % =====================================================================
@@ -300,7 +301,7 @@ between Dirichlet-based uncertainty and 5{,}106-class focal loss.
 \begin{table}[!ht]
   \centering
   \caption{\textbf{Full MechSplit ablation} (6{,}309 test proteins,
-  0\% EC overlap). Sorted by acc$_{\text{L1}}$. Best per column in bold.}
+  mechanism-disjoint split). Sorted by acc$_{\text{L1}}$. Best per column in bold.}
   \label{tab:supp_sweep_mechsplit}
   \footnotesize
   \begin{tabular}{lcccccc}
