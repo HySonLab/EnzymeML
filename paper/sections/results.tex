@@ -136,7 +136,7 @@ EF is a single model while GraphEC averages 5 folds.
     \toprule
     Model & Acc & mF1 & AUROC & acc$_{\text{L1}}$ & f1$_{\text{L1}}$ \\
     \midrule
-    CLEAN  & .490 & .332 & ---   & .955 & .950 \\
+    CLEAN  & .490 & .332 & ---   & .950 & .950 \\
     GraphEC (5-fold)   & .320 & .285 & .941  & .749 & --- \\
     \midrule
     EF baseline        & .466$\pm$.011 & .453$\pm$.023 & ---           & .930$\pm$.010 & .921$\pm$.020 \\
@@ -248,7 +248,7 @@ Per-EC-L1 hierarchical F1 analysis (Supplementary Fig.~S3) reveals that the
 AR + ForgeAS scalar model achieves the highest F1 on oxidoreductases
 (EC~1, 0.56) and lyases (EC~4, 0.57)---both cofactor- and
 active-site-dependent classes. Gated fusion shows the most balanced profile,
-with the strongest gains on isomerases (EC~5, $+$33\,pp), suggesting
+with the strongest gains on isomerases (EC~5, $+$32\,pp), suggesting
 that learned gating weights selectively upweight ForgeAS features for
 classes where active-site geometry is the primary discriminator.
 
