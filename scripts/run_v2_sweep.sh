@@ -31,7 +31,7 @@ IDS_DIR="${PROJECT_ROOT}/enzymeforge_v2/ablation/ids"
 EPOCHS="${V2_EPOCHS:-30}"
 BATCH_SIZE="${V2_BATCH_SIZE:-16}"
 LR="${V2_LR:-1e-4}"
-NUM_WORKERS="${V2_NUM_WORKERS:-2}"
+NUM_WORKERS="${V2_NUM_WORKERS:-0}"
 
 # Default GPU assignment: standard → cuda:0, mechsplit → cuda:1
 GPU_STANDARD="${V2_GPU_STANDARD:-0}"
@@ -83,12 +83,17 @@ cmd_start() {
     local row_flag=""
     local gpu_override=""
 
+    local seed_flag=""
+    local outdir_override=""
+
     # Parse sub-args
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --split)    splits+=("$2"); shift 2 ;;
             --row)      row_flag="--row $2"; shift 2 ;;
             --gpu)      gpu_override="$2"; shift 2 ;;
+            --seed)     seed_flag="--seed $2"; shift 2 ;;
+            --output-dir) outdir_override="$2"; shift 2 ;;
             --dry-run)  row_flag="${row_flag} --dry-run"; shift ;;
             *)          die "Unknown start arg: $1" ;;
         esac
@@ -108,7 +113,7 @@ cmd_start() {
         fi
 
         local gpu="${gpu_override:-${SPLIT_GPU[$split]}}"
-        local outdir="$(_output_dir "$split")"
+        local outdir="${outdir_override:-$(_output_dir "$split")}"
         local logfile="$(_log_file "$split")"
         local train_ids="${SPLIT_TRAIN_IDS[$split]}"
         local test_flag="${SPLIT_TEST_FLAG[$split]}"
@@ -124,6 +129,7 @@ cmd_start() {
 
         setsid python -u -m enzymeforge_v2.ablation.run_sweep \
             ${sweep_args} \
+            ${seed_flag} \
             --output-dir "$outdir" \
             --train-uniprot-ids-file "$train_ids" \
             ${test_flag} "$test_ids" \

@@ -880,6 +880,54 @@ ROWS: list[AblationRow] = [
             "MechSplit). Expected to be the best overall combination."
         ),
     ),
+
+    # -----------------------------------------------------------------------
+    # Rows 33-34 — GearNet layer ablation (reviewer request)
+    # -----------------------------------------------------------------------
+    AblationRow(
+        index=33,
+        name="gearnet_2layer",
+        description="AR + scalar ForgeAS with GearNet 2 layers (reviewer ablation).",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "active_site_dim": 2,
+            "autoregressive_head": True,
+            "gearnet_steps": 2,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=True,
+        notes="GearNet 2-layer ablation. Compare against row 22 (1-layer).",
+    ),
+    AblationRow(
+        index=34,
+        name="gearnet_3layer",
+        description="AR + scalar ForgeAS with GearNet 3 layers (reviewer ablation).",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "active_site_dim": 2,
+            "autoregressive_head": True,
+            "gearnet_steps": 3,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=True,
+        notes="GearNet 3-layer ablation. Compare against row 22 (1-layer).",
+    ),
 ]
 
 
