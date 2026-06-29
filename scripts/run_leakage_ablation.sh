@@ -9,12 +9,17 @@ cd "$(dirname "$0")/.."
 DEV="${DEV:-cuda:0}"
 OUT="reports/reviewer_experiments/leakage_ablation"
 mkdir -p "$OUT"
-echo "=== [$(date)] Stage 1/4: ForgeAS pretrain (no-leak, 33,394 proteins) on $DEV ==="
-python -u -m new_enzyme_function_prediction.features.forgeas.pretrain \
-    --filtered-fasta data/generated/forgeas_training/train_filtered_noleak.fasta \
-    --esm-cache-dir data/generated/esm2_650m_pt \
-    --output-dir enzymeforge/checkpoints/forgeas_noleak \
-    --epochs 10 --virtual-batch-size 8 --lr 1e-4 --seed 42 --device "$DEV"
+if [[ -f enzymeforge/checkpoints/forgeas_noleak/forgeas_pretrained.pt \
+   && -f enzymeforge/checkpoints/forgeas_noleak/calibrator.pkl ]]; then
+    echo "=== [$(date)] Stage 1/4: SKIP (no-leak ForgeAS checkpoint already exists) ==="
+else
+    echo "=== [$(date)] Stage 1/4: ForgeAS pretrain (no-leak, 33,394 proteins) on $DEV ==="
+    python -u -m new_enzyme_function_prediction.features.forgeas.pretrain \
+        --filtered-fasta data/generated/forgeas_training/train_filtered_noleak.fasta \
+        --esm-cache-dir data/generated/esm2_650m_pt \
+        --output-dir enzymeforge/checkpoints/forgeas_noleak \
+        --epochs 10 --virtual-batch-size 8 --lr 1e-4 --seed 42 --device "$DEV"
+fi
 
 echo "=== [$(date)] Stage 2/4: extract ForgeAS features for MechSplit universe (32,232) ==="
 python -u -m new_enzyme_function_prediction.features.forgeas.extract \

@@ -200,7 +200,7 @@ class ForgeASFeatureExtractor:
         if n < 1:
             raise ValueError(f"num_mc_passes must be ≥ 1, got {n}")
 
-        graph = example.graph.to(self.device)
+        graph = example.ensure_graph().to(self.device)
         esm = example.load_esm().to(self.device)
 
         prev_training = self.model.training
