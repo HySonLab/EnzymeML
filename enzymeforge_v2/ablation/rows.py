@@ -928,6 +928,34 @@ ROWS: list[AblationRow] = [
         enabled=True,
         notes="GearNet 3-layer ablation. Compare against row 22 (1-layer).",
     ),
+    AblationRow(
+        index=35,
+        name="ar_scalar_forgeas_noleak",
+        description="Leakage ablation: row 22 with ForgeAS features from a "
+        "model pretrained WITHOUT proteins sharing a test EC.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "active_site_dim": 2,
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir="forgeas_features_noleak",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features_noleak",
+        ],
+        enabled=True,
+        notes=(
+            "ForgeAS leakage ablation (reviewer). Identical to row 22 "
+            "(ar_scalar_forgeas) but features come from a ForgeAS checkpoint "
+            "retrained after removing the 3,392 pretraining proteins that "
+            "share an EC class with the MechSplit test set. Compares "
+            "downstream acc_L1 against row 22 to bound EC leakage."
+        ),
+    ),
 ]
 
 
