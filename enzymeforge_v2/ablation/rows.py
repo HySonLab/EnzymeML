@@ -956,6 +956,34 @@ ROWS: list[AblationRow] = [
             "downstream acc_L1 against row 22 to bound EC leakage."
         ),
     ),
+    AblationRow(
+        index=36,
+        name="ar_scalar_forgeas_randctrl",
+        description="Data-quantity control for the leakage ablation: row 22 "
+        "with features from a ForgeAS model pretrained on the same size set "
+        "but with 3,392 RANDOM non-EC-overlapping proteins removed.",
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "active_site_dim": 2,
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir="forgeas_features_randctrl",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features_randctrl",
+        ],
+        enabled=True,
+        notes=(
+            "Control for row 35 (ar_scalar_forgeas_noleak). Removes the same "
+            "number of pretraining proteins (3,392) but chosen at random from "
+            "the NON-EC-overlapping pool (all EC-overlap proteins retained), "
+            "isolating the data-quantity effect from genuine EC leakage."
+        ),
+    ),
 ]
 
 
