@@ -33,7 +33,8 @@ else
         --epochs 10 --virtual-batch-size 8 --lr 1e-4 --seed 42 --device "$DEV"
 fi
 
-NFEAT=$(find "data/generated/${FEAT}" -name '*.pt' 2>/dev/null | wc -l)
+mkdir -p "data/generated/${FEAT}"   # find fails under pipefail if dir is absent
+NFEAT=$(find "data/generated/${FEAT}" -name '*.pt' | wc -l)
 if [[ "$NFEAT" -ge 32232 ]]; then
     echo "=== [$(date)] Stage 2/4 [$VARIANT]: SKIP ($NFEAT features extracted) ==="
 else
