@@ -30,16 +30,17 @@
 
 We first quantify the gap between perceived and actual model capability by
 comparing CLEAN~\cite{yu2023enzyme}---the current state of the art---under
-standard and mechanism-aware evaluation. CLEAN's pretrained model
-(241K training proteins covering 100\% of the 293~test EC classes) achieves
-acc$_{\text{L1}}$\,=\,0.955 on standard splits, suggesting near-perfect
-coarse-level prediction.
+standard and mechanism-aware evaluation. On the standard split, where most
+test EC classes also appear in training, our retrained CLEAN achieves
+acc$_{\text{L1}}$\,=\,0.950 (Table~\ref{tab:standard}), suggesting near-perfect
+coarse-level prediction (consistent with the 95.5\% originally
+reported~\cite{yu2023enzyme}).
 
 MechSplit reduces this confound by partitioning enzymes by catalytic
 mechanism: 256 of 293 test EC classes are entirely unseen in training,
 and the remaining 37 recur only under distinct mechanisms
 (Fig.~\ref{fig:clean_collapse}). When retrained under these
-conditions, CLEAN's accuracy drops to 0.411 ($-$54.4\,pp) and AUC falls to
+conditions, CLEAN's accuracy drops to 0.411 ($-$53.9\,pp) and AUC falls to
 0.504---indistinguishable from random. CLEAN's contrastive objective pulls
 same-EC embeddings together, but when no anchor prototypes exist for test
 classes, retrieval fails entirely. This limitation is not unique to CLEAN:
@@ -50,10 +51,9 @@ test share EC labels.
   \centering
   \includegraphics[width=0.95\textwidth]{clean_collapse.pdf}
   \caption{\textbf{CLEAN collapses under mechanism-aware evaluation.}
-  Pretrained CLEAN (241K proteins, 100\% test EC coverage) achieves
-  acc$_{\text{L1}}$\,=\,0.955, but when retrained on MechSplit
-  (mechanism-disjoint), accuracy drops to 0.411 and AUC falls to 0.504 (random
-  chance).}
+  On the standard split, retrained CLEAN achieves acc$_{\text{L1}}$\,=\,0.950,
+  but when retrained on MechSplit (mechanism-disjoint), accuracy drops to
+  0.411 ($-$53.9\,pp) and AUC falls to 0.504 (random chance).}
   \label{fig:clean_collapse}
 \end{figure}
 
