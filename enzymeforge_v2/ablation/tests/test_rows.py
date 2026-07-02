@@ -13,9 +13,11 @@ from enzymeforge_v2.ablation.rows import (
 
 
 class TestRowsList:
-    def test_exactly_thirty_rows(self):
-        """§8 of the design doc + v2 improvements + gated + ar_scalar + mechcon_low + EDL + diffusion + GraphEC GNN + two-phase = 30 rows (index 0 through 29)."""
-        assert row_count() == 30
+    def test_expected_row_count(self):
+        """Baseline design-doc rows + v2/gated/mechcon/EDL/diffusion/GraphEC-GNN/two-phase
+        + sigmoid-gating, GearNet-layer, and leakage-control variants = 37 rows
+        (index 0 through 36)."""
+        assert row_count() == 37
 
     def test_row_indices_are_sequential(self):
         indices = [r.index for r in ROWS]
@@ -85,7 +87,7 @@ class TestDisabledRows:
 
 class TestEnabledRows:
     def test_enabled_subset_size(self):
-        """Default enabled set: 0, 9, 10, 12-14, 16, 18-26."""
+        """Default enabled set: indices 0, 9, 10, 12-14, 16, 18-26, 30-36."""
         names = [r.name for r in enabled_rows()]
         assert set(names) == {
             "baseline_no_forgeas",
@@ -104,6 +106,13 @@ class TestEnabledRows:
             "edl_forgeas",
             "edl_baseline",
             "diffusion_forgeas",
+            "sigmoid_forgeas",
+            "sigmoid_baseline",
+            "sigmoid_ar_forgeas",
+            "gearnet_2layer",
+            "gearnet_3layer",
+            "ar_scalar_forgeas_noleak",
+            "ar_scalar_forgeas_randctrl",
         }
 
 
