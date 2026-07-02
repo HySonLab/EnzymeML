@@ -5,7 +5,7 @@ Our experiments reveal that conventional EC benchmarks overstate predictive
 capability: mechanistic similarity shared across partitions allows models to
 succeed through motif memorisation. MechSplit, our mechanism-aware splitting
 protocol, exposes a
-54\,pp drop in CLEAN's L1 accuracy, and the four-stream EnzymeForge model
+53.9\,pp drop in CLEAN's L1 accuracy, and the four-stream EnzymeForge model
 recovers much of this gap through cofactor encoding, active-site features,
 and hierarchical prediction. Component isolation
 (Table~\ref{tab:ablation}, 3-seed means) shows the autoregressive EC head
@@ -32,13 +32,14 @@ MechSplit-like conditions.
 
 % --- Paragraph 3: Limitations ---
 Several limitations should be noted.
-(i)~AlphaFill coverage is approximately 92\% of our dataset; for the
-remaining ${\sim}$8\%, we rely on a learned ``no-cofactor'' embedding and modality
+(i)~AlphaFill coverage is approximately 60\% of our dataset; for the
+remaining ${\sim}$40\%, we rely on a learned ``no-cofactor'' embedding and modality
 dropout ($p = 0.15$) to prevent the model from over-relying on cofactor
 presence. Future versions could incorporate predicted cofactor binding from
 docking or molecular dynamics.
 (ii)~MechSplit is built from M-CSA, which covers 1{,}003 entries across
-734~EC classes, expanded to 34{,}644 CLEAN entries spanning 293~test ECs.
+734~EC classes, expanded to 34{,}644 CLEAN entries whose mechanism-disjoint
+partition yields 293~test EC classes.
 While this provides meaningful coverage of well-characterised mechanisms,
 generalisation to the full EC tree ($>$8{,}000 classes) remains to be
 validated.

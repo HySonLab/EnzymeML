@@ -37,7 +37,7 @@ Each cofactor was represented as a 21-dimensional descriptor comprising a
 one-hot cofactor-class vector (21~classes covering NAD$^+$/NADP$^+$, FAD/FMN,
 PLP, CoA, ATP/ADP/AMP, heme, metal ions, and others).
 When multiple cofactors were present, descriptors were max-pooled.
-Enzymes with no AlphaFill cofactor (${\sim}$8\% of the dataset) received
+Enzymes with no AlphaFill cofactor (${\sim}$40\% of the dataset) received
 a learned ``no-cofactor'' embedding, and modality dropout
 ($p = 0.15$) was applied during training to prevent the model from
 over-relying on cofactor presence.
@@ -79,8 +79,9 @@ where $d = 256$. All four branches stay at residue resolution
 equalise the heterogeneous modality magnitudes.
 
 \textbf{Structure stream.} Backbone coordinates are obtained from
-AlphaFold DB~\cite{jumper2021alphafold}, which covers 99.6\% of our
-dataset (the 337~missing proteins are excluded from training; all
+AlphaFold DB~\cite{jumper2021alphafold,varadi2022alphafolddb}, which covers
+99.6\% of our 75{,}028-protein standard (CLEAN) dataset (the 337~training
+proteins without AlphaFold structures are excluded from training; all
 test proteins have structures). For proteins absent from AlphaFold DB,
 ESMFold~\cite{lin2023evolutionary} can be used as a drop-in
 replacement---it predicts structures from sequence alone without MSA
@@ -152,8 +153,9 @@ Unlike independent per-modality sigmoids, this softmax \emph{reallocates}
 weight across modalities at each position---for example downweighting the
 cofactor branch where no AlphaFill annotation exists.
 
-The fused tokens are refined by a transformer encoder layer (4-head
-self-attention, $d{=}256$) and then reduced to a single protein vector by
+The fused tokens are refined by a transformer encoder
+layer~\cite{vaswani2017attention} (4-head self-attention, $d{=}256$) and
+then reduced to a single protein vector by
 a learned-query attention-pooling step (Set-Transformer PMA):
 \begin{equation}
   \mathbf{z} = \text{AttnPool}_{\mathbf{q}}\bigl(\text{TransformerEnc}(\tilde{\mathbf{Z}})\bigr) \in \mathbb{R}^{d}
@@ -252,7 +254,9 @@ weight decay ${=} 0.01$) with a cosine learning-rate schedule
 (peak LR ${=} 1{\times}10^{-4}$, warmup 3 epochs, total 100 epochs
 with early stopping at patience 12). Batch size is 4 with gradient
 accumulation over 16 steps (effective batch size 64) on 1$\times$
-NVIDIA A100 40GB. All experiments use seed~42.
+NVIDIA A100 40GB. The canonical run and ForgeAS pretraining use
+seed~42; all main-table results are averaged over seeds 42, 43, and 44
+(see Reproducibility below).
 
 Several non-obvious design choices were critical for performance;
 we document them in Supplementary Section~\ref{sec:supp_lessons} for
