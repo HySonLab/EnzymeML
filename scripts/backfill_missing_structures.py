@@ -117,7 +117,7 @@ def main():
         logger.info("Auto-detected %d missing IDs from %d file(s)",
                      len(missing_ids), len(args.auto_detect_from))
     else:
-        missing_ids = [l.strip() for l in args.missing_ids.read_text().splitlines() if l.strip()]
+        missing_ids = [line.strip() for line in args.missing_ids.read_text().splitlines() if line.strip()]
         logger.info("Missing IDs to backfill: %d", len(missing_ids))
 
     if not missing_ids:
