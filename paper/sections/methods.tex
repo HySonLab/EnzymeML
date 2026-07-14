@@ -207,7 +207,16 @@ probability, and $\sigma_i$ is the MC-dropout uncertainty.
 from M-CSA~\cite{ribeiro2018mechanism} (1{,}003 entries) and UniProt
 ACT\_SITE annotations, with a 30\% sequence identity leakage filter
 (MMseqs2~\cite{steinegger2017mmseqs2}) ensuring no test-set homologs appear
-in training.
+in training. Because pretraining uses per-residue catalytic labels rather
+than EC numbers, EC-label leakage is expected to be minimal; we confirmed
+this with a matched-control ablation. Retraining ForgeAS after removing the
+3{,}392 pretraining proteins (9.2\%) that share an EC class with the
+MechSplit test set gives downstream acc$_{\text{L1}}$ of
+$0.471\pm0.020$ (3 seeds), versus $0.461\pm0.015$ for a control that
+instead removes 3{,}392 random non-overlapping proteins (the same 9.2\%
+reduction). The leakage-specific difference is $+1.0\pm3.2$\,pp---
+statistically indistinguishable from zero---confirming that ForgeAS
+pretraining does not leak test-set EC information into the downstream model.
 
 % =====================================================================
 \subsection{Autoregressive EC head}
