@@ -1,0 +1,7 @@
+{
+  "published_acc_L1": 0.4838,
+  "noleak_acc_L1": 0.44983357191085815,
+  "delta_pp": -3.3966428089141854,
+  "noleak_f1_L1": 0.39458399722591186,
+  "excluded_proteins": 3392
+}

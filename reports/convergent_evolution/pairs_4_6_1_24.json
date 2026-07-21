@@ -1,0 +1,122 @@
+[
+  {
+    "protein_a": "E3M3V1",
+    "protein_b": "Q9TZQ3",
+    "ec": "4.6.1.24",
+    "seq_identity": 0.1589,
+    "forgeas_similarity": 0.9874,
+    "length_a": 779,
+    "length_b": 730,
+    "rg_a": 42.23,
+    "rg_b": 43.52,
+    "rg_diff": 1.28
+  },
+  {
+    "protein_a": "E3M3V1",
+    "protein_b": "G5EBV6",
+    "ec": "4.6.1.24",
+    "seq_identity": 0.1111,
+    "forgeas_similarity": 0.9815,
+    "length_a": 779,
+    "length_b": 693,
+    "rg_a": 42.23,
+    "rg_b": 39.94,
+    "rg_diff": 2.3
+  },
+  {
+    "protein_a": "D4AVI0",
+    "protein_b": "P10282",
+    "ec": "4.6.1.24",
+    "seq_identity": 0.1008,
+    "forgeas_similarity": 0.9778,
+    "length_a": 129,
+    "length_b": 131,
+    "rg_a": 18.76,
+    "rg_b": 20.83,
+    "rg_diff": 2.07
+  },
+  {
+    "protein_a": "P09646",
+    "protein_b": "D4AVI0",
+    "ec": "4.6.1.24",
+    "seq_identity": 0.0775,
+    "forgeas_similarity": 0.9714,
+    "length_a": 153,
+    "length_b": 129,
+    "rg_a": 26.67,
+    "rg_b": 18.76,
+    "rg_diff": 7.91
+  },
+  {
+    "protein_a": "P09646",
+    "protein_b": "P10282",
+    "ec": "4.6.1.24",
+    "seq_identity": 0.0763,
+    "forgeas_similarity": 0.9714,
+    "length_a": 153,
+    "length_b": 131,
+    "rg_a": 26.67,
+    "rg_b": 20.83,
+    "rg_diff": 5.84
+  },
+  {
+    "protein_a": "P07736",
+    "protein_b": "P00652",
+    "ec": "4.6.1.24",
+    "seq_identity": 0.0571,
+    "forgeas_similarity": 0.9701,
+    "length_a": 105,
+    "length_b": 132,
+    "rg_a": 12.17,
+    "rg_b": 25.63,
+    "rg_diff": 13.46
+  },
+  {
+    "protein_a": "P10282",
+    "protein_b": "P00651",
+    "ec": "4.6.1.24",
+    "seq_identity": 0.1385,
+    "forgeas_similarity": 0.969,
+    "length_a": 131,
+    "length_b": 130,
+    "rg_a": 20.83,
+    "rg_b": 27.04,
+    "rg_diff": 6.21
+  },
+  {
+    "protein_a": "P09646",
+    "protein_b": "P00652",
+    "ec": "4.6.1.24",
+    "seq_identity": 0.1136,
+    "forgeas_similarity": 0.9681,
+    "length_a": 153,
+    "length_b": 132,
+    "rg_a": 26.67,
+    "rg_b": 25.63,
+    "rg_diff": 1.04
+  },
+  {
+    "protein_a": "D4AVI0",
+    "protein_b": "P00652",
+    "ec": "4.6.1.24",
+    "seq_identity": 0.1318,
+    "forgeas_similarity": 0.9673,
+    "length_a": 129,
+    "length_b": 132,
+    "rg_a": 18.76,
+    "rg_b": 25.63,
+    "rg_diff": 6.87
+  },
+  {
+    "protein_a": "D4AVI0",
+    "protein_b": "P81762",
+    "ec": "4.6.1.24",
+    "seq_identity": 0.0396,
+    "forgeas_similarity": 0.9648,
+    "length_a": 129,
+    "length_b": 101,
+    "rg_a": 18.76,
+    "rg_b": 12.07,
+    "rg_diff": 6.69
+  }
+]

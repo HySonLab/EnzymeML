@@ -1,0 +1,71 @@
+# Result artifacts → paper claims
+
+This file maps every quantitative claim in the paper to the exact committed
+artifact that produces it, so results are reproducible from the repository
+alone. All per-run `metrics.json` are scalar-metric summaries (no per-protein
+dumps). Large binaries (checkpoints, ESM/ForgeAS feature caches, `.pkl`
+datasets) are distributed separately via `scripts/download_data.sh`; the JSON
+evidence below is committed directly.
+
+## Main tables (3-seed: 42/43/44)
+
+- **Table 1 (standard split, 541 test)** and **Table 2 (MechSplit, 6,309 test)**
+  mean±std come from `reviewer_experiments/all_multiseed_summary.json`
+  (recomputes exactly from the per-seed `metrics.json`; 0 mismatches).
+  - Seed 42: `ablation_sweep_standard/<row>/metrics.json`,
+    `ablation_sweep_mechsplit/<row>/metrics.json`
+    (rows: `baseline_no_forgeas`, `gated_forgeas`, `gated_ar_baseline`,
+    `gated_ar_forgeas`, `ar_baseline`, `ar_scalar_forgeas`).
+  - Seeds 43/44: `reviewer_experiments/multiseed/<row>_seed{43,44}/<row>/metrics.json`
+    (MechSplit) and `reviewer_experiments/multiseed_standard/<row>_seed{43,44}/<row>/metrics.json`
+    (standard).
+  - Example — Table 1 full model (EF+G+AR+FA), standard split:
+    `all_multiseed_summary.json → standard.gated_ar_forgeas` = acc 0.5108,
+    acc_L1 0.9723 (3-seed mean); seed-42 file
+    `ablation_sweep_standard/gated_ar_forgeas/metrics.json` = 541 samples,
+    66,735 train records, acc 0.4954 / acc_L1 0.9741.
+- **Table 3 (component ablation Δ)** is derived from the Table 2 3-seed means.
+- **Table 4 (convergent evolution)**:
+  `convergent_evolution/convergent_evolution_summary.json` (+ per-EC
+  `convergent_evolution/pairs_*.json`).
+- **Supplementary full sweep (Tables S5/S8)**: all 17 rows per split under
+  `ablation_sweep_{standard,mechsplit}/*/metrics.json`.
+
+## Baselines
+
+- **CLEAN**: `clean_baseline/clean_standard_trained_results.json` (standard,
+  acc_L1 0.950), `clean_baseline/clean_mechsplit_trained_results.json`
+  (MechSplit, acc_L1 0.411 / AUC 0.504).
+- **GraphEC (standard)**: `reproduction/table1_graphec.json` (541 test).
+- **GraphEC (MechSplit subset)**: `graphec_mechsplit/graphec_mechsplit_retrained.json`
+  (168 of 6,309).
+
+## ForgeAS + per-EC
+
+- **Standalone catalytic-residue quality** (373 proteins, ROC-AUC 0.732, AP
+  0.097, F1 0.188@0.9): `forgeas_residue_validation/residue_auc_summary.json`.
+- **Per-EC-L1 F1** (EC1 0.56, EC4 0.57; EC5 gated +32 pp):
+  `per_ec_breakdown/mechsplit/<row>_summary.json`.
+
+## ForgeAS EC-leakage ablation (3-seed matched control)
+
+- `reviewer_experiments/leakage_ms/summary_3seed.json` — the headline:
+  published 0.481±0.021, random-control 0.461±0.015, EC-overlap-removed
+  0.471±0.020; leakage-specific +1.0±3.2 pp (indistinguishable from zero).
+- Seed-42 single runs: `reviewer_experiments/leakage_ablation/summary.json`,
+  `reviewer_experiments/control_ablation/summary.json`; per-seed metrics under
+  `reviewer_experiments/leakage_ms/{noleak,randctrl}_seed{43,44}/`.
+
+## Dataset
+
+- **M-CSA v5.0 entries (1,003)**: `data/processed/mechsplit/mcsa_entries.json`.
+- **MechSplit id lists**: `enzymeforge_v2/ablation/ids/*.txt`
+  (`mechsplit.txt` = 6,309 test; `standard.txt` = 541 test).
+
+## Not Table 1 — do not confuse
+
+`fair_comparison_sweep/` is the **GraphEC fair-comparison subset** (276 test
+proteins, ~31k train) — a separate, harder setup used only for the head-to-head
+GraphEC comparison. Its numbers (e.g. `gated_ar_forgeas`: 276 samples, acc
+0.348) are **not** the Table 1 full-model results (541 test, 0.511 / 0.972).
+See `fair_comparison_sweep/README.md`.

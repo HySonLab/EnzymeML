@@ -1,0 +1,122 @@
+[
+  {
+    "protein_a": "Q5WF60",
+    "protein_b": "B1YLQ2",
+    "ec": "3.1.11.6",
+    "seq_identity": 0.0805,
+    "forgeas_similarity": 0.9991,
+    "length_a": 458,
+    "length_b": 447,
+    "rg_a": 88.61,
+    "rg_b": 86.67,
+    "rg_diff": 1.95
+  },
+  {
+    "protein_a": "Q475F5",
+    "protein_b": "Q3SIR1",
+    "ec": "3.1.11.6",
+    "seq_identity": 0.0915,
+    "forgeas_similarity": 0.9988,
+    "length_a": 448,
+    "length_b": 451,
+    "rg_a": 92.75,
+    "rg_b": 89.83,
+    "rg_diff": 2.92
+  },
+  {
+    "protein_a": "Q8KBF9",
+    "protein_b": "A5GF75",
+    "ec": "3.1.11.6",
+    "seq_identity": 0.1884,
+    "forgeas_similarity": 0.9987,
+    "length_a": 398,
+    "length_b": 446,
+    "rg_a": 67.89,
+    "rg_b": 92.57,
+    "rg_diff": 24.68
+  },
+  {
+    "protein_a": "Q8KBF9",
+    "protein_b": "Q2SCJ1",
+    "ec": "3.1.11.6",
+    "seq_identity": 0.1759,
+    "forgeas_similarity": 0.9987,
+    "length_a": 398,
+    "length_b": 444,
+    "rg_a": 67.89,
+    "rg_b": 88.94,
+    "rg_diff": 21.05
+  },
+  {
+    "protein_a": "Q03FZ4",
+    "protein_b": "Q1WUJ2",
+    "ec": "3.1.11.6",
+    "seq_identity": 0.0964,
+    "forgeas_similarity": 0.9987,
+    "length_a": 447,
+    "length_b": 446,
+    "rg_a": 86.38,
+    "rg_b": 91.77,
+    "rg_diff": 5.39
+  },
+  {
+    "protein_a": "A5GF75",
+    "protein_b": "Q0AZF4",
+    "ec": "3.1.11.6",
+    "seq_identity": 0.1136,
+    "forgeas_similarity": 0.9987,
+    "length_a": 446,
+    "length_b": 405,
+    "rg_a": 92.57,
+    "rg_b": 69.28,
+    "rg_diff": 23.28
+  },
+  {
+    "protein_a": "A8L188",
+    "protein_b": "Q47SR1",
+    "ec": "3.1.11.6",
+    "seq_identity": 0.1322,
+    "forgeas_similarity": 0.9986,
+    "length_a": 401,
+    "length_b": 406,
+    "rg_a": 67.97,
+    "rg_b": 69.35,
+    "rg_diff": 1.38
+  },
+  {
+    "protein_a": "Q5WF60",
+    "protein_b": "Q2SCJ1",
+    "ec": "3.1.11.6",
+    "seq_identity": 0.0653,
+    "forgeas_similarity": 0.9986,
+    "length_a": 458,
+    "length_b": 444,
+    "rg_a": 88.61,
+    "rg_b": 88.94,
+    "rg_diff": 0.33
+  },
+  {
+    "protein_a": "A8I6A9",
+    "protein_b": "Q11LY8",
+    "ec": "3.1.11.6",
+    "seq_identity": 0.0829,
+    "forgeas_similarity": 0.9985,
+    "length_a": 537,
+    "length_b": 519,
+    "rg_a": 124.65,
+    "rg_b": 56.13,
+    "rg_diff": 68.52
+  },
+  {
+    "protein_a": "Q1IV16",
+    "protein_b": "Q2SCJ1",
+    "ec": "3.1.11.6",
+    "seq_identity": 0.0991,
+    "forgeas_similarity": 0.9985,
+    "length_a": 455,
+    "length_b": 444,
+    "rg_a": 95.91,
+    "rg_b": 88.94,
+    "rg_diff": 6.97
+  }
+]

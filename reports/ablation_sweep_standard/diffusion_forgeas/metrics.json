@@ -1,0 +1,34 @@
+{
+  "raw": {
+    "num_samples": 541,
+    "accuracy": 0.4824,
+    "macro_f1": 0.4636,
+    "f1_max": 0.4637,
+    "top_1": 0.4824,
+    "top_3": 0.6248,
+    "top_5": 0.6654
+  },
+  "diffusion": {
+    "num_samples": 541,
+    "accuracy": 0.4824,
+    "macro_f1": 0.4717,
+    "f1_max": 0.4717,
+    "top_1": 0.4824,
+    "top_3": 0.6396,
+    "top_5": 0.6784
+  },
+  "delta": {
+    "accuracy": 0.0,
+    "macro_f1": 0.0081,
+    "f1_max": 0.008,
+    "top_1": 0.0,
+    "top_3": 0.0148,
+    "top_5": 0.013
+  },
+  "params": {
+    "lam": 1.0,
+    "source_row": "forgeas_full_frozen",
+    "num_train_sequences": 70320,
+    "num_test_sequences": 541
+  }
+}

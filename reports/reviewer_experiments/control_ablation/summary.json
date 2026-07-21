@@ -1,0 +1,8 @@
+{
+  "variant": "randctrl",
+  "published_acc_L1": 0.4838,
+  "randctrl_acc_L1": 0.47630369663238525,
+  "delta_pp": -0.7496303367614754,
+  "randctrl_f1_L1": 0.46463295104040736,
+  "excluded_proteins": 3392
+}

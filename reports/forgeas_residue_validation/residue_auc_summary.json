@@ -1,0 +1,11 @@
+{
+  "roc_auc": 0.7317,
+  "avg_precision": 0.0974,
+  "best_f1": 0.188,
+  "best_threshold": 0.9,
+  "mcc": 0.1787,
+  "num_residues": 148412,
+  "num_catalytic_residues": 1834,
+  "num_proteins": 373,
+  "graphec_reference_auc": 0.9583
+}

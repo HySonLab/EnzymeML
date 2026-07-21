@@ -1,0 +1,85 @@
+{
+  "num_ec_classes_screened": 5,
+  "case_studies": [
+    {
+      "ec": "3.1.11.6",
+      "best_pair": {
+        "protein_a": "Q5WF60",
+        "protein_b": "B1YLQ2",
+        "ec": "3.1.11.6",
+        "seq_identity": 0.0805,
+        "forgeas_similarity": 0.9991,
+        "length_a": 458,
+        "length_b": 447,
+        "rg_a": 88.61,
+        "rg_b": 86.67,
+        "rg_diff": 1.95
+      },
+      "num_pairs_found": 10
+    },
+    {
+      "ec": "3.2.2.6",
+      "best_pair": {
+        "protein_a": "Q9MYW3",
+        "protein_b": "Q9WV82",
+        "ec": "3.2.2.6",
+        "seq_identity": 0.0704,
+        "forgeas_similarity": 0.9994,
+        "length_a": 843,
+        "length_b": 838,
+        "rg_a": 55.29,
+        "rg_b": 59.09,
+        "rg_diff": 3.79
+      },
+      "num_pairs_found": 10
+    },
+    {
+      "ec": "4.6.1.24",
+      "best_pair": {
+        "protein_a": "E3M3V1",
+        "protein_b": "Q9TZQ3",
+        "ec": "4.6.1.24",
+        "seq_identity": 0.1589,
+        "forgeas_similarity": 0.9874,
+        "length_a": 779,
+        "length_b": 730,
+        "rg_a": 42.23,
+        "rg_b": 43.52,
+        "rg_diff": 1.28
+      },
+      "num_pairs_found": 10
+    },
+    {
+      "ec": "3.2.1.17",
+      "best_pair": {
+        "protein_a": "P05105",
+        "protein_b": "P50717",
+        "ec": "3.2.1.17",
+        "seq_identity": 0.0576,
+        "forgeas_similarity": 0.9985,
+        "length_a": 139,
+        "length_b": 142,
+        "rg_a": 17.56,
+        "rg_b": 18.29,
+        "rg_diff": 0.74
+      },
+      "num_pairs_found": 10
+    },
+    {
+      "ec": "4.6.1.1",
+      "best_pair": {
+        "protein_a": "Q59685",
+        "protein_b": "Q59119",
+        "ec": "4.6.1.1",
+        "seq_identity": 0.089,
+        "forgeas_similarity": 0.9991,
+        "length_a": 865,
+        "length_b": 843,
+        "rg_a": 32.16,
+        "rg_b": 32.18,
+        "rg_diff": 0.02
+      },
+      "num_pairs_found": 10
+    }
+  ]
+}

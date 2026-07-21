@@ -1,0 +1,30 @@
+{
+  "30": {
+    "n_clusters": 875,
+    "n_train": 802,
+    "n_test": 200,
+    "n_test_ecs": 192,
+    "ec_overlap": 25
+  },
+  "40": {
+    "n_clusters": 739,
+    "n_train": 802,
+    "n_test": 200,
+    "n_test_ecs": 193,
+    "ec_overlap": 29
+  },
+  "50": {
+    "n_clusters": 501,
+    "n_train": 802,
+    "n_test": 200,
+    "n_test_ecs": 190,
+    "ec_overlap": 26
+  },
+  "60": {
+    "n_clusters": 301,
+    "n_train": 802,
+    "n_test": 200,
+    "n_test_ecs": 186,
+    "ec_overlap": 23
+  }
+}

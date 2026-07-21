@@ -1,0 +1,42 @@
+{
+  "device": "A100 80GB",
+  "per_length": {
+    "100": {
+      "mean": 2.7,
+      "median": 2.7,
+      "std": 0.1
+    },
+    "200": {
+      "mean": 2.7,
+      "median": 2.7,
+      "std": 0.0
+    },
+    "300": {
+      "mean": 2.7,
+      "median": 2.7,
+      "std": 0.0
+    },
+    "400": {
+      "mean": 2.7,
+      "median": 2.7,
+      "std": 0.2
+    },
+    "500": {
+      "mean": 2.7,
+      "median": 2.7,
+      "std": 0.0
+    },
+    "700": {
+      "mean": 2.7,
+      "median": 2.7,
+      "std": 0.0
+    },
+    "1000": {
+      "mean": 2.7,
+      "median": 2.7,
+      "std": 0.0
+    }
+  },
+  "typical_350aa_ms": 2.7,
+  "note": "Excludes ProtTrans (~200ms) and ForgeAS (~120ms), both pre-cached"
+}

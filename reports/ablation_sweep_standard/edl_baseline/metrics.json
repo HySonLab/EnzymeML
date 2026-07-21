@@ -1,0 +1,13 @@
+{
+  "row_name": "edl_baseline",
+  "skipped": true,
+  "reason": "EDL head incompatible with 5106-class sparse setting (confirmed on MechSplit). Skipped to prioritize sigmoid rows.",
+  "eval": {
+    "standard": {
+      "num_samples": 0,
+      "accuracy": 0.0,
+      "macro_f1": 0.0,
+      "note": "SKIPPED \u2014 EDL failure confirmed on MechSplit"
+    }
+  }
+}

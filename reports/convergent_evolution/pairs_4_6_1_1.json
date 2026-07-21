@@ -1,0 +1,122 @@
+[
+  {
+    "protein_a": "Q59685",
+    "protein_b": "Q59119",
+    "ec": "4.6.1.1",
+    "seq_identity": 0.089,
+    "forgeas_similarity": 0.9991,
+    "length_a": 865,
+    "length_b": 843,
+    "rg_a": 32.16,
+    "rg_b": 32.18,
+    "rg_diff": 0.02
+  },
+  {
+    "protein_a": "Q26896",
+    "protein_b": "P26338",
+    "ec": "4.6.1.1",
+    "seq_identity": 0.0384,
+    "forgeas_similarity": 0.9989,
+    "length_a": 745,
+    "length_b": 469,
+    "rg_a": 55.2,
+    "rg_b": 40.71,
+    "rg_diff": 14.49
+  },
+  {
+    "protein_a": "Q26896",
+    "protein_b": "Q99396",
+    "ec": "4.6.1.1",
+    "seq_identity": 0.0524,
+    "forgeas_similarity": 0.9986,
+    "length_a": 745,
+    "length_b": 572,
+    "rg_a": 55.2,
+    "rg_b": 56.16,
+    "rg_diff": 0.96
+  },
+  {
+    "protein_a": "P26338",
+    "protein_b": "Q99396",
+    "ec": "4.6.1.1",
+    "seq_identity": 0.0682,
+    "forgeas_similarity": 0.9986,
+    "length_a": 469,
+    "length_b": 572,
+    "rg_a": 40.71,
+    "rg_b": 56.16,
+    "rg_diff": 15.45
+  },
+  {
+    "protein_a": "Q05766",
+    "protein_b": "P40134",
+    "ec": "4.6.1.1",
+    "seq_identity": 0.1026,
+    "forgeas_similarity": 0.9983,
+    "length_a": 838,
+    "length_b": 843,
+    "rg_a": 34.46,
+    "rg_b": 32.14,
+    "rg_diff": 2.32
+  },
+  {
+    "protein_a": "Q05766",
+    "protein_b": "Q59685",
+    "ec": "4.6.1.1",
+    "seq_identity": 0.1002,
+    "forgeas_similarity": 0.9963,
+    "length_a": 838,
+    "length_b": 865,
+    "rg_a": 34.46,
+    "rg_b": 32.16,
+    "rg_diff": 2.3
+  },
+  {
+    "protein_a": "P0A4Y1",
+    "protein_b": "Q52915",
+    "ec": "4.6.1.1",
+    "seq_identity": 0.0771,
+    "forgeas_similarity": 0.9963,
+    "length_a": 443,
+    "length_b": 363,
+    "rg_a": 39.26,
+    "rg_b": 25.4,
+    "rg_diff": 13.86
+  },
+  {
+    "protein_a": "Q05766",
+    "protein_b": "Q59119",
+    "ec": "4.6.1.1",
+    "seq_identity": 0.08,
+    "forgeas_similarity": 0.9959,
+    "length_a": 838,
+    "length_b": 843,
+    "rg_a": 34.46,
+    "rg_b": 32.18,
+    "rg_diff": 2.28
+  },
+  {
+    "protein_a": "Q59685",
+    "protein_b": "P40134",
+    "ec": "4.6.1.1",
+    "seq_identity": 0.0949,
+    "forgeas_similarity": 0.9958,
+    "length_a": 865,
+    "length_b": 843,
+    "rg_a": 32.16,
+    "rg_b": 32.14,
+    "rg_diff": 0.02
+  },
+  {
+    "protein_a": "P40137",
+    "protein_b": "P19485",
+    "ec": "4.6.1.1",
+    "seq_identity": 0.0731,
+    "forgeas_similarity": 0.9953,
+    "length_a": 424,
+    "length_b": 665,
+    "rg_a": 36.18,
+    "rg_b": 64.06,
+    "rg_diff": 27.88
+  }
+]
