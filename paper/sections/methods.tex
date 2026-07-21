@@ -37,7 +37,7 @@ Each cofactor was represented as a 21-dimensional descriptor comprising a
 one-hot cofactor-class vector (21~classes covering NAD$^+$/NADP$^+$, FAD/FMN,
 PLP, CoA, ATP/ADP/AMP, heme, metal ions, and others).
 When multiple cofactors were present, descriptors were max-pooled.
-Enzymes with no AlphaFill cofactor (${\sim}$40\% of the dataset) received
+Enzymes with no AlphaFill cofactor (${\sim}$8\% of the dataset) received
 a learned ``no-cofactor'' embedding, and modality dropout
 ($p = 0.15$) was applied during training to prevent the model from
 over-relying on cofactor presence.

@@ -77,7 +77,7 @@ colors = [C['seq'], C['struct'], C['cof'], C['forgeas']]
 
 # Frozen backbones
 y = 9.5
-for i, (x, lab) in enumerate(zip(cx, ['ESM-2\n(frozen)', 'AlphaFold', 'AlphaFill', 'ForgeAS\n(cached)'])):
+for i, (x, lab) in enumerate(zip(cx, ['ProtTrans\n(frozen)', 'AlphaFold', 'AlphaFill', 'ForgeAS\n(cached)'])):
     box(ax, x, y, bw, 0.5, lab, C['frozen'], tc='#333', fs=5)
 
 # Input features
