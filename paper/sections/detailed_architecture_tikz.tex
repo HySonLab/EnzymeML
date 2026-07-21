@@ -22,27 +22,27 @@
 ]
 
 % ---- frozen backbone / inputs ----
-\node[frozen] (pt)  at (0,5.7) {\textbf{ProtTrans}\\\textit{frozen, 562M}};
+\node[frozen] (pt)  at (0,5.7) {\textbf{ESM-2 650M}\\\textit{frozen}};
 \node[input]  (af)  at (0,3.9) {\textbf{AlphaFold}\\backbone $L{\times}5{\times}3$ $+$ C$\alpha$ edges};
 \node[input]  (cof) at (0,2.1) {\textbf{AlphaFill}\\cofactor $21$-d};
 
 % ---- trainable per-residue projections ----
-\node[train] (p1) at (3.9,5.7) {Seq.\ proj\\$1024{\to}256$ $+$ LN\\\textit{263K} $\Rightarrow \mathbf{H}_s$};
-\node[train] (p2) at (3.9,3.9) {flatten $15$ $\to$ Linear\\GearNet (GRU,1 step)$+$LN\\\textit{198K} $\Rightarrow \mathbf{H}_g$};
+\node[train] (p1) at (3.9,5.7) {Seq.\ proj\\$1280{\to}256$ $+$ LN\\\textit{328K} $\Rightarrow \mathbf{H}_s$};
+\node[train] (p2) at (3.9,3.9) {flatten $15$ $\to$ Linear\\GearNet (GRU,1 step)$+$LN\\\textit{461K} $\Rightarrow \mathbf{H}_g$};
 \node[train] (p3) at (3.9,2.1) {Cofactor MLP\\$21{\to}256$ $+$ LN\\\textit{11K} $\Rightarrow \mathbf{H}_c$};
 \node[train] (p4) at (3.9,-0.4) {ForgeAS proj: split $2{\mid}128$\\Linear$+$Linear, sum, LN\\\textit{34K} $\Rightarrow \mathbf{H}_a$};
 
 % ---- fusion (per-residue softmax over branches) ----
 \node[proc, text width=37mm, minimum height=30mm] (fuse) at (7.7,2.6)
-  {\textbf{BridgeNetQuad} (gated)\\\textit{790K}\\[2pt]gate MLP $\to$ softmax\\$\boldsymbol{\pi}\!\in\!\mathbb{R}^{L\times4}$\\$\sum_i \pi_i\mathbf{H}_i$\\FFN $+$ LN\\$\Rightarrow [L{\times}256]$};
+  {\textbf{BridgeNetQuad} (gated)\\\textit{330K}\\[2pt]gate MLP $\to$ softmax\\$\boldsymbol{\pi}\!\in\!\mathbb{R}^{L\times4}$\\$\sum_i \pi_i\mathbf{H}_i$\\FFN $+$ LN\\$\Rightarrow [L{\times}256]$};
 
 % ---- transformer + pooling ----
-\node[proc] (tenc) at (11.4,4.0) {Transformer enc.\\4-head, $d{=}256$\\$[L{\times}256]$};
-\node[proc] (pool) at (11.4,1.4) {Attention pooling\\learned query, 4-head\\\textit{66K} $\Rightarrow \mathbf{z}\!\in\!\mathbb{R}^{256}$};
+\node[proc] (tenc) at (11.4,4.0) {Transformer enc.\\4-head, $d{=}256$\\\textit{1.32M} $[L{\times}256]$};
+\node[proc] (pool) at (11.4,1.4) {Attention pooling\\learned query, 4-head\\\textit{264K} $\Rightarrow \mathbf{z}\!\in\!\mathbb{R}^{256}$};
 
 % ---- heads ----
-\node[head] (clf) at (15.7,4.4) {EC classifier\\$256{\to}256{\to}5106$\\\textit{1.3M}};
-\node[head] (ar)  at (15.7,1.6) {AR head \textit{(210K)}\\local cascade (64-d parent\\embed, child-mask) $+$\\global flow (4 heads, aux)};
+\node[head] (clf) at (15.7,4.4) {EC classifier\\$256{\to}256{\to}5106$\\\textit{1.38M}};
+\node[head] (ar)  at (15.7,1.6) {AR head \textit{(1.71M)}\\local cascade (64-d parent\\embed, child-mask) $+$\\global flow (4 heads, aux)};
 
 % ---- ForgeAS detail (feeds p4) ----
 \node[fa] (fa) at (6.0,-3.1)
@@ -54,10 +54,10 @@
 % ---- legend ----
 \node[draw=black!40, rounded corners=2pt, fill=white, align=left, inner sep=4pt,
       font=\sffamily\scriptsize] at (14.6,6.4)
-  {\textcolor{enC}{$\blacksquare$}\, frozen backbone \quad total trainable $\approx$ 4.0M};
+  {\textcolor{enC}{$\blacksquare$}\, frozen backbone \quad total trainable $\approx$ 4.5M (full)};
 
 % ---- arrows with tensor shapes ----
-\draw[flow] (pt)  -- (p1) node[lbl,midway,above] {$L{\times}1024$};
+\draw[flow] (pt)  -- (p1) node[lbl,midway,above] {$L{\times}1280$};
 \draw[flow] (af)  -- (p2) node[lbl,midway,above] {$L{\times}5{\times}3$};
 \draw[flow] (cof) -- (p3) node[lbl,midway,above] {$21$};
 \draw[flow] (fa.north -| p4.south) -- (p4.south) node[lbl,midway,right] {$L{\times}130$};

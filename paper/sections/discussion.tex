@@ -47,8 +47,8 @@ validated.
 (iii)~Our current evaluation is single-label; approximately 3\% of
 SwissProt enzymes have multiple EC annotations, and extending to
 multi-label prediction would better reflect biological reality.
-(iv)~EnzymeForge adds ${\sim}$4.0M trainable parameters atop the frozen
-1.2B-parameter ESM-2/ProtTrans encoders, requiring ${\sim}$8 hours of
+(iv)~EnzymeForge adds ${\sim}$4.0--4.5M trainable parameters (configuration-dependent)
+atop the frozen 650M-parameter ESM-2 encoder, requiring ${\sim}$8 hours of
 training and ${\sim}$3 hours of ForgeAS pretraining on a single A100 GPU.
 While modest by foundation-model standards, this may limit adoption in
 resource-constrained settings.

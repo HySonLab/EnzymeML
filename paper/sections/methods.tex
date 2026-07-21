@@ -47,26 +47,23 @@ over-relying on cofactor presence.
 % =====================================================================
 
 EnzymeForge comprises four feature streams fused by a gated cross-attention
-bridge (Fig.~\ref{fig:architecture}). The sequence stream uses ProtTrans
-as its backbone, while the active-site stream (ForgeAS) uses ESM-2.
-These two PLMs serve different, complementary roles.
-ProtTrans provides the primary sequence representation for EC
-classification; ESM-2 powers ForgeAS, which is \emph{pretrained
-separately} and used only as a frozen feature extractor (features are
-extracted offline and cached, so ESM-2 does not run at inference).
-We chose ProtTrans for the main encoder because it is lighter (562M
-vs.\ 650M parameters) and our architecture ablations were built around
-it; using a weaker backbone makes our results more conservative.
-We chose ESM-2 for ForgeAS because per-residue catalytic prediction
-benefits from ESM-2's stronger residue-level representations, following
+bridge (Fig.~\ref{fig:architecture}). Both the sequence stream and the
+active-site stream (ForgeAS) use a frozen \textbf{ESM-2 650M}~\cite{lin2023evolutionary}
+backbone, but in complementary roles.
+The sequence stream provides the primary residue-level representation for EC
+classification; ForgeAS is \emph{pretrained separately} on catalytic-residue
+labels and used only as a frozen feature extractor (its features are
+extracted offline and cached).
+We use ESM-2 650M because per-residue catalytic prediction
+benefits from its strong residue-level representations, following
 prior active-site methods (Squidly, SCREEN).
-Using ESM-2 for \emph{both} would require running a 650M model twice
-per protein at inference, whereas the current design runs ProtTrans
-once plus loads cached ForgeAS features.
+At inference, ESM-2 runs once per protein to produce the sequence-stream
+embeddings, while ForgeAS features are loaded from cache without re-running
+ESM-2.
 
 \textbf{Sequence stream.} Residue-level embeddings from a frozen
-ProtTrans~\cite{elnaggar2022prottrans}
-($\mathbf{E}_{\text{seq}} \in \mathbb{R}^{L \times 1024}$) are linearly
+ESM-2 650M~\cite{lin2023evolutionary}
+($\mathbf{E}_{\text{seq}} \in \mathbb{R}^{L \times 1280}$) are linearly
 projected and LayerNorm-normalised \emph{per residue} (no pooling at this
 stage):
 \begin{equation}

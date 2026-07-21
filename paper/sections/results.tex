@@ -4,7 +4,7 @@
   \includegraphics[width=0.52\textwidth]{architecture_multipanel.pdf}
   \caption{\textbf{EnzymeForge architecture.}
   \textbf{(a)} Overall pipeline: four \emph{per-residue} streams---sequence
-  (frozen ProtTrans), structure (backbone coordinates $\to$ GearNet on the
+  (frozen ESM-2 650M), structure (backbone coordinates $\to$ GearNet on the
   C$\alpha$ contact graph), cofactor (AlphaFill 21-d), and active site
   (cached ForgeAS)---are projected to $d{=}256$, LayerNorm-normalised, and
   fused by BridgeNetQuad, followed by cross-attention, a learned-query
@@ -66,7 +66,7 @@ To address the MechSplit challenge, we designed EnzymeForge (hereafter
 \textbf{EF}) as a modular architecture (Fig.~\ref{fig:architecture})
 with four toggleable components.
 The \textbf{baseline (EF)} fuses three streams---sequence (frozen
-ProtTrans), 3D structure (GearNet), cofactor identity
+ESM-2 650M), 3D structure (GearNet), cofactor identity
 (AlphaFill)---via concat cross-attention with a flat 5{,}106-class
 classifier.
 \textbf{+\,G} (gated fusion) adds a learned per-residue softmax gate over

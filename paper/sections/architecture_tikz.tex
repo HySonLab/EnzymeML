@@ -22,7 +22,7 @@
 ]
 
 % ---- four per-residue streams ----
-\node[stream] (s1) at (0,5.0)  {\textbf{Sequence}\\ProtTrans \textit{(frozen)}\\Linear $1024{\to}256$ $+$ LN\\$\Rightarrow \mathbf{H}_s\!\in\!\mathbb{R}^{L\times256}$};
+\node[stream] (s1) at (0,5.0)  {\textbf{Sequence}\\ESM-2 650M \textit{(frozen)}\\Linear $1280{\to}256$ $+$ LN\\$\Rightarrow \mathbf{H}_s\!\in\!\mathbb{R}^{L\times256}$};
 \node[stream] (s2) at (0,3.2)  {\textbf{Structure}\\backbone $L{\times}5{\times}3$\\Linear $\to$ GearNet (GRU,1)$+$LN\\$\Rightarrow \mathbf{H}_g$};
 \node[stream] (s3) at (0,1.4)  {\textbf{Cofactor}\\AlphaFill $21$-d\\MLP $+$ LN\\$\Rightarrow \mathbf{H}_c$};
 \node[stream] (s4) at (0,-0.5) {\textbf{Active site} (ForgeAS)\\$[L{\times}130]$ split $2\,|\,128$\\Linear$+$Linear $+$ LN\\$\Rightarrow \mathbf{H}_a$};

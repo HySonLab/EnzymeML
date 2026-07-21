@@ -140,9 +140,10 @@ vectors are max-pooled (effectively a multi-hot encoding).
   streams are projected to $d{=}256$ and fused via BridgeNetQuad with
   optional per-modality gating, then refined by a 4-head self-attention
   encoder and attention-pooled to $\mathbf{z}$, which feeds the EC
-  classifier and the optional autoregressive EC head. Frozen backbones
-  (ProtTrans; ESM-2 inside ForgeAS) are shown in blue; trainable
-  components are annotated with parameter counts (total ${\sim}$2.2M).
+  classifier and the optional autoregressive EC head. The frozen backbone
+  (ESM-2 650M, shared by the sequence stream and ForgeAS) is shown in blue;
+  trainable components are annotated with parameter counts (total
+  ${\sim}$4.0M for the concat baseline, ${\sim}$4.5M for the full model).
   Tensor shapes are shown on the arrows.}
   \label{fig:supp_arch}
 \end{figure}
@@ -157,19 +158,19 @@ vectors are max-pooled (effectively a multi-hot encoding).
     \toprule
     Component & Trainable & Frozen \\
     \midrule
-    ProtTrans (1024$\to$256)     & 263K   & 0 \\
-    GearNet (1 layer)            & 198K   & 0 \\
-    Cofactor MLP (21$\to$256)    & 11K    & 0 \\
-    ForgeAS proj (130$\to$256)   & 34K    & 0 \\
-    BridgeNetQuad (4-way)        & 790K   & 0 \\
-    AttentionPooling             & 66K    & 0 \\
-    EC classifier (256$\to$5106) & 1.3M   & 0 \\
-    AR EC head (optional)        & 210K   & 0 \\
-    Gating layers (optional)     & 4K     & 0 \\
+    ESM-2 650M seq.\ proj ($1280\to256$) & 328K   & 0 \\
+    GearNet (1 layer) $+$ struct.\ proj  & 465K   & 0 \\
+    Cofactor MLP ($21\to256$)            & 6K     & 0 \\
+    ForgeAS proj ($130\to256$)           & 34K    & 0 \\
+    BridgeNetQuad (concat / gated)       & 263K / 330K & 0 \\
+    Cross-attention (4-head)             & 1.32M  & 0 \\
+    Attention pooling                    & 264K   & 0 \\
+    EC classifier ($256\to5106$, flat)   & 1.38M  & 0 \\
+    AR EC head (\emph{replaces} flat clf) & 1.71M & 0 \\
     \midrule
-    \textbf{Total trainable}     & \textbf{${\sim}$2.2M} & --- \\
-    ProtTrans backbone           & ---    & 562M \\
-    ESM-2 650M (ForgeAS)         & ---    & 650M \\
+    \textbf{Total (concat baseline, flat)} & \textbf{${\sim}$4.02M} & --- \\
+    \textbf{Total (full: gated$+$AR$+$ForgeAS)} & \textbf{${\sim}$4.46M} & --- \\
+    ESM-2 650M backbone (shared)         & ---    & 650M \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -550,7 +551,7 @@ building multimodal protein models.
 \textbf{LayerNorm before fusion.}
 The four modality branches produce representations with heterogeneous
 scales: ForgeAS outputs calibrated probabilities in $[0, 1]$ while
-ProtTrans embeddings have magnitudes ${\sim}0.1$. Without per-branch
+ESM-2 embeddings have magnitudes ${\sim}0.1$. Without per-branch
 LayerNorm before concatenation, we observed a 75:1 magnitude ratio that
 caused the fusion MLP to ignore the smaller-magnitude branches entirely.
 Adding LayerNorm resolved this and improved macro F1 by $+$3\,pp.

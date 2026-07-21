@@ -65,7 +65,7 @@ def draw_architecture(ax, title_text):
 
     # ── Row 1: Frozen backbones (top) ──
     y_bb = 10.5
-    rounded_box(ax, 1.3, y_bb, sw, bh, 'ProtTrans', C['frozen'],
+    rounded_box(ax, 1.3, y_bb, sw, bh, 'ESM-2 650M', C['frozen'],
                 textcolor='#333', fontsize=6.5)
     rounded_box(ax, 3.8, y_bb, sw, bh, 'AlphaFold DB', C['frozen'],
                 textcolor='#333', fontsize=6.5)
@@ -76,7 +76,7 @@ def draw_architecture(ax, title_text):
 
     # ── Row 2: Input features ──
     y_in = 9.3
-    rounded_box(ax, 1.3, y_in, sw, bh, 'Seq. embeddings\n[B, L, 1024]',
+    rounded_box(ax, 1.3, y_in, sw, bh, 'Seq. embeddings\n[B, L, 1280]',
                 C['seq'], fontsize=5.5)
     rounded_box(ax, 3.8, y_in, sw, bh, 'CA coordinates\n[B, L, 3]',
                 C['struct'], fontsize=5.5)
@@ -180,7 +180,7 @@ draw_architecture(ax, 'EnzymeForge: 4-Modality Architecture')
 
 # ── Legend ──
 legend_elements = [
-    mpatches.Patch(facecolor=C['seq'], label='Sequence (ProtTrans)'),
+    mpatches.Patch(facecolor=C['seq'], label='Sequence (ESM-2 650M)'),
     mpatches.Patch(facecolor=C['struct'], label='Structure (GearNet)'),
     mpatches.Patch(facecolor=C['cof'], label='Cofactor (AlphaFill)'),
     mpatches.Patch(facecolor=C['forgeas'], label='Active site (ForgeAS)'),
