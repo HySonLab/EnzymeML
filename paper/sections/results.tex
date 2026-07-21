@@ -69,8 +69,9 @@ The \textbf{baseline (EF)} fuses three streams---sequence (frozen
 ProtTrans), 3D structure (GearNet), cofactor identity
 (AlphaFill)---via concat cross-attention with a flat 5{,}106-class
 classifier.
-\textbf{+\,G} (gated fusion) adds learned per-sample gates
-$\alpha_i \in [0,1]$ that suppress uninformative modalities per protein.
+\textbf{+\,G} (gated fusion) adds a learned per-residue softmax gate over
+the four branches ($\boldsymbol{\pi}\in\mathbb{R}^{L\times4}$,
+Eq.~\ref{eq:gated}) that reweights modalities per protein.
 \textbf{+\,FA} (ForgeAS) adds a fourth stream of per-residue catalytic
 features ([L,\,130]: 128-d EC-contrastive embedding + calibrated catalytic
 probability + uncertainty) via 4-way BridgeNetQuad; \textbf{FA(sc)} is the
