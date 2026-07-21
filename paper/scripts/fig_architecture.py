@@ -126,7 +126,7 @@ def draw_architecture(ax, title_text):
                 C['fusion'], fontsize=6.5)
 
     # Gating annotation
-    ax.text(7.2, y_fuse, '  αᵢ ∈ [0,1]\n  per modality',
+    ax.text(7.2, y_fuse, '  softmax gate\n  Σαᵢ = 1',
             ha='left', va='center', fontsize=5, color='#777',
             fontstyle='italic')
 

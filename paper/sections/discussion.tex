@@ -6,7 +6,8 @@ capability: mechanistic similarity shared across partitions allows models to
 succeed through motif memorisation. MechSplit, our mechanism-aware splitting
 protocol, exposes a
 53.9\,pp drop in CLEAN's L1 accuracy, and the four-stream EnzymeForge model
-recovers much of this gap through cofactor encoding, active-site features,
+partially recovers this gap ($+$7\,pp acc$_{\text{L1}}$ over retrained CLEAN)
+through cofactor encoding, active-site features,
 and hierarchical prediction. Component isolation
 (Table~\ref{tab:ablation}, 3-seed means) shows the autoregressive EC head
 is the dominant contributor (largest gains at both L1 and L2), with gated
