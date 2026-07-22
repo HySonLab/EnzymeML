@@ -84,31 +84,32 @@ support.
 \label{sec:supp_alphafill}
 % =====================================================================
 
-AlphaFill provides cofactor annotations for approximately 60\% of our
-dataset. Coverage varies by EC top-level class:
+AlphaFill provides cofactor annotations for approximately 92\% of our
+dataset, measured directly from the processed cofactor descriptors
+(\texttt{all\_cofactors.pkl}). Coverage is consistent across dataset
+partitions:
 
 \begin{table}[!ht]
   \centering
-  \caption{\textbf{AlphaFill cofactor coverage by EC L1 class.}}
+  \caption{\textbf{AlphaFill cofactor coverage by dataset partition.}
+  Fraction of proteins with at least one transplanted cofactor descriptor,
+  measured directly from the processed data.}
   \label{tab:supp_alphafill}
-  \begin{tabular}{lcc}
+  \begin{tabular}{lc}
     \toprule
-    EC L1 Class & Description & Coverage (\%) \\
+    Partition & Coverage (\%) \\
     \midrule
-    EC 1 & Oxidoreductases & 72 \\
-    EC 2 & Transferases    & 65 \\
-    EC 3 & Hydrolases      & 48 \\
-    EC 4 & Lyases          & 58 \\
-    EC 5 & Isomerases      & 61 \\
-    EC 6 & Ligases         & 70 \\
-    EC 7 & Translocases    & 55 \\
+    Full dataset             & 91.5 \\
+    MechSplit training split & 92.9 \\
+    Standard training split  & 91.8 \\
+    Test proteins            & 92.4 \\
     \midrule
-    \multicolumn{2}{l}{Overall} & ${\sim}$60 \\
+    Overall                  & ${\sim}$92 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-For the ${\sim}$40\% of proteins without AlphaFill cofactors, we use a
+For the ${\sim}$8\% of proteins without AlphaFill cofactors, we use a
 learned ``no-cofactor'' embedding and apply modality dropout ($p = 0.15$)
 during training. This prevents the model from treating cofactor absence
 as a negative signal and ensures graceful degradation when cofactor
@@ -557,7 +558,7 @@ caused the fusion MLP to ignore the smaller-magnitude branches entirely.
 Adding LayerNorm resolved this and improved macro F1 by $+$3\,pp.
 
 \textbf{Modality dropout ($p{=}0.15$).}
-Approximately 40\% of training proteins lack AlphaFill cofactor
+Approximately 8\% of training proteins lack AlphaFill cofactor
 annotations (zero-filled). Without modality dropout, the model learns to
 treat zero-fill as a negative signal (``no cofactor means hydrolase''),
 creating a spurious correlation. Randomly zeroing entire modality branches
