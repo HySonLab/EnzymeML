@@ -122,7 +122,7 @@ def draw_architecture(ax, title_text):
         arrow(ax, x, y_ln - 0.45/2, 5.05, y_fuse + bh/2)
 
     rounded_box(ax, 5.05, y_fuse, 3.5, 0.65,
-                'BridgeNetQuad\n(4-way gated cross-attention)',
+                'BridgeNetQuad\n(4-way gated fusion)',
                 C['fusion'], fontsize=6.5)
 
     # Gating annotation

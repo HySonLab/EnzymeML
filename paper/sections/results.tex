@@ -260,8 +260,10 @@ classes where active-site geometry is the primary discriminator.
 
 To test whether ForgeAS encodes catalytic function rather than sequence
 similarity, we examined convergent evolution pairs: enzymes sharing an EC
-number despite $<$16\% sequence identity (Table~\ref{tab:convergent}).
-Across all five pairs, ForgeAS assigns cosine similarity $>$0.98. The most
+number despite $<$16\% sequence identity. For each of five EC classes we
+report the lowest-identity cross-homology pair we identified
+(Table~\ref{tab:convergent}).
+Across these five pairs, ForgeAS assigns cosine similarity $>$0.98. The most
 striking case is lysozyme (EC~3.2.1.17): chicken c-type (P05105) and goose
 g-type (P50717) share only 5.8\% identity yet produce near-identical
 ForgeAS embeddings (0.999; Supplementary Fig.~S4), confirming that ForgeAS
@@ -269,9 +271,10 @@ captures active-site geometry independently of sequence or fold.
 
 \begin{table}[htbp]
   \centering
-  \caption{\textbf{Convergent evolution pairs.} Enzyme pairs sharing an EC
-  number but $<$16\% sequence identity. ForgeAS cosine similarity computed
-  on the 128-d per-protein embedding.}
+  \caption{\textbf{Convergent evolution pairs.} Lowest-identity
+  cross-homology pair identified for each of five EC classes (each pair
+  shares an EC number but $<$16\% sequence identity). ForgeAS cosine
+  similarity computed on the 128-d per-protein embedding.}
   \label{tab:convergent}
   \small
   \begin{tabular}{llllcc}

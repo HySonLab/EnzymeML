@@ -37,7 +37,8 @@ train:
   lr: 1.0e-4
   weight_decay: 1.0e-4
   max_grad_norm: 1.0
-  batch_size: 4
+  batch_size: 16
+  gradient_accumulation_steps: 4  # effective batch size 64 (matches paper)
   epochs: 30
   focal_alpha: 0.25
   focal_gamma: 2.0

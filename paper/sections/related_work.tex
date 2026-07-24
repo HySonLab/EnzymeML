@@ -17,6 +17,11 @@ nearest-prototype retrieval, reporting $>$95\% accuracy on its own
 benchmark. CLEAN-Contact augments this with predicted contact
 maps~\cite{yu2024cleancontact}, and hierarchical interpretable transformers
 have also been applied to EC prediction (HIT-EC~\cite{chen2026hitec}).
+Most closely related to our autoregressive head, MAPred~\cite{rong2025mapred}
+predicts the digits of the EC number sequentially with a multi-scale,
+multi-modality network, exploiting the hierarchical structure of the EC
+system; our AR head adopts this digit-by-digit cascade in a
+parent-conditioned form.
 Large foundation models such as
 ESM3~\cite{hayes2024esm3} (98B parameters, jointly modelling sequence,
 structure, and function) and ProstT5~\cite{heinzinger2024prostt5}
