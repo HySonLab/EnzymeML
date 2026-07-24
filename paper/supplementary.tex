@@ -368,6 +368,22 @@ acc$_{\text{L1}}$\,=\,0.749. EnzymeForge's best configuration
 EnzymeForge's (0.944), indicating similar ranking ability but
 substantially weaker calibration.
 
+\textbf{Architecture-only comparison (reduced training set).}
+The standard-split comparison above uses each method's full training set
+(EnzymeForge 67K, GraphEC 74K). To confirm that EnzymeForge's advantage is
+architectural rather than a consequence of training-set composition, we
+retrained EnzymeForge on only the 34{,}467 proteins for which
+GraphEC-style structural features are available---roughly half of
+GraphEC's training set---and evaluated against the released pretrained
+GraphEC on the 276 shared test proteins (the intersection both models can
+score). Even with this reduced training set, EnzymeForge still outperforms
+GraphEC: the gated\,+\,ForgeAS model reaches 0.489 accuracy vs.\ GraphEC's
+0.326 ($+$16.3\,pp), and the gated\,+\,AR\,+\,ForgeAS model reaches 0.524
+macro~F1 vs.\ 0.355 ($+$16.9\,pp). Even the no-ForgeAS EnzymeForge
+baseline (0.428 accuracy, 0.442 macro~F1) exceeds GraphEC, indicating the
+gap is architectural. Per-row results are in
+\texttt{reports/fair\_comparison/fair\_comparison\_standard.json}.
+
 \textbf{NEW-392 subset (matching GraphEC paper's test set).}
 The GraphEC paper reports precision\,=\,0.887, recall\,=\,0.799,
 F1\,=\,0.841, and AUC\,=\,0.891 on the NEW-392 test set using a

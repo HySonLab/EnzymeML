@@ -31,6 +31,14 @@ evidence below is committed directly.
 - **Supplementary full sweep (Tables S4 standard / S5 MechSplit)**: 17 rows
   (standard) and 19 rows (MechSplit), single-seed (seed 42), under
   `ablation_sweep_{standard,mechsplit}/*/metrics.json`.
+- **GraphEC architecture-only comparison (Supplementary, reduced training
+  set)**: EnzymeForge retrained on the 34,467-protein GraphEC feature
+  subset (`enzymeforge_v2/ablation/ids/standard_graphec_subset_train.txt`)
+  vs pretrained GraphEC on 276 shared test proteins. Canonical head-to-head
+  is `fair_comparison/fair_comparison_standard.json` (produced by
+  `baselines/fair_comparison.py`, best-weights + uniform argmax protocol).
+  NOTE: `fair_comparison_sweep/` holds the training driver's own per-row
+  eval (a different, harder setup — NOT the comparison numbers).
 
 ## Baselines
 
