@@ -10,10 +10,12 @@ partially recovers this gap ($+$7\,pp acc$_{\text{L1}}$ over retrained CLEAN)
 through cofactor encoding, active-site features,
 and hierarchical prediction. Component isolation
 (Table~\ref{tab:ablation}, 3-seed means) shows the autoregressive EC head
-is the dominant contributor (largest gains at both L1 and L2), with gated
-fusion and ForgeAS scalar features adding complementary L1 improvements;
-together they yield the best MechSplit acc$_{\text{L1}}$ (0.481, 3-seed
-mean).
+is the dominant contributor (largest gains at both L1 and L2); adding
+scalar ForgeAS features on top gives a further L1 improvement, together
+yielding the best MechSplit acc$_{\text{L1}}$ (0.481, 3-seed mean, with
+concat fusion). Gated fusion is independently beneficial on the standard
+split (Table~\ref{tab:ablation}) but is not part of this best-performing
+MechSplit configuration.
 
 % --- Paragraph 2: Implications for the field ---
 These results have two practical implications. First, the community should
@@ -22,8 +24,8 @@ reporting EC prediction accuracy, especially for applications such as novel
 pathway design where the target enzymes are mechanistically distant from
 training data. Second, cofactor information---already available at scale
 through AlphaFill~\cite{hekkelman2023alphafill} and experimental
-databases~\cite{fischer2010ebi}---is a low-cost addition that yields
-disproportionate gains in the hardest EC classes.
+databases~\cite{fischer2010ebi}---is a low-cost, readily available signal
+that EnzymeForge incorporates as a dedicated input modality.
 For downstream applications in metabolic engineering, where enzyme candidates
 must function in non-native reaction contexts, mechanism-aware evaluation
 and cofactor-aware models provide a more reliable basis for candidate
@@ -39,7 +41,7 @@ dropout ($p = 0.15$) to prevent the model from over-relying on cofactor
 presence. Future versions could incorporate predicted cofactor binding from
 docking or molecular dynamics.
 (ii)~MechSplit is built from M-CSA, which covers 1{,}003 entries across
-734~EC classes, expanded to 34{,}644 CLEAN entries whose mechanism-disjoint
+874~EC classes, expanded to 34{,}644 CLEAN entries whose mechanism-disjoint
 partition yields 293~test EC classes.
 While this provides meaningful coverage of well-characterised mechanisms,
 generalisation to the full EC tree ($>$8{,}000 classes) remains to be
@@ -74,5 +76,7 @@ active-site-focused methods
 (EasIFA~\cite{wang2024easifa}, EnzymeCAGE~\cite{wang2026enzymecage})
 suggests that catalytic mechanism, rather than global fold, may be the
 more predictive feature for enzyme classification. MechSplit provides a
-direct test of this hypothesis, and the gains from ForgeAS lend it
-empirical support.
+direct test of this hypothesis; the modest but consistent gains from
+ForgeAS's calibrated catalytic-probability features offer preliminary
+support, though the full active-site embedding is approximately neutral
+across seeds (Table~\ref{tab:ablation}).

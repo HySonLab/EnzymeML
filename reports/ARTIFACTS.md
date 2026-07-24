@@ -28,7 +28,8 @@ evidence below is committed directly.
 - **Table 4 (convergent evolution)**:
   `convergent_evolution/convergent_evolution_summary.json` (+ per-EC
   `convergent_evolution/pairs_*.json`).
-- **Supplementary full sweep (Tables S5/S8)**: all 17 rows per split under
+- **Supplementary full sweep (Tables S4 standard / S5 MechSplit)**: 17 rows
+  (standard) and 19 rows (MechSplit), single-seed (seed 42), under
   `ablation_sweep_{standard,mechsplit}/*/metrics.json`.
 
 ## Baselines
