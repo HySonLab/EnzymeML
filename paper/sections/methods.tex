@@ -205,8 +205,8 @@ $\mathbf{e}_i \in \mathbb{R}^{128}$ is the active-site embedding
 \textbf{Pretraining.} ForgeAS is pretrained on catalytic residue labels
 from M-CSA~\cite{ribeiro2018mechanism} (1{,}003 entries) and UniProt
 ACT\_SITE annotations, with a 30\% sequence identity leakage filter
-(MMseqs2~\cite{steinegger2017mmseqs2}) ensuring no test-set homologs appear
-in training. Because pretraining uses per-residue catalytic labels rather
+(MMseqs2~\cite{steinegger2017mmseqs2}, release 15-6f452) ensuring no
+test-set homologs appear in training. Because pretraining uses per-residue catalytic labels rather
 than EC numbers, EC-label leakage is expected to be minimal; we confirmed
 this with a matched-control ablation. Retraining ForgeAS after removing the
 3{,}392 pretraining proteins (9.2\%) that share an EC class with the
