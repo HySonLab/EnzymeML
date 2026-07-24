@@ -65,9 +65,9 @@ with structural features, incorporating reaction-level supervision to focus
 on catalytically relevant residues;
 EnzymeCAGE~\cite{wang2026enzymecage} builds a geometric foundation model
 around catalytic pocket attention with evolutionary information.
-SCREEN~\cite{pan2024screen} and Squidly~\cite{riegs2025squidly} predict
-catalytic residues from graph features and contrastive PLM embeddings
-respectively.
+SCREEN~\cite{pan2024screen} (graph-based contrastive learning) and
+Squidly~\cite{riegs2025squidly} (contrastive PLM embeddings) predict
+catalytic residues.
 Our ForgeAS active-site predictor inherits design principles from Squidly
 (frozen ESM-2 + contrastive learning), GraphEC (geometric GNN), and SCREEN
 (EC-level triplet loss), and produces per-residue features that serve as a
@@ -102,8 +102,8 @@ and structure with modality dropout for robustness.
 ProTrek~\cite{su2024protrek} aligns sequence, structure, and function
 descriptions in a shared embedding space.
 EnzymeForge's BridgeNet performs 3-way fusion (sequence + structure +
-cofactor) via gated cross-attention with a per-residue softmax over
+cofactor) via gated fusion with a per-residue softmax over
 branches, and BridgeNetQuad extends this to 4-way fusion when ForgeAS
-features are available. The gated variant learns per-sample modality importance weights,
+features are available. The gated variant learns per-residue modality importance weights,
 enabling the model to selectively upweight active-site features for
 mechanism-discriminative EC classes.

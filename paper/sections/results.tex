@@ -7,8 +7,8 @@
   (frozen ESM-2 650M), structure (backbone coordinates $\to$ GearNet on the
   C$\alpha$ contact graph), cofactor (AlphaFill 21-d), and active site
   (cached ForgeAS)---are projected to $d{=}256$, LayerNorm-normalised, and
-  fused by BridgeNetQuad, followed by cross-attention, a learned-query
-  attention pooling to $\mathbf{z}$, and a flat or autoregressive EC head.
+  fused by BridgeNetQuad, followed by a self-attention encoder, a
+  learned-query attention pooling to $\mathbf{z}$, and a flat or autoregressive EC head.
   \textbf{(b)} BridgeNetQuad fusion and AR head: a learned per-residue
   softmax gate $\boldsymbol{\pi}\!\in\!\mathbb{R}^{L\times4}$ weights the
   branches before the summation $\sum_i\pi_i\mathbf{H}_i$; the autoregressive
@@ -16,7 +16,7 @@
   p(l_k\mid l_{k-1},\mathbf{z})$ as a parent-conditioned cascade.
   \textbf{(c)} ForgeAS active-site predictor (pretrained separately): frozen
   ESM-2 and a geometric GNN are fused by dual cross-attention; four heads
-  yield the 130-d per-residue output $[\mathbf{e};\hat p^{\text{cal}};\sigma]$.
+  yield the 130-d per-residue output $[\hat p^{\text{cal}};\sigma;\mathbf{e}]$.
   ForgeAS features are cached offline, so ESM-2 does not run at inference.}
   \label{fig:architecture}
 \end{figure}
@@ -67,14 +67,14 @@ To address the MechSplit challenge, we designed EnzymeForge (hereafter
 with four toggleable components.
 The \textbf{baseline (EF)} fuses three streams---sequence (frozen
 ESM-2 650M), 3D structure (GearNet), cofactor identity
-(AlphaFill)---via concat cross-attention with a flat 5{,}106-class
+(AlphaFill)---via concat fusion with a flat 5{,}106-class
 classifier.
 \textbf{+\,G} (gated fusion) adds a learned per-residue softmax gate over
 the four branches ($\boldsymbol{\pi}\in\mathbb{R}^{L\times4}$,
 Eq.~\ref{eq:gated}) that reweights modalities per protein.
 \textbf{+\,FA} (ForgeAS) adds a fourth stream of per-residue catalytic
-features ([L,\,130]: 128-d EC-contrastive embedding + calibrated catalytic
-probability + uncertainty) via 4-way BridgeNetQuad; \textbf{FA(sc)} is the
+features ([L,\,130]: calibrated catalytic probability + uncertainty +
+128-d active-site embedding) via 4-way BridgeNetQuad; \textbf{FA(sc)} is the
 scalar-only variant (no embedding).
 \textbf{+\,AR} (autoregressive head) predicts EC levels sequentially
 (L1$\to$L2$\to$L3$\to$L4), enabling coarse predictions for unseen ECs.
@@ -94,7 +94,7 @@ ForgeAS achieves a per-residue ROC-AUC of 0.732 and average precision of
 imbalance (1.2\% catalytic residues). For reference, GraphEC reports
 ROC-AUC\,=\,0.958 on its own test set with different proteins and evaluation
 protocol. The modest standalone AUC suggests that ForgeAS features carry
-complementary signal (EC-contrastive embeddings, uncertainty estimates)
+complementary signal (active-site embeddings, uncertainty estimates)
 beyond binary catalytic residue classification, which we confirm in the
 ablation analysis below.
 
@@ -108,7 +108,8 @@ GraphEC~\cite{song2024graphec}. CLEAN is retrained on the same 67K
 proteins. GraphEC (5-fold ensemble, 74K proteins) is evaluated using
 its pretrained checkpoints. We generated ESMFold structures and DSSP
 features for all 541 test proteins so that GraphEC can be evaluated on the
-\emph{same} test set as CLEAN and EF, ensuring a fully fair comparison.
+\emph{same} test set as CLEAN and EF (the training sets differ: EF and
+CLEAN use 67K CLEAN proteins, GraphEC 74K).
 
 \paragraph{Standard split (541 test proteins, 5{,}106 EC classes).}
 Table~\ref{tab:standard} compares all methods on the same 541 test
@@ -251,8 +252,9 @@ effect on hierarchical accuracy is within seed-to-seed noise.
 Per-EC-L1 hierarchical F1 analysis (Supplementary Fig.~S3) reveals that the
 AR + ForgeAS scalar model achieves the highest F1 on oxidoreductases
 (EC~1, 0.56) and lyases (EC~4, 0.57)---both cofactor- and
-active-site-dependent classes. Gated fusion shows the most balanced profile,
-with the strongest gains on isomerases (EC~5, $+$32\,pp), suggesting
+active-site-dependent classes. Gated fusion with ForgeAS shows the most
+balanced profile, with the strongest gains on isomerases (EC~5, $+$32\,pp
+relative to the no-ForgeAS baseline), suggesting
 that learned gating weights selectively upweight ForgeAS features for
 classes where active-site geometry is the primary discriminator.
 

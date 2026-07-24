@@ -14,9 +14,10 @@ differential reaction fingerprint (DRFP~\cite{probst2022reaction},
 2048-bit) as a proxy for mechanistic similarity.
 \textbf{(iii)~Splitting.} We performed agglomerative clustering on the
 combined mechanism/DRFP distance matrix (Tanimoto distance for DRFP,
-binary distance for M-CSA mechanism identity) and assigned entire clusters
-to train/validation/test at a 70/15/15 ratio, ensuring that no two enzymes
-sharing a mechanism cluster appear in different partitions.
+binary distance for M-CSA mechanism identity) and assigned entire
+mechanism clusters to the training and test partitions at an 80/20 ratio
+(a validation set is held out from the training partition), ensuring that
+no two enzymes sharing a mechanism cluster appear in different partitions.
 The final dataset contains 34{,}644 enzymes, with 6{,}309 test proteins
 across 293 disjoint test EC classes. Train and test are partitioned by
 catalytic mechanism: 256 of the 293 test EC classes are entirely unseen
@@ -38,16 +39,16 @@ one-hot cofactor-class vector (21~classes covering NAD$^+$/NADP$^+$, FAD/FMN,
 PLP, CoA, ATP/ADP/AMP, heme, metal ions, and others).
 When multiple cofactors were present, descriptors were max-pooled.
 Enzymes with no AlphaFill cofactor (${\sim}$8\% of the dataset) received
-a learned ``no-cofactor'' embedding, and modality dropout
-($p = 0.15$) was applied during training to prevent the model from
-over-relying on cofactor presence.
+a learned ``no-cofactor'' embedding. Separately, modality dropout
+($p = 0.15$) was applied to the ForgeAS active-site branch during training
+to prevent the model from over-relying on that stream.
 
 % =====================================================================
 \subsection{Model architecture}
 % =====================================================================
 
-EnzymeForge comprises four feature streams fused by a gated cross-attention
-bridge (Fig.~\ref{fig:architecture}). Both the sequence stream and the
+EnzymeForge comprises four feature streams fused by a gated fusion
+bridge (BridgeNetQuad; Fig.~\ref{fig:architecture}). Both the sequence stream and the
 active-site stream (ForgeAS) use a frozen \textbf{ESM-2 650M}~\cite{lin2023evolutionary}
 backbone, but in complementary roles.
 The sequence stream provides the primary residue-level representation for EC
@@ -92,7 +93,7 @@ Backbone coordinates $\mathbf{X} \in \mathbb{R}^{L \times 5 \times 3}$
 linearly projected to $d$, and passed through a
 GearNet~\cite{zhang2023protein} encoder---one GRU-gated message-passing
 step with a residual connection and LayerNorm---on the C$\alpha$ contact
-graph (distance $< 10$\,\AA, adjacency $\mathbf{A}$):
+graph (distance $< 8$\,\AA, adjacency $\mathbf{A}$):
 \begin{equation}
   \mathbf{H}_g = \text{LN}\bigl(\text{GearNet}(\mathbf{X}\mathbf{W}_x^\top,\; \mathbf{A})\bigr) \in \mathbb{R}^{L \times d}
   \label{eq:struct}
@@ -100,9 +101,9 @@ graph (distance $< 10$\,\AA, adjacency $\mathbf{A}$):
 The structure stream therefore also remains at residue resolution.
 
 \textbf{Cofactor stream.} The 21-dimensional per-residue cofactor
-descriptor is projected through a two-layer MLP:
+descriptor is projected by a single linear map and LayerNorm-normalised:
 \begin{equation}
-  \mathbf{H}_c = \text{LN}\bigl(\text{MLP}(\mathbf{V}_{\text{cof}})\bigr) \in \mathbb{R}^{L \times d}
+  \mathbf{H}_c = \text{LN}\bigl(\mathbf{V}_{\text{cof}}\mathbf{W}_c^\top + \mathbf{b}_c\bigr) \in \mathbb{R}^{L \times d}
   \label{eq:cof}
 \end{equation}
 
@@ -119,12 +120,12 @@ would impose:
   \mathbf{H}_a = \text{LN}\bigl(\mathbf{F}^{\text{sc}}\mathbf{W}_{\text{sc}}^\top + \mathbf{F}^{\text{emb}}\mathbf{W}_{\text{emb}}^\top\bigr) \in \mathbb{R}^{L \times d}
   \label{eq:forgeas_proj}
 \end{equation}
-where $\mathbf{F}_{\text{AS}}$ comprises a 128-d EC-contrastive embedding,
-a calibrated catalytic probability, and an uncertainty estimate per
-residue.
+where $\mathbf{F}_{\text{AS}}$ comprises a calibrated catalytic
+probability, an uncertainty estimate, and a 128-d active-site embedding
+per residue.
 
 % =====================================================================
-\subsection{BridgeNetQuad: gated cross-attention fusion}
+\subsection{BridgeNetQuad: gated fusion}
 \label{sec:bridgenet}
 % =====================================================================
 
@@ -187,18 +188,19 @@ representations. Four prediction heads are trained jointly:
   \mathcal{L}_{\text{mlm}} &= -\sum_j \log p(x_j \mid \mathbf{x}_{\setminus j})
     & \text{(MLM reg.)} \label{eq:mlm}
 \end{align}
-The fourth head uses MC-dropout ($p{=}0.2$, 10 forward passes) for
+The fourth head uses MC-dropout ($p{=}0.1$, 20 forward passes) for
 per-residue uncertainty $\sigma_i$.
 
 \textbf{Output features.} For each residue $i$:
 \begin{equation}
-  \mathbf{f}_i = [\mathbf{e}_i;\; \hat{p}_i^{\text{cal}};\; \sigma_i]
+  \mathbf{f}_i = [\hat{p}_i^{\text{cal}};\; \sigma_i;\; \mathbf{e}_i]
     \in \mathbb{R}^{130}
   \label{eq:forgeas_out}
 \end{equation}
-where $\mathbf{e}_i \in \mathbb{R}^{128}$ is the EC-contrastive embedding,
-$\hat{p}_i^{\text{cal}}$ is the isotonically-calibrated catalytic
-probability, and $\sigma_i$ is the MC-dropout uncertainty.
+where $\hat{p}_i^{\text{cal}}$ is the isotonically-calibrated catalytic
+probability, $\sigma_i$ is the MC-dropout uncertainty, and
+$\mathbf{e}_i \in \mathbb{R}^{128}$ is the active-site embedding
+(unit-normalised).
 
 \textbf{Pretraining.} ForgeAS is pretrained on catalytic residue labels
 from M-CSA~\cite{ribeiro2018mechanism} (1{,}003 entries) and UniProt
@@ -247,19 +249,20 @@ in training, which is critical for MechSplit.
 We use focal loss~\cite{lin2017focal} to handle the long-tailed EC
 distribution (5{,}106 classes, heavy-tail):
 \begin{equation}
-  \mathcal{L}_{\text{focal}} = -\alpha_c (1 - p_c)^{\gamma} \log(p_c)
+  \mathcal{L}_{\text{focal}} = -\alpha (1 - p_c)^{\gamma} \log(p_c)
   \label{eq:focal}
 \end{equation}
 where $p_c$ is the predicted probability for the true class $c$,
-$\gamma = 2$ is the focusing parameter, and $\alpha_c$ is the
-inverse-frequency class weight. We use float32 throughout---mixed
+$\gamma = 2$ is the focusing parameter, and $\alpha = 0.25$ is a uniform
+balancing weight applied identically to all classes. We use float32 throughout---mixed
 precision causes silent NaN with focal loss on $>$1{,}000 classes.
 
 Optimisation uses AdamW ($\beta_1 {=} 0.9$, $\beta_2 {=} 0.999$,
-weight decay ${=} 0.01$) with a cosine learning-rate schedule
-(peak LR ${=} 1{\times}10^{-4}$, warmup 3 epochs, total 100 epochs
-with early stopping at patience 12). Batch size is 4 with gradient
-accumulation over 16 steps (effective batch size 64) on 1$\times$
+weight decay ${=} 1{\times}10^{-4}$) with a cosine learning-rate schedule
+(peak LR ${=} 1{\times}10^{-4}$, 500-step linear warmup, up to 30 epochs---
+50 for the autoregressive and gated-fusion configurations---with early
+stopping (patience 5, or 8 for the 50-epoch runs). Batch size is 16 with
+gradient accumulation over 4 steps (effective batch size 64) on 1$\times$
 NVIDIA A100 40GB. The canonical run and ForgeAS pretraining use
 seed~42; all main-table results are averaged over seeds 42, 43, and 44
 (see Reproducibility below).
@@ -268,7 +271,7 @@ Several non-obvious design choices were critical for performance;
 we document them in Supplementary Section~\ref{sec:supp_lessons} for
 reproducibility, including why LayerNorm before fusion is essential
 (75:1 magnitude ratio between modalities), why scalar ForgeAS
-outperforms full embeddings on MechSplit (EC-contrastive embeddings
+outperforms full embeddings on MechSplit (the 128-d active-site embeddings
 overfit to training classes), and why mixed-precision training must be
 avoided with focal loss on $>$1{,}000 classes.
 
@@ -288,7 +291,9 @@ are essential because exact-match accuracy is near-zero by construction
 \subsection{Reproducibility and limitations}
 
 All main-table results are reported as mean$\pm$std over three seeds
-(42, 43, 44); full per-seed results are in Supplementary Table~S8.
+(42, 43, 44); the full ablation sweep (single-seed, seed 42) across all
+rows is in Supplementary Tables~\ref{tab:supp_sweep_standard}
+and~\ref{tab:supp_sweep_mechsplit}.
 Standard deviations are ${\leq}0.04$ across all metrics and
 configurations, confirming that results are stable across seeds. We
 focus on consistent patterns across multiple ablation rows and both
