@@ -42,7 +42,7 @@ train:
   epochs: 30
   focal_alpha: 0.25
   focal_gamma: 2.0
-  label_smoothing: 0.0
+  label_smoothing: 0.1  # matches sweep pipeline default used for all reported models
 
 data:
   active_site_cache_dir: data/generated/forgeas_features/
