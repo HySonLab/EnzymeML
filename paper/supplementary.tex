@@ -63,8 +63,10 @@ ensuring no mechanism leakage across partitions.
 \textbf{Split statistics.} The final MechSplit contains 34{,}644 enzymes:
 24{,}251 training, 4{,}084 validation, and 6{,}309 test proteins
 (an approximate 70/12/18 split by protein count) across
-293 disjoint test EC classes. Train and test are partitioned by catalytic
-mechanism (37 of 293 test ECs recur under distinct mechanisms). This
+293 test EC classes, of which 256 are entirely disjoint from training.
+Train and test are partitioned by catalytic
+mechanism (the remaining 37 of 293 test ECs recur only under distinct
+mechanism clusters). This
 strict separation tests whether models can predict the
 correct EC hierarchy for mechanistically novel enzymes.
 
@@ -168,7 +170,7 @@ vectors are max-pooled (effectively a multi-hot encoding).
     BridgeNetQuad (concat / gated)       & 263K / 330K & 0 \\
     Cross-attention (4-head)             & 1.32M  & 0 \\
     Attention pooling                    & 264K   & 0 \\
-    EC classifier ($256\to5106$, flat)   & 1.38M  & 0 \\
+    EC classifier ($256\to256\to5106$, flat)   & 1.38M  & 0 \\
     AR EC head (\emph{replaces} flat clf) & 1.71M & 0 \\
     \midrule
     \textbf{Total (concat baseline, flat)} & \textbf{${\sim}$4.02M} & --- \\
@@ -419,7 +421,7 @@ subset using our uniform evaluation protocol (argmax accuracy, macro~F1).
 On NEW-392, EnzymeForge (gated + ForgeAS) achieves 0.577~accuracy and
 0.554~macro~F1, surpassing GraphEC by $+$20.7\,pp and $+$22.6\,pp
 respectively. All methods perform better on NEW-392 than on the full
-541-protein set, consistent with Price-149 containing harder examples.
+541-protein set.
 
 \textbf{Why our GraphEC numbers differ from the paper.}
 The GraphEC paper reports precision\,=\,0.887, recall\,=\,0.799, and
