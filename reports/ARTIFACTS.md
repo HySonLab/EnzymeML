@@ -7,6 +7,16 @@ dumps). Large binaries (checkpoints, ESM/ForgeAS feature caches, `.pkl`
 datasets) are distributed separately via `scripts/download_data.sh`; the JSON
 evidence below is committed directly.
 
+## Which MechSplit is the published benchmark
+
+All results in the paper use **MechSplit v1**: entire M-CSA mechanism clusters
+are assigned to a single partition, so 256 of 293 test EC classes are entirely
+unseen in training and the remaining 37 recur only under distinct mechanism
+clusters (exact-match accuracy ~0 by construction; `mechsplit.pkl`).
+`scripts/build_mechsplit_v2.py` builds a **different** variant (per-EC 70/30
+split with ~70% L4 EC overlap) and does **not** reproduce the published
+benchmark — do not use it for paper comparisons.
+
 ## Main tables (3-seed: 42/43/44)
 
 - **Table 1 (standard split, 541 test)** and **Table 2 (MechSplit, 6,309 test)**
