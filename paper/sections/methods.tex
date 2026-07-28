@@ -144,7 +144,7 @@ a weighted sum, followed by an output projection and LayerNorm:
 \begin{equation}
   \boldsymbol{\pi} = \mathrm{softmax}\bigl(\text{MLP}([\mathbf{H}_1;\dots;\mathbf{H}_4])\bigr) \in \mathbb{R}^{L\times 4},
   \qquad
-  \tilde{\mathbf{Z}} = \text{LN}\Bigl(\text{FFN}\bigl(\textstyle\sum_{i=1}^{4}\pi_i\,\mathbf{H}_i\bigr)\Bigr)
+  \tilde{\mathbf{Z}} = \text{LN}\left(\text{FFN}\left(\textstyle\sum_{i=1}^{4}\pi_i\,\mathbf{H}_i\right)\right)
   \label{eq:gated}
 \end{equation}
 Unlike independent per-modality sigmoids, this softmax \emph{reallocates}
@@ -185,7 +185,7 @@ representations. Four prediction heads are trained jointly:
   \mathcal{L}_{\text{trip}} &= \max(0,\;
     \|\mathbf{e}_a - \mathbf{e}_p\| - \|\mathbf{e}_a - \mathbf{e}_n\| + m)
     & \text{(EC triplet)} \label{eq:triplet} \\
-  \mathcal{L}_{\text{mlm}} &= -\sum_j \log p(x_j \mid \mathbf{x}_{\setminus j})
+  \mathcal{L}_{\text{mlm}} &= -\sum_j \log p(x_j \mid \mathbf{x}_{\smallsetminus j})
     & \text{(MLM reg.)} \label{eq:mlm}
 \end{align}
 The fourth head uses MC-dropout ($p{=}0.1$, 20 forward passes) for
@@ -230,7 +230,7 @@ cascade,
     p(l_k \mid l_{k-1}, \mathbf{z}),
   \label{eq:ar}
 \end{equation}
-where the level-$k$ head ($k\!\ge\!2$) takes $\mathbf{z}$ concatenated with
+where the level-$k$ head ($k \ge 2$) takes $\mathbf{z}$ concatenated with
 a 64-d embedding of the predicted parent $l_{k-1}$ and masks out children
 that are invalid under the EC tree; teacher forcing is used during
 training and greedy argmax at inference. A parallel \emph{global} flow

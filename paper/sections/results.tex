@@ -10,7 +10,7 @@
   fused by BridgeNetQuad, followed by a self-attention encoder, a
   learned-query attention pooling to $\mathbf{z}$, and a flat or autoregressive EC head.
   \textbf{(b)} BridgeNetQuad fusion and AR head: a learned per-residue
-  softmax gate $\boldsymbol{\pi}\!\in\!\mathbb{R}^{L\times4}$ weights the
+  softmax gate $\boldsymbol{\pi} \in \mathbb{R}^{L\times4}$ weights the
   branches before the summation $\sum_i\pi_i\mathbf{H}_i$; the autoregressive
   head factorises $p(\mathrm{EC})=p(l_1\mid\mathbf{z})\prod_k
   p(l_k\mid l_{k-1},\mathbf{z})$ as a parent-conditioned cascade.
