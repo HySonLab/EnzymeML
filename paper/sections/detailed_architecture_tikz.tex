@@ -29,7 +29,7 @@
 % ---- trainable per-residue projections ----
 \node[train] (p1) at (3.9,5.7) {Seq.\ proj\\$1280{\to}256$ $+$ LN\\\textit{328K} $\Rightarrow \mathbf{H}_s$};
 \node[train] (p2) at (3.9,3.9) {flatten $15$ $\to$ Linear\\GearNet (GRU,1 step)$+$LN\\\textit{461K} $\Rightarrow \mathbf{H}_g$};
-\node[train] (p3) at (3.9,2.1) {Cofactor MLP\\$21{\to}256$ $+$ LN\\\textit{11K} $\Rightarrow \mathbf{H}_c$};
+\node[train] (p3) at (3.9,2.1) {Cofactor Linear\\$21{\to}256$ $+$ LN\\\textit{6K} $\Rightarrow \mathbf{H}_c$};
 \node[train] (p4) at (3.9,-0.4) {ForgeAS proj: split $2{\mid}128$\\Linear$+$Linear, sum, LN\\\textit{34K} $\Rightarrow \mathbf{H}_a$};
 
 % ---- fusion (per-residue softmax over branches) ----

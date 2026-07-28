@@ -32,7 +32,7 @@ def load(p):
 
 
 def read_ids(p):
-    return [l.strip() for l in open(p) if l.strip()]
+    return [line.strip() for line in open(p) if line.strip()]
 
 
 def as_np(t):
@@ -64,13 +64,15 @@ def cofactor_stats():
     full = list(dict.fromkeys(train + test))
 
     def dist(idlist, name):
-        c = Counter(); n = 0
+        c = Counter()
+        n = 0
         for u in idlist:
             if u not in cof:
                 continue
             a = as_np(cof[u])
             k = int((a.sum(0) > 0).sum()) if a.ndim == 2 else int((a > 0).sum())
-            c[min(k, 4)] += 1; n += 1
+            c[min(k, 4)] += 1
+            n += 1
         ge2 = sum(c[k] for k in c if k >= 2)
         print(f"== Cofactor types :: {name} (n={n}) ==")
         for k in range(5):

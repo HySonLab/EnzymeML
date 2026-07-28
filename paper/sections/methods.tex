@@ -19,7 +19,7 @@ mechanism clusters to the training and test partitions at an 80/20 ratio
 (a validation set is held out from the training partition), ensuring that
 no two enzymes sharing a mechanism cluster appear in different partitions.
 The final dataset contains 34{,}644 enzymes, with 6{,}309 test proteins
-across 293 disjoint test EC classes. Train and test are partitioned by
+across 293 test EC classes. Train and test are partitioned by
 catalytic mechanism: 256 of the 293 test EC classes are entirely unseen
 in training and the remaining 37 recur only under distinct mechanisms
 (5.9\% of test proteins), so exact-match accuracy is near-zero by
@@ -254,7 +254,8 @@ distribution (5{,}106 classes, heavy-tail):
 \end{equation}
 where $p_c$ is the predicted probability for the true class $c$,
 $\gamma = 2$ is the focusing parameter, and $\alpha = 0.25$ is a uniform
-balancing weight applied identically to all classes. We use float32 throughout---mixed
+balancing weight applied identically to all classes. We additionally apply
+label smoothing of $0.1$ to the classification targets. We use float32 throughout---mixed
 precision causes silent NaN with focal loss on $>$1{,}000 classes.
 
 Optimisation uses AdamW ($\beta_1 {=} 0.9$, $\beta_2 {=} 0.999$,
