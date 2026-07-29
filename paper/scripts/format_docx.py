@@ -121,8 +121,12 @@ def format_docx(path):
         style_heading(by_name["Heading 2"], 13, "1F1F1F")
     number_sections(doc)
     reconstruct_author_block(doc)
+    math_para = "{http://schemas.openxmlformats.org/officeDocument/2006/math}oMathPara"
     for p in doc.paragraphs:
-        if p.style.name in BODY_STYLES:
+        if p._p.findall(f".//{math_para}"):
+            # display equation: center it (Google Docs aligns math by paragraph)
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        elif p.style.name in BODY_STYLES:
             p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
     doc.save(path)
 
