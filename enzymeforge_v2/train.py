@@ -737,33 +737,52 @@ def _threshold_sweep_f1_max(
     return best_f1
 
 
+def _average_ranks(scores: torch.Tensor) -> torch.Tensor:
+    """Ascending ranks (1-based) with tied scores sharing their mean rank.
+
+    Tie handling is the whole point: an ordinal ranking of tied scores
+    silently rewards whatever order ``argsort`` happened to produce.
+    """
+    order = torch.argsort(scores)
+    ordered = scores[order]
+    _, counts = torch.unique_consecutive(ordered, return_counts=True)
+    # First 0-based position of each tie group, then its mean 1-based rank.
+    starts = torch.cumsum(
+        torch.cat([counts.new_zeros(1), counts[:-1]]), dim=0
+    ).to(torch.float64)
+    group_mean_rank = starts + (counts.to(torch.float64) - 1) / 2 + 1
+    ranks = torch.empty_like(scores, dtype=torch.float64)
+    ranks[order] = torch.repeat_interleave(group_mean_rank, counts)
+    return ranks
+
+
 def _macro_auroc(probs: torch.Tensor, targets: torch.Tensor) -> float:
     """Compute macro-averaged AUROC (one-vs-rest, per present class).
 
     For each EC class present in ``targets``, compute the binary AUROC of
     that class's probability column vs a binary indicator, then average.
     This matches GraphEC's reported AUC metric and is threshold-independent.
+
+    Computed via the rank-based (Mann-Whitney U) identity with mean ranks for
+    ties, which is numerically identical to
+    ``sklearn.metrics.roc_auc_score(..., average="macro")`` over the present
+    classes. The earlier implementation integrated the ROC curve over
+    descending-sorted scores without tie correction, which inflated AUROC on
+    rows whose masked softmax produces many exactly-tied probabilities (the
+    autoregressive head); see ``tests/test_metrics_auroc.py``.
     """
-    present = targets.unique().tolist()
     aurocs: list[float] = []
-    for c in present:
-        binary_target = (targets == c).float()  # [N]
-        scores = probs[:, c]  # [N]
-        # Need both positive and negative samples
+    for c in targets.unique().tolist():
+        binary_target = targets == c                       # [N] bool
         n_pos = int(binary_target.sum().item())
-        if n_pos == 0 or n_pos == len(binary_target):
+        n_neg = int(binary_target.numel() - n_pos)
+        # Need both positive and negative samples
+        if n_pos == 0 or n_neg == 0:
             continue
-        # Sort by descending score, compute AUC via trapezoidal rule
-        sorted_idx = scores.argsort(descending=True)
-        sorted_target = binary_target[sorted_idx]
-        # Cumulative TP and FP
-        tps = sorted_target.cumsum(0)
-        fps = (1 - sorted_target).cumsum(0)
-        tpr = tps / n_pos
-        fpr = fps / (len(binary_target) - n_pos)
-        # Trapezoidal AUC
-        auc = float(torch.trapezoid(tpr, fpr).item())
-        aurocs.append(max(auc, 0.0))  # clamp negative (degenerate)
+        ranks = _average_ranks(probs[:, c].to(torch.float64))
+        rank_sum_pos = float(ranks[binary_target].sum().item())
+        auc = (rank_sum_pos - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg)
+        aurocs.append(auc)
     return float(np.mean(aurocs)) if aurocs else 0.0
 
 

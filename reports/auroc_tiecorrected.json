@@ -1,0 +1,749 @@
+{
+  "note": "Tie-corrected macro OvR AUROC (rank-based, matches sklearn roc_auc_score). Authoritative for main Table 1 and supplementary Table S4; supersedes the `auroc` field in metrics.json, which came from the pre-fix estimator.",
+  "rows": {
+    "gated_forgeas": {
+      "seeds": {
+        "42": {
+          "auroc": 0.9420388053816343,
+          "auroc_pre_fix": 0.9420387976862526,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.5268,
+              "recomputed": 0.5268,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4971,
+              "recomputed": 0.4971,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9593,
+              "recomputed": 0.9593,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9477,
+              "recomputed": 0.9477,
+              "ok": true
+            }
+          }
+        },
+        "43": {
+          "auroc": 0.9407814465101598,
+          "auroc_pre_fix": 0.9407814432834757,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.5028,
+              "recomputed": 0.5028,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4893,
+              "recomputed": 0.4893,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9261,
+              "recomputed": 0.9261,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.8805,
+              "recomputed": 0.8805,
+              "ok": true
+            }
+          }
+        },
+        "44": {
+          "auroc": 0.9497041918616158,
+          "auroc_pre_fix": 0.949704184027141,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.4787,
+              "recomputed": 0.4787,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4787,
+              "recomputed": 0.4787,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9575,
+              "recomputed": 0.9575,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9523,
+              "recomputed": 0.9523,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "gated_ar_baseline": {
+      "seeds": {
+        "42": {
+          "auroc": 0.9320907286444146,
+          "auroc_pre_fix": 0.9394492246394087,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.5194,
+              "recomputed": 0.5194,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.5004,
+              "recomputed": 0.5004,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9649,
+              "recomputed": 0.9649,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9736,
+              "recomputed": 0.9736,
+              "ok": true
+            }
+          }
+        },
+        "43": {
+          "auroc": 0.9310596276363116,
+          "auroc_pre_fix": 0.942381543552347,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.5028,
+              "recomputed": 0.5028,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4924,
+              "recomputed": 0.4924,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9593,
+              "recomputed": 0.9593,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.955,
+              "recomputed": 0.955,
+              "ok": true
+            }
+          }
+        },
+        "44": {
+          "auroc": 0.9357945335253427,
+          "auroc_pre_fix": 0.9450247253984067,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.4898,
+              "recomputed": 0.4898,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4824,
+              "recomputed": 0.4824,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9704,
+              "recomputed": 0.9704,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9775,
+              "recomputed": 0.9775,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "ar_forgeas": {
+      "seeds": {
+        "42": {
+          "auroc": 0.9202555456820749,
+          "auroc_pre_fix": 0.9336534653391156,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.512,
+              "recomputed": 0.512,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4894,
+              "recomputed": 0.4894,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9593,
+              "recomputed": 0.9593,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9698,
+              "recomputed": 0.9698,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "gated_ar_forgeas": {
+      "seeds": {
+        "42": {
+          "auroc": 0.9355975115829364,
+          "auroc_pre_fix": 0.9436944484563884,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.4954,
+              "recomputed": 0.4954,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4952,
+              "recomputed": 0.4952,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9741,
+              "recomputed": 0.9741,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9727,
+              "recomputed": 0.9727,
+              "ok": true
+            }
+          }
+        },
+        "43": {
+          "auroc": 0.9372017683966775,
+          "auroc_pre_fix": 0.9454637860576508,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.525,
+              "recomputed": 0.525,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.5129,
+              "recomputed": 0.5129,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9649,
+              "recomputed": 0.9649,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9639,
+              "recomputed": 0.9639,
+              "ok": true
+            }
+          }
+        },
+        "44": {
+          "auroc": 0.9267495831670093,
+          "auroc_pre_fix": 0.9416995739261506,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.512,
+              "recomputed": 0.512,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4801,
+              "recomputed": 0.4801,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9778,
+              "recomputed": 0.9778,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9856,
+              "recomputed": 0.9856,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "stage2_forgeas": {
+      "seeds": {
+        "42": {
+          "auroc": 0.9483154703712445,
+          "auroc_pre_fix": 0.9483154643638968,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.4935,
+              "recomputed": 0.4935,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4707,
+              "recomputed": 0.4707,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9519,
+              "recomputed": 0.9519,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.951,
+              "recomputed": 0.951,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "gated_baseline": {
+      "seeds": {
+        "42": {
+          "auroc": 0.9391706316338376,
+          "auroc_pre_fix": 0.9391706249690408,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.4898,
+              "recomputed": 0.4898,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4668,
+              "recomputed": 0.4668,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9279,
+              "recomputed": 0.9279,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9216,
+              "recomputed": 0.9216,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "forgeas_scalar_only": {
+      "seeds": {
+        "42": {
+          "auroc": 0.9428847846464825,
+          "auroc_pre_fix": null,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.488,
+              "recomputed": 0.488,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4584,
+              "recomputed": 0.4584,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9593,
+              "recomputed": 0.9593,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9519,
+              "recomputed": 0.9519,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "mechcon_forgeas": {
+      "seeds": {
+        "42": {
+          "auroc": 0.9542481100978115,
+          "auroc_pre_fix": null,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.4861,
+              "recomputed": 0.4861,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4503,
+              "recomputed": 0.4503,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.963,
+              "recomputed": 0.963,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9353,
+              "recomputed": 0.9353,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "forgeas_full_frozen": {
+      "seeds": {
+        "42": {
+          "auroc": 0.9367652832342618,
+          "auroc_pre_fix": null,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.4824,
+              "recomputed": 0.4824,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4636,
+              "recomputed": 0.4636,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9556,
+              "recomputed": 0.9556,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9637,
+              "recomputed": 0.9637,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "mechcon_low_weight": {
+      "seeds": {
+        "42": {
+          "auroc": 0.9480502467090692,
+          "auroc_pre_fix": 0.9480502414585922,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.4787,
+              "recomputed": 0.4787,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4394,
+              "recomputed": 0.4394,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9778,
+              "recomputed": 0.9778,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9784,
+              "recomputed": 0.9784,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "sigmoid_forgeas": {
+      "seeds": {
+        "42": {
+          "auroc": 0.9459568158467535,
+          "auroc_pre_fix": 0.9459568123365271,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.4769,
+              "recomputed": 0.4769,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4337,
+              "recomputed": 0.4337,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9353,
+              "recomputed": 0.9353,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9152,
+              "recomputed": 0.9152,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "sigmoid_ar_forgeas": {
+      "seeds": {
+        "42": {
+          "auroc": 0.9272247662850438,
+          "auroc_pre_fix": 0.9417376665058982,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.464,
+              "recomputed": 0.464,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4584,
+              "recomputed": 0.4584,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9741,
+              "recomputed": 0.9741,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.98,
+              "recomputed": 0.98,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "baseline_no_forgeas": {
+      "seeds": {
+        "42": {
+          "auroc": 0.9408607710657182,
+          "auroc_pre_fix": null,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.4621,
+              "recomputed": 0.4621,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4404,
+              "recomputed": 0.4404,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.939,
+              "recomputed": 0.939,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9309,
+              "recomputed": 0.9309,
+              "ok": true
+            }
+          }
+        },
+        "43": {
+          "auroc": 0.9356325866766413,
+          "auroc_pre_fix": 0.935632581781284,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.4787,
+              "recomputed": 0.4787,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.479,
+              "recomputed": 0.479,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9187,
+              "recomputed": 0.9187,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.8984,
+              "recomputed": 0.8984,
+              "ok": true
+            }
+          }
+        },
+        "44": {
+          "auroc": 0.9481665978745768,
+          "auroc_pre_fix": 0.9481665903124316,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.4566,
+              "recomputed": 0.4566,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4385,
+              "recomputed": 0.4385,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9316,
+              "recomputed": 0.9316,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9339,
+              "recomputed": 0.9339,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "ar_baseline": {
+      "seeds": {
+        "42": {
+          "auroc": 0.922639910916738,
+          "auroc_pre_fix": null,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.4603,
+              "recomputed": 0.4603,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4423,
+              "recomputed": 0.4423,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9686,
+              "recomputed": 0.9686,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9762,
+              "recomputed": 0.9762,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "ar_scalar_forgeas": {
+      "seeds": {
+        "42": {
+          "auroc": 0.9207140607964708,
+          "auroc_pre_fix": 0.9294559766212708,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.4529,
+              "recomputed": 0.4529,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4529,
+              "recomputed": 0.4529,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9723,
+              "recomputed": 0.9723,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9788,
+              "recomputed": 0.9788,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "sigmoid_baseline": {
+      "seeds": {
+        "42": {
+          "auroc": 0.9430790480387505,
+          "auroc_pre_fix": 0.9430790446661963,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.4492,
+              "recomputed": 0.4492,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.4224,
+              "recomputed": 0.4224,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.9556,
+              "recomputed": 0.9556,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.9598,
+              "recomputed": 0.9598,
+              "ok": true
+            }
+          }
+        }
+      }
+    },
+    "edl_forgeas": {
+      "seeds": {
+        "42": {
+          "auroc": 0.5887046070479747,
+          "auroc_pre_fix": 0.5810822768164385,
+          "reproduced": true,
+          "checks": {
+            "accuracy": {
+              "logged": 0.0739,
+              "recomputed": 0.0739,
+              "ok": true
+            },
+            "macro_f1": {
+              "logged": 0.0905,
+              "recomputed": 0.0905,
+              "ok": true
+            },
+            "acc_L1": {
+              "logged": 0.3974,
+              "recomputed": 0.3974,
+              "ok": true
+            },
+            "f1_L1": {
+              "logged": 0.3275,
+              "recomputed": 0.3275,
+              "ok": true
+            }
+          }
+        }
+      }
+    }
+  },
+  "skipped": []
+}

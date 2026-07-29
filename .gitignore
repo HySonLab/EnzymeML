@@ -107,6 +107,10 @@ paper/*.docx
 # generated raster previews; vector PDFs are the source of truth
 paper/figures/*.png
 paper/paper_for_googledocs.docx
+# make_docx.py writes to the repo root, not paper/
+paper_for_googledocs.docx
+# sweep PID scratch files
+reports/.sweep_pids/
 main.docx
 main_formatted.docx
 paper_overleaf.zip

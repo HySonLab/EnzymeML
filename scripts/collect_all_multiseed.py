@@ -28,7 +28,11 @@ STANDARD_ROWS = [  # Table 1
     "gated_ar_baseline",
     "gated_ar_forgeas",
 ]
-ROWS = sorted(set(MECHSPLIT_ROWS + STANDARD_ROWS))
+# Collected and written to the summary JSON but not printed in Table 2:
+# Table 3's "+ G vs. base" and "+ G+FA vs. +G" deltas are computed against
+# gated_baseline, so it must be traceable from the same artifact.
+MECHSPLIT_EXTRA_ROWS = ["gated_baseline"]
+ROWS = sorted(set(MECHSPLIT_ROWS + STANDARD_ROWS + MECHSPLIT_EXTRA_ROWS))
 
 DISPLAY = {
     "baseline_no_forgeas": "EF baseline",
@@ -37,6 +41,7 @@ DISPLAY = {
     "gated_forgeas": "EF + G + FA",
     "gated_ar_baseline": "EF + G + AR",
     "gated_ar_forgeas": "EF + G + AR + FA",
+    "gated_baseline": "EF + G (Table 3 only)",
 }
 
 MECHSPLIT_KEYS = ["acc_L1", "acc_L2", "acc_L3", "f1_L1", "f1_L2", "f1_L3"]
@@ -62,10 +67,34 @@ def load_split_metrics(row, seed, split):
         data = json.load(f)
     ev = data.get("eval", data)
     if isinstance(ev, dict) and split in ev:
-        return ev[split]
-    if isinstance(ev, dict) and "acc_L1" in ev:
-        return ev
-    return None
+        ev = ev[split]
+    elif not (isinstance(ev, dict) and "acc_L1" in ev):
+        return None
+    return _authoritative_auroc(dict(ev), row, seed, split)
+
+
+def _authoritative_auroc(metrics, row, seed, split):
+    """Override the stored AUROC with the tie-corrected recomputation.
+
+    The ``auroc`` field in ``metrics.json`` was written by the pre-fix
+    ``_macro_auroc``, which integrated the ROC curve over sorted scores with
+    no tie correction and so inflated AUROC on rows with the autoregressive
+    head. Five early rows have no ``auroc`` key at all (the metric postdates
+    them). ``scripts/recompute_auroc.py`` re-evaluates every reported
+    checkpoint with the corrected estimator and gates each value on
+    reproducing that row's logged accuracy and macro F1.
+    """
+    if split != "standard":
+        return metrics
+    source = PROJECT / "reports/auroc_tiecorrected.json"
+    if not source.exists():
+        return metrics
+    with open(source) as f:
+        recomputed = json.load(f).get("rows", {})
+    entry = recomputed.get(row, {}).get("seeds", {}).get(str(seed))
+    if entry and entry.get("reproduced") and entry.get("auroc") is not None:
+        metrics["auroc"] = entry["auroc"]
+    return metrics
 
 
 def compute_stats(values_by_seed, keys):
@@ -106,7 +135,11 @@ def main():
 
         split_results = {}
         all_done = True
-        split_rows = MECHSPLIT_ROWS if split == "mechsplit" else STANDARD_ROWS
+        split_rows = (
+            MECHSPLIT_ROWS + MECHSPLIT_EXTRA_ROWS
+            if split == "mechsplit"
+            else STANDARD_ROWS
+        )
 
         for row in split_rows:
             by_seed = {}
