@@ -24,6 +24,16 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 
 BODY_STYLES = {"First Paragraph", "Body Text", "Bibliography", "Normal"}
+# Pandoc leaves LaTeX \ref cross-references unresolved (esp. refs into the
+# separate supplementary doc via xr). Resolve them to readable text.
+REF_FIXES = {
+    "[tab:supp_sweep_standard]": "S4",
+    "[tab:supp_sweep_mechsplit]": "S5",
+    "[sec:supp_lessons]": "(lessons learned)",
+    "[eq:gated]": "(gated fusion)",
+    "[eq:pool]": "(attention pooling)",
+    "[eq:forgeas_proj]": "(split projection)",
+}
 # Heading-1 sections that carry a number in the reference (back matter does not).
 NUMBERED_H1 = {"Introduction", "Related Work", "Methods", "Results",
                "Discussion", "Data and Code Availability"}
@@ -139,6 +149,8 @@ def format_docx(path):
                  lambda m: 'descr="' + _latex_to_unicode(m.group(1)) + '"', xml)
     xml = re.sub(r'(<w:tblCaption w:val=)"([^"]*\\[^"]*)"',
                  lambda m: m.group(1) + '"' + _latex_to_unicode(m.group(2)) + '"', xml)
+    for marker, repl in REF_FIXES.items():
+        xml = xml.replace(marker, repl)
     data["word/document.xml"] = xml.encode("utf8")
     tmp = path + ".tmp"
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zo:
