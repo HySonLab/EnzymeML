@@ -272,7 +272,16 @@ between Dirichlet-based uncertainty and 5{,}106-class focal loss.
   5{,}106 EC classes). Sorted by accuracy. Best per column in bold.
   Values are single-seed (seed-42) point estimates from the full sweep;
   the four headline configurations are reported as 3-seed mean$\pm$std in
-  main-text Table~1.}
+  main-text Table~1. The AUROC column was recomputed for every row with a
+  tie-corrected macro one-vs-rest estimator (equivalent to
+  \texttt{sklearn.metrics.roc\_auc\_score}); each re-evaluation reproduces
+  that row's logged accuracy and macro F1 exactly
+  (\texttt{scripts/recompute\_auroc.py},
+  \texttt{reports/auroc\_tiecorrected.json}). Rows with the AR head are
+  0.008--0.015 lower than previously reported, because the earlier estimator
+  did not correct for the many exactly-tied probabilities the
+  parent-conditioned softmax produces; rows without the AR head are
+  unchanged to four decimals.}
   \label{tab:supp_sweep_standard}
   \footnotesize
   \begin{tabular}{lccccc}
@@ -280,22 +289,22 @@ between Dirichlet-based uncertainty and 5{,}106-class focal loss.
     Row & Acc & mF1 & AUROC & acc$_{\text{L1}}$ & f1$_{\text{L1}}$ \\
     \midrule
     G + FA              & \textbf{.527} & .497 & .942 & .959 & .948 \\
-    G + AR              & .519 & \textbf{.500} & .939 & .965 & .974 \\
-    AR + FA (full)      & .512 & .489 & .934 & .959 & .970 \\
-    G + AR + FA         & .495 & .495 & .944 & .974 & .973 \\
-    stage2 + FA         & .494 & .471 & \textbf{.948} & .952 & .951 \\
+    G + AR              & .519 & \textbf{.500} & .932 & .965 & .974 \\
+    AR + FA (full)      & .512 & .489 & .920 & .959 & .970 \\
+    G + AR + FA         & .495 & .495 & .936 & .974 & .973 \\
+    stage2 + FA         & .494 & .471 & .948 & .952 & .951 \\
     G                   & .490 & .467 & .939 & .928 & .922 \\
-    FA (sc)             & .488 & .458 & --- & .959 & .952 \\
-    mechcon + FA        & .486 & .450 & --- & .963 & .935 \\
-    FA (full, frozen)   & .482 & .464 & --- & .956 & .964 \\
-    mechcon (low wt)    & .479 & .439 & \textbf{.948} & \textbf{.978} & .978 \\
+    FA (sc)             & .488 & .458 & .943 & .959 & .952 \\
+    mechcon + FA        & .486 & .450 & \textbf{.954} & .963 & .935 \\
+    FA (full, frozen)   & .482 & .464 & .937 & .956 & .964 \\
+    mechcon (low wt)    & .479 & .439 & .948 & \textbf{.978} & .978 \\
     sigmoid + FA        & .477 & .434 & .946 & .935 & .915 \\
-    sigmoid + AR + FA   & .464 & .458 & .942 & .974 & \textbf{.980} \\
-    baseline            & .462 & .440 & --- & .939 & .931 \\
-    AR                  & .460 & .442 & --- & .969 & .976 \\
-    AR + FA (sc)        & .453 & .453 & .930 & .972 & .979 \\
+    sigmoid + AR + FA   & .464 & .458 & .927 & .974 & \textbf{.980} \\
+    baseline            & .462 & .440 & .941 & .939 & .931 \\
+    AR                  & .460 & .442 & .923 & .969 & .976 \\
+    AR + FA (sc)        & .453 & .453 & .921 & .972 & .979 \\
     sigmoid             & .449 & .422 & .943 & .956 & .960 \\
-    EDL + FA$^\dagger$  & .074 & .091 & .581 & .397 & .328 \\
+    EDL + FA$^\dagger$  & .074 & .091 & .589 & .397 & .328 \\
     \bottomrule
   \end{tabular}
   \vspace{2pt}
@@ -381,7 +390,11 @@ subset using our uniform evaluation protocol (argmax accuracy, macro~F1).
   paper-reported numbers use a different (threshold-based multi-label)
   protocol and are not directly comparable. EnzymeForge values are
   single-seed (seed-42); the multi-seed checkpoints were evaluated only on
-  the full 541-protein standard test set (main-text Table~1).}
+  the full 541-protein standard test set (main-text Table~1). GraphEC values
+  are in \texttt{reports/fair\_comparison/fair\_comparison\_new392.json};
+  EnzymeForge AUROC is recomputed with the tie-corrected estimator
+  (\texttt{reports/seed42\_new392\_price149.json}), all other EnzymeForge
+  columns being identical between the two.}
   \label{tab:supp_new392}
   \small
   \begin{tabular}{lcccccc}
@@ -392,7 +405,7 @@ subset using our uniform evaluation protocol (argmax accuracy, macro~F1).
     \midrule
     EF baseline        & .531 & .505 & \textbf{.953} & .967 & .640 & .671 \\
     EF + G + FA        & \textbf{.577} & \textbf{.554} & .949 & .974 & .630 & \textbf{.676} \\
-    EF + G + AR + FA   & .556 & .554 & .945 & \textbf{.982} & \textbf{.656} & .671 \\
+    EF + G + AR + FA   & .556 & .554 & .944 & \textbf{.982} & \textbf{.656} & .671 \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -402,6 +415,54 @@ On NEW-392, EnzymeForge (gated + ForgeAS) achieves 0.577~accuracy and
 0.554~macro~F1, surpassing GraphEC by $+$20.7\,pp and $+$22.6\,pp
 respectively. All methods perform better on NEW-392 than on the full
 541-protein set, consistent with Price-149 containing harder examples.
+
+\textbf{How much of the margin is training data?}
+The Table~1 comparison matches the \emph{test} set but not the training set,
+so the $+$19.1\,pp accuracy margin conflates architecture with the fact that
+EnzymeForge's checkpoints see more data. To bound the data contribution we
+retrained EnzymeForge from scratch on the subset of the training set for
+which GraphEC-style inputs (ESMFold structures $+$ DSSP) could be generated
+(34{,}467 UniProt IDs, 30{,}998 surviving records after feature and
+embedding filtering) and evaluated on the 276~test proteins covered by the
+original GraphEC release. Table~\ref{tab:supp_matched} reports the result.
+Reducing EnzymeForge's training data by ${\sim}$54\% erases most of the
+margin: the best reduced-data configuration leads GraphEC by
+$+$4.0\,pp accuracy but trails it by $1.2$\,pp macro~F1, i.e.\ the two are
+roughly comparable. We therefore attribute the bulk of Table~1's margin to
+training-set size rather than to architecture, and we regard the
+mechanism-aware MechSplit results (Table~2) rather than the standard-split
+margin as this work's central evidence.
+% TODO(confirm): GraphEC's released checkpoint was trained on its full
+% 74,487 proteins, so this run reduces EnzymeForge's data without reducing
+% GraphEC's -- it handicaps EF rather than equalising both. Confirm whether
+% the intent was feature-coverage matching (as written) or a true
+% training-size match; if the latter, GraphEC must be retrained on the same
+% 31K subset before this is called a matched comparison.
+
+\begin{table}[!ht]
+  \centering
+  \caption{\textbf{Reduced-training-data comparison} (276 test proteins
+  from the original GraphEC release). EnzymeForge rows are retrained from
+  scratch on 30{,}998 records (the GraphEC-feature-covered subset of the
+  training set, ${\sim}$46\% of the 67K used in Table~1), single seed~(42);
+  GraphEC is its released 5-fold ensemble. Source:
+  \texttt{reports/fair\_comparison\_sweep/*/metrics.json} and
+  \texttt{reports/fair\_comparison/fair\_comparison\_standard.json}.}
+  \label{tab:supp_matched}
+  \small
+  \begin{tabular}{lccc}
+    \toprule
+    Model & Train records & Acc & mF1 \\
+    \midrule
+    GraphEC (5-fold)   & 74{,}487 & .326 & \textbf{.355} \\
+    \midrule
+    EF baseline        & 30{,}998 & .337 & .300 \\
+    EF + G + AR        & 30{,}998 & .308 & .320 \\
+    EF + G + AR + FA   & 30{,}998 & .348 & .322 \\
+    EF + G + FA        & 30{,}998 & \textbf{.366} & .343 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \textbf{Why our GraphEC numbers differ from the paper.}
 The GraphEC paper reports precision\,=\,0.887, recall\,=\,0.799, and

@@ -107,3 +107,35 @@ branches, and BridgeNetQuad extends this to 4-way fusion when ForgeAS
 features are available. The gated variant learns per-residue modality importance weights,
 enabling the model to selectively upweight active-site features for
 mechanism-discriminative EC classes.
+
+% =====================================================================
+\subsection{Hierarchical and autoregressive EC prediction}
+% =====================================================================
+
+The EC number is a four-level hierarchy, and several methods exploit that
+structure rather than treating the label set as flat.
+HIT-EC~\cite{chen2026hitec} uses hierarchical interpretable transformers
+with level-wise classifiers.
+MAPred~\cite{rong2025mapred} predicts the four EC digits
+\emph{autoregressively}, conditioning each level on its parent, and fuses a
+global strided cross-attention pathway with local convolutional features
+over ESM-2 embeddings and ProstT5 3Di tokens; their ablation reports an
+8.5\% F1 drop when the autoregressive factorisation is removed.
+EnzymeForge's autoregressive EC head follows the same parent-conditioned
+factorisation as MAPred, combined with HIT-EC's level-wise supervision, and
+our component isolation independently confirms that it is the single largest
+contributor on MechSplit ($+$5.8\,pp acc$_{\text{L1}}$,
+Table~\ref{tab:ablation}). Two differences are worth noting. First, our
+motivation is mechanism generalisation rather than accuracy alone: a
+parent-conditioned cascade can still place a mechanistically novel enzyme in
+the correct coarse class when no exact EC match exists in training, which is
+precisely the MechSplit regime. Second, MAPred derives its structural
+signal from 3Di tokens, avoiding explicit 3D coordinates at inference,
+whereas EnzymeForge uses a GearNet stream over C$\alpha$ graphs plus
+per-residue catalytic features; the 3Di route is a promising lighter
+substitute for our structure stream that we have not evaluated.
+We do not report MAPred's published scores alongside ours: MAPred and
+GraphEC report threshold-based multi-label F1 on their own splits, which is
+not comparable to the argmax macro F1 used throughout this work (see
+Supplementary Section~\ref{sec:supp_graphec} for the size of that
+protocol effect on GraphEC).

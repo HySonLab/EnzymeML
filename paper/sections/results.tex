@@ -117,12 +117,25 @@ proteins. Even the EF baseline surpasses CLEAN on macro F1 (0.453 vs.\
 0.332, $+$12.1\,pp) and GraphEC on both accuracy and macro F1. The full
 model (EF\,+\,G\,+\,AR\,+\,FA) achieves the best accuracy
 (0.511, $+$19.1\,pp over GraphEC) and macro F1 (0.496, $+$21.1\,pp).
-GraphEC achieves comparable AUROC (0.941 vs.\ 0.944), indicating similar
-ranking ability but substantially weaker calibration and accuracy. The
-AR head sharpens the L1 hierarchy---adding it lifts acc$_{\text{L1}}$ to
-0.965 and f1$_{\text{L1}}$ to 0.969---and combined with ForgeAS yields
-the best acc$_{\text{L1}}$ (0.972) and f1$_{\text{L1}}$ (0.974). Notably,
-EF is a single model while GraphEC averages 5 folds.
+On AUROC the picture is more even: GraphEC reaches 0.941, comparable to the
+best EF variant (0.944, EF\,+\,G\,+\,FA) and slightly above the two AR-head
+variants (0.933 each). The AR head factorises the prediction as a
+parent-conditioned cascade, so probability mass off the predicted hierarchy
+path is suppressed; this sharpens top-1 and coarse-level decisions but
+discards information that a full-ranking metric such as AUROC rewards.
+Accordingly, the AR head sharpens the L1 hierarchy---adding it lifts
+acc$_{\text{L1}}$ to 0.965 and f1$_{\text{L1}}$ to 0.969---and combined with
+ForgeAS yields the best acc$_{\text{L1}}$ (0.972) and f1$_{\text{L1}}$
+(0.974), while GraphEC remains 19.1\,pp behind on accuracy and 21.1\,pp on
+macro F1. Notably, EF is a single model while GraphEC averages 5 folds.
+This comparison matches the test set but not the training set. When EF is
+retrained on the ${\sim}$31K-protein subset for which GraphEC-style inputs
+can be generated, the margin largely disappears ($+$4.0\,pp accuracy,
+$-$1.2\,pp macro F1 against GraphEC; Supplementary
+Table~\ref{tab:supp_matched}), so most of the standard-split margin reflects
+training-set size rather than architecture. The mechanism-aware results
+below, where all methods are retrained on identical data, are the more
+informative comparison.
 
 \begin{table}[htbp]
   \centering
@@ -132,8 +145,11 @@ EF is a single model while GraphEC averages 5 folds.
   G\,=\,gated fusion, FA\,=\,ForgeAS, AR\,=\,autoregressive head.
   EF variants are mean$\pm$std over 3 seeds (42, 43, 44); CLEAN and
   GraphEC are single runs. Best EF mean in bold (ties bolded jointly).
-  EF baseline AUROC was not
-  logged by the canonical (seed-42) run and is omitted.}
+  The seed-42 EF baseline AUROC was recovered by re-evaluating the saved
+  checkpoint (the metric postdates that run); the re-evaluation reproduces
+  its logged accuracy and macro F1 exactly. All AUROC values, for EF and the
+  baselines alike, are macro one-vs-rest with tie-corrected ranks
+  (equivalent to \texttt{sklearn.metrics.roc\_auc\_score}).}
   \label{tab:standard}
   \footnotesize
   \setlength{\tabcolsep}{4pt}
@@ -144,10 +160,10 @@ EF is a single model while GraphEC averages 5 folds.
     CLEAN  & .490 & .332 & ---   & .950 & .950 \\
     GraphEC (5-fold)   & .320 & .285 & .941  & .749 & --- \\
     \midrule
-    EF baseline        & .466$\pm$.011 & .453$\pm$.023 & ---           & .930$\pm$.010 & .921$\pm$.020 \\
+    EF baseline        & .466$\pm$.012 & .453$\pm$.023 & .942$\pm$.006 & .930$\pm$.010 & .921$\pm$.020 \\
     EF + G + FA        & .503$\pm$.024 & .488$\pm$.009 & \textbf{.944}$\pm$.005 & .948$\pm$.019 & .927$\pm$.040 \\
-    EF + G + AR        & .504$\pm$.015 & .492$\pm$.009 & .942$\pm$.003          & .965$\pm$.005 & .969$\pm$.012 \\
-    EF + G + AR + FA   & \textbf{.511}$\pm$.015 & \textbf{.496}$\pm$.016 & \textbf{.944}$\pm$.002 & \textbf{.972}$\pm$.007 & \textbf{.974}$\pm$.011 \\
+    EF + G + AR        & .504$\pm$.015 & .492$\pm$.009 & .933$\pm$.002          & .965$\pm$.006 & .969$\pm$.012 \\
+    EF + G + AR + FA   & \textbf{.511}$\pm$.015 & \textbf{.496}$\pm$.016 & .933$\pm$.006 & \textbf{.972}$\pm$.007 & \textbf{.974}$\pm$.011 \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -182,7 +198,7 @@ numbers are in Supplementary Section~S11.
     \midrule
     CLEAN              & .411 & .202 & .108 & .350 & .085 & .038 \\
     \midrule
-    EF baseline        & .395$\pm$.013 & .194$\pm$.024 & .121$\pm$.015 & .346$\pm$.011 & .098$\pm$.004 & .073$\pm$.002 \\
+    EF baseline        & .395$\pm$.013 & .194$\pm$.024 & .121$\pm$.014 & .346$\pm$.011 & .098$\pm$.004 & .073$\pm$.002 \\
     EF + AR            & .453$\pm$.029 & .260$\pm$.019 & \textbf{.140}$\pm$.012 & \textbf{.428}$\pm$.015 & \textbf{.139}$\pm$.006 & \textbf{.078}$\pm$.008 \\
     EF + AR + FA(sc)   & \textbf{.481}$\pm$.021 & \textbf{.274}$\pm$.015 & .135$\pm$.021 & \textbf{.428}$\pm$.034 & .130$\pm$.015 & .074$\pm$.011 \\
     EF + G + FA        & .412$\pm$.019 & .229$\pm$.033 & .135$\pm$.029 & .376$\pm$.057 & .114$\pm$.025 & .076$\pm$.014 \\
