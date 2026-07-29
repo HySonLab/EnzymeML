@@ -7,6 +7,16 @@ dumps). Large binaries (checkpoints, ESM/ForgeAS feature caches, `.pkl`
 datasets) are distributed separately via `scripts/download_data.sh`; the JSON
 evidence below is committed directly.
 
+## Which MechSplit is the published benchmark
+
+All results in the paper use **MechSplit v1**: entire M-CSA mechanism clusters
+are assigned to a single partition, so 256 of 293 test EC classes are entirely
+unseen in training and the remaining 37 recur only under distinct mechanism
+clusters (exact-match accuracy ~0 by construction; `mechsplit.pkl`).
+`scripts/build_mechsplit_v2.py` builds a **different** variant (per-EC 70/30
+split with ~70% L4 EC overlap) and does **not** reproduce the published
+benchmark — do not use it for paper comparisons.
+
 ## Main tables (3-seed: 42/43/44)
 
 - **Table 1 (standard split, 541 test)** and **Table 2 (MechSplit, 6,309 test)**
@@ -85,6 +95,27 @@ ties, numerically identical to sklearn; regression tests in
   estimator on that checkpoint gives 0.9497 (post-fix: 0.9436). Both pre-fix
   numbers are discarded, but the 0.005 gap between two runs of the same code
   is not accounted for.
+
+## GraphEC reduced-training-set comparison — which artifact is which
+
+Two artifacts look interchangeable and are not. Getting this backwards put an
+incorrect claim into the supplementary (see `report.md`).
+
+- `fair_comparison/fair_comparison_standard.json` — the **full-data (67K)**
+  checkpoints scored on GraphEC's 276 test proteins. `baselines/fair_comparison.py`
+  defaults to `reports/ablation_sweep_standard` (line 458), so unless
+  `--sweep-dir` is passed it reads the full-data sweep. **Test-matched only**;
+  this is where .489 / .524 / .428 come from.
+- `fair_comparison_sweep/*/metrics.json` — the **genuine reduced-data
+  retrain**: `num_train_records` = 30,998, from
+  `enzymeforge_v2/ablation/ids/standard_graphec_subset_train.txt` (34,467 IDs
+  before feature/embedding filtering), same 276 test proteins. Best EF acc
+  .366 vs GraphEC .326 (+4.0 pp); macro F1 .343 vs .355 (−1.2 pp). This backs
+  supplementary Table S7.
+
+The decisive check: a model trained on 30,998 records cannot score .489 on the
+276 proteins when its own training-run eval on that identical set records .366.
+
 
 ## Baselines
 

@@ -6,14 +6,14 @@ capability: mechanistic similarity shared across partitions allows models to
 succeed through motif memorisation. MechSplit, our mechanism-aware splitting
 protocol, exposes a
 53.9\,pp drop in CLEAN's L1 accuracy, and the four-stream EnzymeForge model
-partially recovers this gap ($+$7\,pp acc$_{\text{L1}}$ over retrained CLEAN)
-through cofactor encoding, active-site features,
-and hierarchical prediction. Component isolation
-(Table~\ref{tab:ablation}, 3-seed means) shows the autoregressive EC head
-is the dominant contributor (largest gains at both L1 and L2); adding
-scalar ForgeAS features on top gives a further L1 improvement, together
-yielding the best MechSplit acc$_{\text{L1}}$ (0.481, 3-seed mean, with
-concat fusion). Gated fusion is independently beneficial on the standard
+partially recovers this gap ($+$7\,pp acc$_{\text{L1}}$ over retrained CLEAN).
+Component isolation (Table~\ref{tab:ablation}, 3-seed means) attributes this
+recovery to the autoregressive EC head, which is the dominant contributor
+($+$5.8\,pp at L1, largest gains at both L1 and L2); adding
+scalar ForgeAS features on top gives a further L1 improvement ($+$2.8\,pp),
+together yielding the best MechSplit acc$_{\text{L1}}$ (0.481, 3-seed mean, with
+concat fusion). The cofactor stream is part of the baseline architecture but
+was not isolated in our ablations. Gated fusion is independently beneficial on the standard
 split (Table~\ref{tab:ablation}) but is not part of this best-performing
 MechSplit configuration.
 

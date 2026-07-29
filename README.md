@@ -6,7 +6,7 @@ EnzymeForge predicts Enzyme Commission (EC) numbers from protein sequences, 3D s
 
 ## Key Contributions
 
-1. **MechSplit Benchmark** — mechanism-clustered evaluation built from 1,004 M-CSA entries expanded to 34,644 enzymes with 0% EC overlap between train and test, exposing a 54 pp drop in CLEAN's L1 accuracy
+1. **MechSplit Benchmark** — mechanism-clustered evaluation built from 1,003 M-CSA entries expanded to 34,644 enzymes, partitioned by catalytic mechanism so 256 of 293 test EC classes are entirely unseen in training (the remaining 37 recur only under distinct mechanism clusters), exposing a 54 pp drop in CLEAN's L1 accuracy
 2. **Cofactor-Aware Encoding** — AlphaFill-derived cofactor descriptors as an explicit modality, yielding the largest gains on cofactor-dependent enzyme classes
 3. **ForgeAS Active-Site Predictor** — a fourth-modality predictor combining frozen ESM-2, a geometric GNN, and EC-contrastive pretraining to produce per-residue catalytic features
 4. **BridgeNetQuad Fusion** — 4-way gated cross-attention that learns per-sample modality importance

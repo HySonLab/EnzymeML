@@ -63,8 +63,10 @@ ensuring no mechanism leakage across partitions.
 \textbf{Split statistics.} The final MechSplit contains 34{,}644 enzymes:
 24{,}251 training, 4{,}084 validation, and 6{,}309 test proteins
 (an approximate 70/12/18 split by protein count) across
-293 disjoint test EC classes. Train and test are partitioned by catalytic
-mechanism (37 of 293 test ECs recur under distinct mechanisms). This
+293 test EC classes, of which 256 are entirely disjoint from training.
+Train and test are partitioned by catalytic
+mechanism (the remaining 37 of 293 test ECs recur only under distinct
+mechanism clusters). This
 strict separation tests whether models can predict the
 correct EC hierarchy for mechanistically novel enzymes.
 
@@ -87,25 +89,26 @@ support.
 % =====================================================================
 
 AlphaFill provides cofactor annotations for approximately 92\% of our
-dataset. Coverage varies by EC top-level class:
+dataset, measured directly from the processed cofactor descriptors
+(\texttt{all\_cofactors.pkl}). Coverage is consistent across dataset
+partitions:
 
 \begin{table}[!ht]
   \centering
-  \caption{\textbf{AlphaFill cofactor coverage by EC L1 class.}}
+  \caption{\textbf{AlphaFill cofactor coverage by dataset partition.}
+  Fraction of proteins with at least one transplanted cofactor descriptor,
+  measured directly from the processed data.}
   \label{tab:supp_alphafill}
-  \begin{tabular}{lcc}
+  \begin{tabular}{lc}
     \toprule
-    EC L1 Class & Description & Coverage (\%) \\
+    Partition & Coverage (\%) \\
     \midrule
-    EC 1 & Oxidoreductases & 94 \\
-    EC 2 & Transferases    & 92 \\
-    EC 3 & Hydrolases      & 88 \\
-    EC 4 & Lyases          & 93 \\
-    EC 5 & Isomerases      & 96 \\
-    EC 6 & Ligases         & 99 \\
-    EC 7 & Translocases    & 91 \\
+    Full dataset             & 91.5 \\
+    MechSplit training split & 92.9 \\
+    Standard training split  & 91.8 \\
+    Test proteins            & 92.4 \\
     \midrule
-    \multicolumn{2}{l}{Overall} & ${\sim}$93 \\
+    Overall                  & ${\sim}$92 \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -167,7 +170,7 @@ vectors are max-pooled (effectively a multi-hot encoding).
     BridgeNetQuad (concat / gated)       & 263K / 330K & 0 \\
     Cross-attention (4-head)             & 1.32M  & 0 \\
     Attention pooling                    & 264K   & 0 \\
-    EC classifier ($256\to5106$, flat)   & 1.38M  & 0 \\
+    EC classifier ($256\to256\to5106$, flat)   & 1.38M  & 0 \\
     AR EC head (\emph{replaces} flat clf) & 1.71M & 0 \\
     \midrule
     \textbf{Total (concat baseline, flat)} & \textbf{${\sim}$4.02M} & --- \\
@@ -244,7 +247,8 @@ are available in the code repository.
 % =====================================================================
 
 We computed the maximum sequence identity between each MechSplit test
-protein and its nearest training neighbour using MMseqs2. The median
+protein and its nearest training neighbour using MMseqs2 (release
+15-6f452). The median
 nearest-neighbour identity is 38\% for MechSplit vs.\ 42\% for the
 standard split, confirming that MechSplit does not trivially reduce
 sequence identity but instead removes mechanism overlap at comparable
@@ -414,7 +418,7 @@ subset using our uniform evaluation protocol (argmax accuracy, macro~F1).
 On NEW-392, EnzymeForge (gated + ForgeAS) achieves 0.577~accuracy and
 0.554~macro~F1, surpassing GraphEC by $+$20.7\,pp and $+$22.6\,pp
 respectively. All methods perform better on NEW-392 than on the full
-541-protein set, consistent with Price-149 containing harder examples.
+541-protein set.
 
 \textbf{How much of the margin is training data?}
 The Table~1 comparison matches the \emph{test} set but not the training set,
