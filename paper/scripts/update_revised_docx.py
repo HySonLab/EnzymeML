@@ -54,10 +54,16 @@ d = docx.Document("EnzymeForge_revised.docx")
 
 # --- Table 1 (index 1): Standard split, EF rows -> 3-seed mean±std ---
 t1 = d.tables[1]
-update_row(t1, "EF baseline",      [f"0.466{PM}0.011", f"0.453{PM}0.023", "—",          f"0.930{PM}0.010", f"0.921{PM}0.020"])
-update_row(t1, "EF + G + FA",      [f"0.503{PM}0.024", f"0.488{PM}0.009", f"0.944{PM}0.005", f"0.948{PM}0.019", f"0.927{PM}0.040"])
-update_row(t1, "EF + G + AR",      [f"0.504{PM}0.015", f"0.492{PM}0.009", f"0.942{PM}0.003", f"0.965{PM}0.005", f"0.969{PM}0.012"])
-update_row(t1, "EF + G + AR + FA", [f"0.511{PM}0.015", f"0.496{PM}0.016", f"0.944{PM}0.002", f"0.972{PM}0.007", f"0.974{PM}0.011"])
+#     mF1 is the scikit-learn convention (labels = y_true ∪ y_pred) and AUROC
+#     is tie-corrected macro one-vs-rest, applied identically to every method.
+#     These supersede the pre-correction values (EF mF1 .453/.488/.492/.496,
+#     AR-row AUROC .942/.944) — do not restore those.
+update_row(t1, "CLEAN",            ["0.490", "0.332", "—",              "0.950", "0.950"])
+update_row(t1, "GraphEC (5-fold)", ["0.320", "0.213", "0.941",          "0.749", "0.797"])
+update_row(t1, "EF baseline",      [f"0.466{PM}0.012", f"0.297{PM}0.011", f"0.942{PM}0.006", f"0.930{PM}0.010", f"0.921{PM}0.020"])
+update_row(t1, "EF + G + FA",      [f"0.503{PM}0.024", f"0.328{PM}0.014", f"0.944{PM}0.005", f"0.948{PM}0.019", f"0.927{PM}0.040"])
+update_row(t1, "EF + G + AR",      [f"0.504{PM}0.015", f"0.331{PM}0.009", f"0.933{PM}0.002", f"0.965{PM}0.006", f"0.969{PM}0.012"])
+update_row(t1, "EF + G + AR + FA", [f"0.511{PM}0.015", f"0.329{PM}0.009", f"0.933{PM}0.006", f"0.972{PM}0.007", f"0.974{PM}0.011"])
 
 # --- Table 2 (index 2): MechSplit, EF rows -> 3-seed mean±std ---
 t2 = d.tables[2]
@@ -93,6 +99,9 @@ fill_placeholder(s.tables[3],  "figures/detailed_architecture_for_docx.png", 17)
 fill_placeholder(s.tables[8],  "figures/attn_P05105.png", 11)                     # S2a
 fill_placeholder(s.tables[9],  "figures/attn_P50717.png", 11)                     # S2b
 fill_placeholder(s.tables[10], "figures/mechsplit_l1_heatmap.png", 13)            # S3
-fill_placeholder(s.tables[11], "figures/scatter_3_2_1_17.png", 11)                # S4
+# S4 (figures/scatter_3_2_1_17.png, "Convergent evolution in lysozyme") is
+# NOT embedded: the convergent-evolution claim has been withdrawn and the
+# figure was removed from supplementary.tex. Do not reinstate it.
 s.save("EnzymeForge_Supplementary_revised.docx")
-print("supplementary: S1-S4 figures embedded (sweep tables left single-seed by design).")
+print("supplementary: S1-S3 figures embedded "
+      "(S4 convergent scatter withdrawn; sweep tables left single-seed by design).")

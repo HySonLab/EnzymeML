@@ -61,11 +61,13 @@ function-prediction tasks beyond EC numbers, including Gene Ontology
 molecular function and Pfam domain assignment. On the modelling side,
 integrating reaction-level descriptors (e.g., DRFP~\cite{probst2022reaction})
 directly as auxiliary supervision may further close the gap on
-MechSplit-hard examples. The convergent-evolution analysis
-(Table~\ref{tab:convergent}) suggests that ForgeAS embeddings encode a
-transferable representation of catalytic function that could serve as a
-``functional fingerprint'' for enzyme retrieval and design, complementing
-sequence- and structure-based searches.
+MechSplit-hard examples. Our controlled analysis (Section~\ref{sec:per_ec})
+found that the ForgeAS embedding's pairwise cosine similarity does not
+distinguish same-EC low-identity pairs from background, so it is not usable
+as a ``functional fingerprint'' for retrieval in its current form; learning
+that embedding with an objective that explicitly separates catalytic classes,
+rather than as a by-product of residue-level prediction, is a natural next
+step.
 Post-processing techniques such as label diffusion, which propagates
 training EC labels to test proteins via sequence similarity, are
 orthogonal to architectural design and could further improve any method;

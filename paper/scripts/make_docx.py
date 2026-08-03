@@ -216,15 +216,18 @@ add_tbl(
     ["Model", "Acc", "mF1", "AUROC", "acc_L1", "f1_L1"],
     [
         ["CLEAN", ".490", ".332", "\u2014", ".950", ".950"],
-        ["GraphEC (5-fold)", ".320", ".285", ".941", ".749", "\u2014"],
+        ["GraphEC (5-fold)", ".320", ".213", ".941", ".749", ".797"],
         ["", "", "", "", "", ""],
-        ["EF baseline", ".466\u00b1.011", ".453\u00b1.023", "\u2014", ".930\u00b1.010", ".921\u00b1.020"],
-        ["EF + G + FA", ".503\u00b1.024", ".488\u00b1.009", ".944\u00b1.005", ".948\u00b1.019", ".927\u00b1.040"],
-        ["EF + G + AR", ".504\u00b1.015", ".492\u00b1.009", ".942\u00b1.003", ".965\u00b1.005", ".969\u00b1.012"],
-        ["EF + G + AR + FA", ".511\u00b1.015", ".496\u00b1.016", ".944\u00b1.002", ".972\u00b1.007", ".974\u00b1.011"],
+        ["EF baseline", ".466\u00b1.012", ".297\u00b1.011", ".942\u00b1.006", ".930\u00b1.010", ".921\u00b1.020"],
+        ["EF + G + FA", ".503\u00b1.024", ".328\u00b1.014", ".944\u00b1.005", ".948\u00b1.019", ".927\u00b1.040"],
+        ["EF + G + AR", ".504\u00b1.015", ".331\u00b1.009", ".933\u00b1.002", ".965\u00b1.006", ".969\u00b1.012"],
+        ["EF + G + AR + FA", ".511\u00b1.015", ".329\u00b1.009", ".933\u00b1.006", ".972\u00b1.007", ".974\u00b1.011"],
     ],
     "Table 1. Standard split (541 test, 5,106 EC). G=gated, FA=ForgeAS, AR=autoregressive. "
-    "EF rows are mean\u00b1std over 3 seeds (42, 43, 44); CLEAN and GraphEC are single runs.",
+    "EF rows are mean\u00b1std over 3 seeds (42, 43, 44); CLEAN and GraphEC are single runs. "
+    "All methods use one metric implementation: macro F1 averaged over "
+    "y_true \u222a y_pred (scikit-learn default), and tie-corrected macro "
+    "one-vs-rest AUROC.",
 )
 
 add_tbl(
@@ -259,17 +262,16 @@ add_fig(
     10,
 )
 
-add_tbl(
-    ["EC", "Prot A", "Prot B", "ID (%)", "FA sim"],
-    [
-        ["3.2.1.17", "P05105", "P50717", "5.8", "0.999"],
-        ["3.2.2.6", "Q9MYW3", "Q9WV82", "7.0", "0.999"],
-        ["3.1.11.6", "Q5WF60", "B1YLQ2", "8.1", "0.999"],
-        ["4.6.1.1", "Q59685", "Q59119", "8.9", "0.999"],
-        ["4.6.1.24", "E3M3V1", "Q9TZQ3", "15.9", "0.987"],
-    ],
-    "Table 4. Convergent evolution pairs (<16% identity, same EC).",
-)
+# The former "Table 4. Convergent evolution pairs" has been WITHDRAWN and is
+# deliberately not emitted here. Its identity statistic compared unaligned
+# sequences position by position (~5% chance match rate for any pair); under
+# Smith-Waterman all five pairs are homologues at 41-70% identity. The pairs
+# were also chosen by maximising ForgeAS similarity, so the reported >0.98 was
+# guaranteed by construction. The replacement analysis is prose in
+# results.tex (Section "Per-EC breakdown and what the ForgeAS embedding
+# encodes") and picked up automatically by add_section_text above; the
+# realigned-pairs table now lives in the supplementary only.
+# Do not reinstate this table.
 
 h1("5  Discussion")
 add_section_text("sections/discussion.tex")

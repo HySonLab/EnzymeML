@@ -113,16 +113,37 @@ CLEAN use 67K CLEAN proteins, GraphEC 74K).
 
 \paragraph{Standard split (541 test proteins, 5{,}106 EC classes).}
 Table~\ref{tab:standard} compares all methods on the same 541 test
-proteins. Even the EF baseline surpasses CLEAN on macro F1 (0.453 vs.\
-0.332, $+$12.1\,pp) and GraphEC on both accuracy and macro F1. The full
-model (EF\,+\,G\,+\,AR\,+\,FA) achieves the best accuracy
-(0.511, $+$19.1\,pp over GraphEC) and macro F1 (0.496, $+$21.1\,pp).
-GraphEC achieves comparable AUROC (0.941 vs.\ 0.944), indicating similar
-ranking ability but substantially weaker calibration and accuracy. The
-AR head sharpens the L1 hierarchy---adding it lifts acc$_{\text{L1}}$ to
-0.965 and f1$_{\text{L1}}$ to 0.969---and combined with ForgeAS yields
-the best acc$_{\text{L1}}$ (0.972) and f1$_{\text{L1}}$ (0.974). Notably,
-EF is a single model while GraphEC averages 5 folds.
+proteins. The full model (EF\,+\,G\,+\,AR\,+\,FA) achieves the best
+accuracy (0.511, $+$19.1\,pp over GraphEC and $+$2.1\,pp over CLEAN) and
+the strongest hierarchy: the AR head lifts acc$_{\text{L1}}$ to 0.965 and
+f1$_{\text{L1}}$ to 0.969, and combined with ForgeAS yields the best
+acc$_{\text{L1}}$ (0.972) and f1$_{\text{L1}}$ (0.974), $+$2.2 and
+$+$2.4\,pp over CLEAN. Notably, EF is a single model while GraphEC
+averages 5 folds.
+On macro F1 the three methods are far closer: the best EF variant reaches
+0.331 (EF\,+\,G\,+\,AR) against CLEAN's 0.332 and GraphEC's 0.213, so EF
+clearly exceeds GraphEC but is indistinguishable from CLEAN. AUROC is
+likewise even, with GraphEC at 0.941 between EF\,+\,G\,+\,FA (0.944) and
+the two AR variants (0.933). The AR head factorises the prediction as a
+parent-conditioned cascade, so probability mass off the predicted
+hierarchy path is suppressed; this sharpens top-1 and coarse-level
+decisions but discards the off-path ranking information that AUROC
+rewards, which is why the AR variants trail on that metric while leading
+on every hierarchical one.
+
+GraphEC's margin should not be read as an architecture gap alone. Unlike
+CLEAN and EF, it is evaluated from pretrained checkpoints trained on a
+different corpus, so per-class support on this test set is not matched: its
+errors concentrate almost entirely in sparsely supported EC classes
+(acc$_{\text{L1}}$\,=\,0.579 for the 218 test proteins whose EC appears at
+most four times in GraphEC's training set, versus 0.897 for the 107 with at
+least twenty occurrences; Supplementary
+Section~\ref{sec:supp_graphec}). Retraining EF on the reduced set
+for which GraphEC-style inputs can be generated shrinks the gap to
+$+$4.0\,pp accuracy and $+$2.5\,pp acc$_{\text{L1}}$, so most of the
+standard-split margin reflects training-set composition rather than
+architecture. The mechanism-aware comparison below, where CLEAN and EF are
+retrained on identical data, is the more informative one.
 
 \begin{table}[htbp]
   \centering
@@ -132,8 +153,13 @@ EF is a single model while GraphEC averages 5 folds.
   G\,=\,gated fusion, FA\,=\,ForgeAS, AR\,=\,autoregressive head.
   EF variants are mean$\pm$std over 3 seeds (42, 43, 44); CLEAN and
   GraphEC are single runs. Best EF mean in bold (ties bolded jointly).
-  EF baseline AUROC was not
-  logged by the canonical (seed-42) run and is omitted.}
+  All methods are scored with a single metric implementation: macro F1
+  averages over the classes present in $y_{\text{true}} \cup y_{\text{pred}}$
+  (the \texttt{scikit-learn} default), and AUROC is macro one-vs-rest with
+  mean ranks for tied scores (equivalent to
+  \texttt{sklearn.metrics.roc\_auc\_score}). The EF baseline AUROC was
+  recovered by re-evaluating the saved checkpoints, which reproduce their
+  logged accuracy and macro F1 exactly.}
   \label{tab:standard}
   \footnotesize
   \setlength{\tabcolsep}{4pt}
@@ -142,12 +168,12 @@ EF is a single model while GraphEC averages 5 folds.
     Model & Acc & mF1 & AUROC & acc$_{\text{L1}}$ & f1$_{\text{L1}}$ \\
     \midrule
     CLEAN  & .490 & .332 & ---   & .950 & .950 \\
-    GraphEC (5-fold)   & .320 & .285 & .941  & .749 & --- \\
+    GraphEC (5-fold)   & .320 & .213 & .941  & .749 & .797 \\
     \midrule
-    EF baseline        & .466$\pm$.011 & .453$\pm$.023 & ---           & .930$\pm$.010 & .921$\pm$.020 \\
-    EF + G + FA        & .503$\pm$.024 & .488$\pm$.009 & \textbf{.944}$\pm$.005 & .948$\pm$.019 & .927$\pm$.040 \\
-    EF + G + AR        & .504$\pm$.015 & .492$\pm$.009 & .942$\pm$.003          & .965$\pm$.005 & .969$\pm$.012 \\
-    EF + G + AR + FA   & \textbf{.511}$\pm$.015 & \textbf{.496}$\pm$.016 & \textbf{.944}$\pm$.002 & \textbf{.972}$\pm$.007 & \textbf{.974}$\pm$.011 \\
+    EF baseline        & .466$\pm$.012 & .297$\pm$.011 & .942$\pm$.006 & .930$\pm$.010 & .921$\pm$.020 \\
+    EF + G + FA        & .503$\pm$.024 & .328$\pm$.014 & \textbf{.944}$\pm$.005 & .948$\pm$.019 & .927$\pm$.040 \\
+    EF + G + AR        & .504$\pm$.015 & \textbf{.331}$\pm$.009 & .933$\pm$.002 & .965$\pm$.006 & .969$\pm$.012 \\
+    EF + G + AR + FA   & \textbf{.511}$\pm$.015 & .329$\pm$.009 & .933$\pm$.006 & \textbf{.972}$\pm$.007 & \textbf{.974}$\pm$.011 \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -210,9 +236,9 @@ Averaged over three seeds, full ForgeAS features under gated fusion are
 approximately neutral on hierarchical accuracy ($-$2.5\,pp at L1,
 $-$0.3\,pp at L2, $+$1.0\,pp at L3): the large single-seed L2/L3 gains we
 had previously attributed to ForgeAS do not survive multi-seed averaging.
-The catalytic-residue signal still produces high ForgeAS similarity for
-convergent-evolution pairs (Table~\ref{tab:convergent}), but its aggregate
-effect on hierarchical accuracy is within seed-to-seed noise.
+The scalar catalytic-probability channel remains useful in combination with
+the AR head ($+$2.8\,pp at L1), but the aggregate effect of the full
+ForgeAS feature on hierarchical accuracy is within seed-to-seed noise.
 
 \begin{table}[htbp]
   \centering
@@ -245,7 +271,7 @@ effect on hierarchical accuracy is within seed-to-seed noise.
 \end{figure}
 
 % =====================================================================
-\subsection{Per-EC breakdown and convergent evolution}
+\subsection{Per-EC breakdown and what the ForgeAS embedding encodes}
 \label{sec:per_ec}
 % =====================================================================
 
@@ -258,34 +284,19 @@ relative to the no-ForgeAS baseline), suggesting
 that learned gating weights selectively upweight ForgeAS features for
 classes where active-site geometry is the primary discriminator.
 
-To test whether ForgeAS encodes catalytic function rather than sequence
-similarity, we examined convergent evolution pairs: enzymes sharing an EC
-number despite $<$16\% sequence identity. For each of five EC classes we
-report the lowest-identity cross-homology pair we identified
-(Table~\ref{tab:convergent}).
-Across these five pairs, ForgeAS assigns cosine similarity $>$0.98. The most
-striking case is lysozyme (EC~3.2.1.17): chicken c-type (P05105) and goose
-g-type (P50717) share only 5.8\% identity yet produce near-identical
-ForgeAS embeddings (0.999; Supplementary Fig.~S4), confirming that ForgeAS
-captures active-site geometry independently of sequence or fold.
-
-\begin{table}[htbp]
-  \centering
-  \caption{\textbf{Convergent evolution pairs.} Lowest-identity
-  cross-homology pair identified for each of five EC classes (each pair
-  shares an EC number but $<$16\% sequence identity). ForgeAS cosine
-  similarity computed on the 128-d per-protein embedding.}
-  \label{tab:convergent}
-  \small
-  \begin{tabular}{llllcc}
-    \toprule
-    EC & Prot A & Prot B & ID (\%) & FA sim \\
-    \midrule
-    3.2.1.17 & P05105 & P50717 &  5.8 & 0.999 \\
-    3.2.2.6  & Q9MYW3 & Q9WV82 &  7.0 & 0.999 \\
-    3.1.11.6 & Q5WF60 & B1YLQ2 &  8.1 & 0.999 \\
-    4.6.1.1  & Q59685 & Q59119 &  8.9 & 0.999 \\
-    4.6.1.24 & E3M3V1 & Q9TZQ3 & 15.9 & 0.987 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+We also asked whether the ForgeAS embedding encodes catalytic function
+independently of sequence similarity, by testing whether it assigns higher
+similarity to distantly related enzymes that share an EC number than to
+unrelated enzyme pairs. Across seven EC classes we identified 25{,}340 pairs
+sharing an EC number at $<$30\% Smith--Waterman identity, and compared their
+ForgeAS cosine similarity against a background of pairs from different
+EC~L1 classes passing the \emph{same} sequence filter, so that neither set is
+advantaged by the identity cutoff. The embedding does \emph{not} separate the
+two: median similarity is 0.909 for the same-EC low-identity pairs versus
+0.969 for the background, only 2.7\% of the former exceed 0.98 against 31.6\%
+of the latter, and the discrimination AUROC is 0.256---below chance.
+Cosine similarity in this embedding is therefore uninformative about shared
+catalysis, and we make no claim that ForgeAS recovers convergent
+evolution. We attribute the ablation gains reported above to the calibrated
+catalytic-probability channel rather than to the 128-d embedding, consistent
+with the near-neutral effect of the full ForgeAS feature under gated fusion.
