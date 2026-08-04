@@ -22,6 +22,7 @@
 \usepackage{caption}
 \usepackage{subcaption}
 \usepackage{longtable}
+\usepackage{multirow}
 \usepackage{float}
 \captionsetup{font=small,labelfont=bf,labelsep=period}
 
@@ -79,9 +80,9 @@ To confirm that MechSplit performance drops are not driven by class
 rarity, we computed the Spearman correlation between per-class F1 drop
 (standard $\to$ MechSplit) and training class frequency. For the
 EnzymeForge baseline, $\rho = -0.12$ ($p = 0.18$), indicating no
-significant correlation. Performance degradation under MechSplit is
-therefore attributable to mechanism novelty rather than reduced class
-support.
+significant correlation. Degradation under MechSplit is therefore not
+explained by reduced class support; for the factors that do covary with the
+split, see Section~\ref{sec:supp_seqid}.
 
 % =====================================================================
 \section{AlphaFill cofactor coverage analysis}
@@ -242,18 +243,61 @@ plateaus are consistent across runs, confirming training stability. Training and
 are available in the code repository.
 
 % =====================================================================
-\section{Sequence identity distribution}
+\section{Train--test homology in each split}
 \label{sec:supp_seqid}
 % =====================================================================
 
-We computed the maximum sequence identity between each MechSplit test
-protein and its nearest training neighbour using MMseqs2 (release
-15-6f452). The median
-nearest-neighbour identity is 38\% for MechSplit vs.\ 42\% for the
-standard split, confirming that MechSplit does not trivially reduce
-sequence identity but instead removes mechanism overlap at comparable
-identity levels. The performance drop under MechSplit is therefore
-attributable to mechanism novelty, not reduced sequence similarity.
+We searched every test protein against its own split's training set with
+MMseqs2 (release 18.8cc5c, sensitivity 7.5, $E \le 10^{-3}$, self-hits
+excluded) and recorded the identity of each test protein's best hit
+(\texttt{scripts/analysis\_split\_homology.py},
+\texttt{reports/split\_homology/}). We report two coverage regimes, because a
+best-hit identity quoted without a coverage floor says little about whether a
+usable homolog existed at training time: \emph{full-length}, requiring the
+alignment to cover ${\geq}80\%$ of both sequences, and \emph{local}, accepting
+the best hit at any coverage.
+
+\begin{table}[!ht]
+  \centering
+  \caption{\textbf{Availability of training homologs per split.} Fractions are
+  over all test proteins, so a test protein with no hit counts as having no
+  homolog at that threshold. Median identity is taken over those test proteins
+  that do have a hit.}
+  \label{tab:supp_homology}
+  \footnotesize
+  \begin{tabular}{llcccc}
+    \toprule
+    Regime & Split & has hit & median id & ${\geq}30\%$ id & ${\geq}50\%$ id \\
+    \midrule
+    \multirow{2}{*}{full-length} & standard  & 83.2\% & 55.0\% & 77.3\% & 49.0\% \\
+                                 & MechSplit & 10.0\% & 32.3\% &  6.6\% &  0.4\% \\
+    \midrule
+    \multirow{2}{*}{local}       & standard  & 97.0\% & 51.6\% & 91.9\% & 51.8\% \\
+                                 & MechSplit & 25.6\% & 32.6\% & 17.6\% &  1.6\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\noindent
+This measurement \emph{corrects} an earlier version of this section, which
+reported median nearest-neighbour identities of 38\% (MechSplit) and 42\%
+(standard) and concluded that MechSplit removes mechanism overlap ``at
+comparable identity levels''. That conclusion does not hold. MechSplit strips
+train--test homology as well as mechanism overlap: only 10.0\% of its test
+proteins have a full-length training homolog, against 83.2\% on the standard
+split, and essentially none has a close one (0.4\% at ${\geq}50\%$ identity vs
+49.0\%).
+
+The 53.9\,pp exact-match drop from the standard split to MechSplit is therefore
+\textbf{confounded across three factors} that our design does not separate:
+(i) mechanism novelty, (ii) near-absence of homologous training sequences, and
+(iii) a smaller training set (28{,}335 vs 74{,}487 proteins), which itself
+reduces the chance that any given test protein has a homolog present. We
+accordingly treat MechSplit as a hard out-of-distribution benchmark rather than
+as an isolated test of mechanism generalisation, and we do not attribute the
+drop to mechanism novelty alone. Disentangling the three would require a
+homology-matched control split at fixed training-set size, which we leave to
+future work.
 
 % =====================================================================
 \section{Full ablation sweep}
@@ -477,23 +521,34 @@ evaluation protocol (raw model predictions, no post-processing) for all
 methods.
 
 \textbf{MechSplit.}
-We also retrained GraphEC (5-fold) on MechSplit. However, GraphEC features
-(ESMFold structures + DSSP secondary structure) could only be generated for
-168 of 6{,}309 test proteins (2.7\%). This severe coverage gap makes a
-direct comparison with EnzymeForge (evaluated on all 6{,}309 test proteins)
-unreliable, which is why GraphEC is omitted from Table~2 in the main text.
+GraphEC is omitted from Table~2 of the main text for a reason that no amount of
+feature generation would fix: the pretrained GraphEC release is fit on the full
+CLEAN label space of 5{,}106 EC classes, which contains every MechSplit test
+class, so evaluating it on a mechanism-disjoint split would leak the test
+labels it is meant to predict.
 
-On the 168-protein subset, retrained GraphEC achieves:
+We nonetheless attempted a retrained comparison (5-fold) so that the omission
+does not rest on argument alone. That attempt did not yield a usable model. In
+the run reported here, GraphEC's structural features (ESMFold structures +
+DSSP secondary structure) were generated for only 795 of 34{,}644 proteins
+(2.3\%): 627 of 28{,}335 training proteins and 168 of 6{,}309 test proteins
+(\texttt{reports/graphec\_featuregen\_mechsplit.log}). The resulting model is
+therefore undertrained on 2.2\% of the available training data \emph{and}
+evaluated on 2.7\% of the test partition; neither number below should be read
+as GraphEC's capability on MechSplit.
+
+On the 168-protein subset, this retrained model achieves:
 acc$_{\text{L1}}$\,=\,0.470, acc$_{\text{L2}}$\,=\,0.268,
 acc$_{\text{L3}}$\,=\,0.179, f1$_{\text{L1}}$\,=\,0.209,
 f1$_{\text{L2}}$\,=\,0.048, f1$_{\text{L3}}$\,=\,0.030,
 AUROC\,=\,0.542.
-The high acc$_{\text{L1}}$ (0.470) but very low f1$_{\text{L1}}$ (0.209)
-indicates that GraphEC predicts frequent L1 classes correctly but fails on
-rarer ones, inflating accuracy while collapsing on the macro-averaged
-metric. The near-random AUROC (0.542) confirms that GraphEC's contrastive
-retrieval mechanism, like CLEAN's, fails when test EC classes are absent
-from training.
+The high acc$_{\text{L1}}$ (0.470) alongside a very low f1$_{\text{L1}}$
+(0.209) is the signature of a model predicting only frequent L1 classes, and
+exact-match accuracy is 0.000. Given the 2.3\% feature coverage we attribute
+this collapse to the truncated training set, not to GraphEC's architecture or
+its contrastive objective; the CLEAN retrieval failure documented in
+Section~\ref{sec:supp_seqid} and Figure~2 of the main text is measured on a
+fully trained model and does not depend on these numbers.
 
 % =====================================================================
 \section{What the ForgeAS embedding encodes}

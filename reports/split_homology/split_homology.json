@@ -1,0 +1,76 @@
+{
+  "mmseqs_version": "18.8cc5c",
+  "sensitivity": "7.5",
+  "regimes": {
+    "full_length": {
+      "coverage": 0.8,
+      "splits": {
+        "standard": {
+          "split": "standard",
+          "n_test": 541,
+          "n_train": 74487,
+          "n_test_with_hit": 450,
+          "frac_test_with_hit": 0.8317929759704251,
+          "n_test_without_hit": 91,
+          "median_identity_of_hits": 0.5505,
+          "mean_identity_of_hits": 0.56352,
+          "p25_identity_of_hits": 0.3935,
+          "p75_identity_of_hits": 0.7132499999999999,
+          "frac_test_identity_ge_30": 0.7726432532347505,
+          "frac_test_identity_ge_50": 0.4898336414048059,
+          "frac_test_identity_ge_90": 0.051756007393715345
+        },
+        "mechsplit": {
+          "split": "mechsplit",
+          "n_test": 6309,
+          "n_train": 28335,
+          "n_test_with_hit": 631,
+          "frac_test_with_hit": 0.10001585037248376,
+          "n_test_without_hit": 5678,
+          "median_identity_of_hits": 0.323,
+          "mean_identity_of_hits": 0.33246275752773374,
+          "p25_identity_of_hits": 0.282,
+          "p75_identity_of_hits": 0.369,
+          "frac_test_identity_ge_30": 0.06641306070692661,
+          "frac_test_identity_ge_50": 0.003962593120938342,
+          "frac_test_identity_ge_90": 0.0
+        }
+      }
+    },
+    "local": {
+      "coverage": 0.0,
+      "splits": {
+        "standard": {
+          "split": "standard",
+          "n_test": 541,
+          "n_train": 74487,
+          "n_test_with_hit": 525,
+          "frac_test_with_hit": 0.9704251386321626,
+          "n_test_without_hit": 16,
+          "median_identity_of_hits": 0.516,
+          "mean_identity_of_hits": 0.54568,
+          "p25_identity_of_hits": 0.3875,
+          "p75_identity_of_hits": 0.699,
+          "frac_test_identity_ge_30": 0.9186691312384473,
+          "frac_test_identity_ge_50": 0.5175600739371534,
+          "frac_test_identity_ge_90": 0.051756007393715345
+        },
+        "mechsplit": {
+          "split": "mechsplit",
+          "n_test": 6309,
+          "n_train": 28335,
+          "n_test_with_hit": 1614,
+          "frac_test_with_hit": 0.25582501188777934,
+          "n_test_without_hit": 4695,
+          "median_identity_of_hits": 0.326,
+          "mean_identity_of_hits": 0.3432075588599752,
+          "p25_identity_of_hits": 0.291,
+          "p75_identity_of_hits": 0.37200000000000005,
+          "frac_test_identity_ge_30": 0.17609763829449993,
+          "frac_test_identity_ge_50": 0.015533365034078301,
+          "frac_test_identity_ge_90": 0.0001585037248375337
+        }
+      }
+    }
+  }
+}

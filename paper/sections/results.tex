@@ -45,7 +45,11 @@ conditions, CLEAN's accuracy drops to 0.411 ($-$53.9\,pp) and AUC falls to
 same-EC embeddings together, but when no anchor prototypes exist for test
 classes, retrieval fails entirely. This limitation is not unique to CLEAN:
 it applies to any method benchmarked exclusively on splits where train and
-test share EC labels.
+test share EC labels. We note that MechSplit removes train--test homology
+along with mechanism overlap---10.0\% of its test proteins have a full-length
+training homolog, against 83.2\% on the standard split---so this drop measures
+out-of-distribution difficulty broadly rather than mechanism novelty in
+isolation (Supplementary Section~S6).
 
 \begin{figure}[htbp]
   \centering
@@ -190,11 +194,15 @@ $\pm$0.005, and acc$_{\text{L3}}$\,=\,0.140 is below the 0.147 obtained by
 a constant predictor that always emits the most frequent L3 class in the
 test set. We therefore base our claims on L1 and L2, where the margins are
 several times the seed spread, and treat the L3 numbers as indicative only.
-We also retrained GraphEC on MechSplit (5-fold); however, features could
-only be generated for 168 of 6{,}309 test proteins (2.7\%), precluding
-fair comparison. On this subset, GraphEC achieves
-acc$_{\text{L1}}$\,=\,0.470 but f1$_{\text{L1}}$\,=\,0.209; full
-numbers are in Supplementary Section~S11.
+GraphEC is omitted from Table~\ref{tab:mechsplit}. Its pretrained release was
+fit on the full CLEAN label space (5{,}106 EC classes), which contains every
+MechSplit test class, so the pretrained model cannot be evaluated on a
+mechanism-disjoint split without EC leakage. Our attempt to retrain it instead
+did not produce a usable comparison: in that run GraphEC's structural features
+were generated for only 627 of 28{,}335 training and 168 of 6{,}309 test
+proteins (2.3\% overall), so the resulting model is undertrained rather than
+merely evaluated on a subset. We report it in Supplementary Section~S11 for
+completeness and draw no comparative conclusion from it.
 
 \begin{table}[htbp]
   \centering
