@@ -183,8 +183,13 @@ EF with the AR head and ForgeAS scalar features achieves the best
 acc$_{\text{L1}}$\,=\,0.481 and f1$_{\text{L1}}$\,=\,0.428 (the latter
 tied with the AR head alone), surpassing retrained CLEAN by $+$7.0\,pp
 and $+$7.8\,pp respectively. The AR head alone is strongest at deeper
-levels (acc$_{\text{L3}}$\,=\,0.140, f1$_{\text{L2}}$\,=\,0.139,
-f1$_{\text{L3}}$\,=\,0.078).
+levels (acc$_{\text{L3}}$\,=\,0.140, f1$_{\text{L2}}$\,=\,0.116,
+f1$_{\text{L3}}$\,=\,0.045). The L3 margins are small in absolute terms:
+f1$_{\text{L3}}$ exceeds CLEAN by only $0.7$\,pp against a seed spread of
+$\pm$0.005, and acc$_{\text{L3}}$\,=\,0.140 is below the 0.147 obtained by
+a constant predictor that always emits the most frequent L3 class in the
+test set. We therefore base our claims on L1 and L2, where the margins are
+several times the seed spread, and treat the L3 numbers as indicative only.
 We also retrained GraphEC on MechSplit (5-fold); however, features could
 only be generated for 168 of 6{,}309 test proteins (2.7\%), precluding
 fair comparison. On this subset, GraphEC achieves
@@ -198,7 +203,11 @@ numbers are in Supplementary Section~S11.
   G\,=\,gated fusion, FA\,=\,ForgeAS, AR\,=\,autoregressive head,
   FA(sc)\,=\,scalar-only ForgeAS. EF variants are mean$\pm$std over 3
   seeds (42, 43, 44); CLEAN is a single run. Best EF mean in bold (ties
-  bolded jointly).}
+  bolded jointly). As in Table~\ref{tab:standard}, every method is scored
+  with one implementation: hierarchical macro F1 averages over the classes
+  present in $y_{\text{true}} \cup y_{\text{pred}}$ (the
+  \texttt{scikit-learn} default). Hierarchical \emph{accuracy} is
+  convention-independent.}
   \label{tab:mechsplit}
   \footnotesize
   \setlength{\tabcolsep}{3.5pt}
@@ -208,10 +217,10 @@ numbers are in Supplementary Section~S11.
     \midrule
     CLEAN              & .411 & .202 & .108 & .350 & .085 & .038 \\
     \midrule
-    EF baseline        & .395$\pm$.013 & .194$\pm$.024 & .121$\pm$.015 & .346$\pm$.011 & .098$\pm$.004 & .073$\pm$.002 \\
-    EF + AR            & .453$\pm$.029 & .260$\pm$.019 & \textbf{.140}$\pm$.012 & \textbf{.428}$\pm$.015 & \textbf{.139}$\pm$.006 & \textbf{.078}$\pm$.008 \\
-    EF + AR + FA(sc)   & \textbf{.481}$\pm$.021 & \textbf{.274}$\pm$.015 & .135$\pm$.021 & \textbf{.428}$\pm$.034 & .130$\pm$.015 & .074$\pm$.011 \\
-    EF + G + FA        & .412$\pm$.019 & .229$\pm$.033 & .135$\pm$.029 & .376$\pm$.057 & .114$\pm$.025 & .076$\pm$.014 \\
+    EF baseline        & .395$\pm$.013 & .194$\pm$.024 & .121$\pm$.014 & .346$\pm$.011 & .079$\pm$.003 & .041$\pm$.001 \\
+    EF + AR            & .453$\pm$.029 & .260$\pm$.019 & \textbf{.140}$\pm$.012 & \textbf{.428}$\pm$.015 & \textbf{.116}$\pm$.003 & \textbf{.045}$\pm$.005 \\
+    EF + AR + FA(sc)   & \textbf{.481}$\pm$.021 & \textbf{.274}$\pm$.015 & .135$\pm$.021 & \textbf{.428}$\pm$.034 & .109$\pm$.014 & .042$\pm$.006 \\
+    EF + G + FA        & .412$\pm$.019 & .229$\pm$.033 & .135$\pm$.029 & .375$\pm$.057 & .096$\pm$.021 & .044$\pm$.008 \\
     \bottomrule
   \end{tabular}
 \end{table}
