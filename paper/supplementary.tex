@@ -273,74 +273,89 @@ between Dirichlet-based uncertainty and 5{,}106-class focal loss.
 \begin{table}[!ht]
   \centering
   \caption{\textbf{Full standard-split ablation} (541 test proteins,
-  5{,}106 EC classes). Sorted by accuracy. Best per column in bold.
-  Values are single-seed (seed-42) point estimates from the full sweep;
-  the four headline configurations are reported as 3-seed mean$\pm$std in
-  main-text Table~1.}
+  5{,}106 EC classes). Sorted by accuracy. Best per column in bold
+  (excluding the non-converged EDL row). Values are single-seed (seed-42)
+  point estimates; the four headline configurations are reported as 3-seed
+  mean$\pm$std in main-text Table~1. Every cell is re-derived from the saved
+  per-protein predictions of the corresponding checkpoint, so macro F1 uses
+  the same $y_{\text{true}} \cup y_{\text{pred}}$ averaging set as main-text
+  Table~1. AUROC is reported only in main-text Table~1, for the configurations
+  where it was recomputed with the tie-aware estimator.}
   \label{tab:supp_sweep_standard}
   \footnotesize
-  \begin{tabular}{lccccc}
+  \begin{tabular}{lcccc}
     \toprule
-    Row & Acc & mF1 & AUROC & acc$_{\text{L1}}$ & f1$_{\text{L1}}$ \\
+    Row & Acc & mF1 & acc$_{\text{L1}}$ & f1$_{\text{L1}}$ \\
     \midrule
-    G + FA              & \textbf{.527} & .497 & .942 & .959 & .948 \\
-    G + AR              & .519 & \textbf{.500} & .939 & .965 & .974 \\
-    AR + FA (full)      & .512 & .489 & .934 & .959 & .970 \\
-    G + AR + FA         & .495 & .495 & .944 & .974 & .973 \\
-    stage2 + FA         & .494 & .471 & \textbf{.948} & .952 & .951 \\
-    G                   & .490 & .467 & .939 & .928 & .922 \\
-    FA (sc)             & .488 & .458 & --- & .959 & .952 \\
-    mechcon + FA        & .486 & .450 & --- & .963 & .935 \\
-    FA (full, frozen)   & .482 & .464 & --- & .956 & .964 \\
-    mechcon (low wt)    & .479 & .439 & \textbf{.948} & \textbf{.978} & .978 \\
-    sigmoid + FA        & .477 & .434 & .946 & .935 & .915 \\
-    sigmoid + AR + FA   & .464 & .458 & .942 & .974 & \textbf{.980} \\
-    baseline            & .462 & .440 & --- & .939 & .931 \\
-    AR                  & .460 & .442 & --- & .969 & .976 \\
-    AR + FA (sc)        & .453 & .453 & .930 & .972 & .979 \\
-    sigmoid             & .449 & .422 & .943 & .956 & .960 \\
-    EDL + FA$^\dagger$  & .074 & .091 & .581 & .397 & .328 \\
+    G + FA                 & \textbf{.527} & \textbf{.344} & .959 & .948 \\
+    G + AR                 & .519 & .336 & .965 & .974 \\
+    AR + FA (full)         & .512 & .317 & .959 & .970 \\
+    G + AR + FA            & .495 & .327 & .974 & .973 \\
+    G                      & .490 & .311 & .928 & .922 \\
+    FA (sc)                & .488 & .306 & .959 & .952 \\
+    stage2 + FA$^\ddagger$ & .486 & .311 & .948 & .952 \\
+    mechcon + FA           & .486 & .313 & .963 & .935 \\
+    FA (full, frozen)      & .482 & .311 & .956 & .964 \\
+    mechcon (low wt)       & .479 & .291 & \textbf{.978} & .978 \\
+    sigmoid + FA           & .477 & .287 & .935 & .915 \\
+    sigmoid + AR + FA      & .464 & .293 & .974 & \textbf{.980} \\
+    baseline               & .462 & .292 & .939 & .931 \\
+    AR                     & .460 & .285 & .969 & .976 \\
+    AR + FA (sc)           & .453 & .289 & .972 & .979 \\
+    sigmoid                & .449 & .286 & .956 & .960 \\
+    EDL + FA$^\dagger$     & .074 & .081 & .397 & .328 \\
     \bottomrule
   \end{tabular}
   \vspace{2pt}
 
-  {\raggedright\footnotesize $^\dagger$EDL row failed to converge; included for completeness.\par}
+  {\raggedright\footnotesize $^\dagger$EDL row failed to converge; included for completeness.\\
+  $^\ddagger$For this row alone, re-evaluation does not reproduce the logged
+  metrics exactly (accuracy .486 vs .494 logged; all other rows reproduce to
+  within $5\times10^{-4}$). The two-stage schedule retains a stochastic
+  component at evaluation time; we report the re-derived values.\par}
 \end{table}
 
 \begin{table}[!ht]
   \centering
   \caption{\textbf{Full MechSplit ablation} (6{,}309 test proteins,
-  mechanism-disjoint split). Sorted by acc$_{\text{L1}}$. Best per column in bold.}
+  mechanism-disjoint split). Sorted by acc$_{\text{L1}}$. Best per column in
+  bold (excluding the non-converged EDL rows). As in
+  Table~\ref{tab:supp_sweep_standard}, every cell is re-derived from the saved
+  per-protein predictions, so the hierarchical macro F1 columns use the same
+  $y_{\text{true}} \cup y_{\text{pred}}$ averaging set as main-text Table~2.}
   \label{tab:supp_sweep_mechsplit}
   \footnotesize
   \begin{tabular}{lcccccc}
     \toprule
     Row & acc$_{\text{L1}}$ & acc$_{\text{L2}}$ & acc$_{\text{L3}}$ & f1$_{\text{L1}}$ & f1$_{\text{L2}}$ & f1$_{\text{L3}}$ \\
     \midrule
-    AR + FA (sc)        & \textbf{.484} & \textbf{.288} & .159 & \textbf{.455} & \textbf{.146} & .083 \\
-    AR + FA (full)      & .467 & .247 & .153 & .448 & .125 & \textbf{.097} \\
-    AR                  & .457 & .253 & .135 & .429 & .135 & .079 \\
-    sigmoid             & .450 & .268 & .142 & .413 & .115 & .082 \\
-    mechcon (low wt)    & .448 & .219 & .145 & .438 & .120 & .089 \\
-    FA (sc)             & .437 & .209 & .143 & .416 & .110 & .085 \\
-    G + AR + FA         & .434 & .241 & .125 & .389 & .116 & .075 \\
-    G + FA              & .433 & .266 & \textbf{.169} & .435 & .134 & .092 \\
-    sigmoid + AR + FA   & .432 & .240 & .158 & .448 & .132 & .094 \\
-    G                   & .429 & .199 & .107 & .397 & .112 & .063 \\
-    diffusion + FA      & .409 & .172 & .124 & .387 & .111 & .078 \\
-    G + AR              & .408 & .232 & .147 & .386 & .116 & .090 \\
-    sigmoid + FA        & .397 & .231 & .130 & .370 & .113 & .086 \\
-    FA (full, frozen)   & .394 & .220 & .130 & .359 & .111 & .071 \\
-    baseline            & .384 & .217 & .130 & .359 & .102 & .071 \\
-    mechcon + FA        & .383 & .226 & .140 & .374 & .123 & .084 \\
-    stage2 + FA         & .378 & .208 & .113 & .368 & .101 & .068 \\
-    EDL + FA$^\dagger$  & .238 & .105 & .011 & .107 & .008 & .001 \\
-    EDL$^\dagger$       & .194 & .094 & .020 & .073 & .008 & .002 \\
+    AR + FA (sc)           & \textbf{.484} & \textbf{.288} & .159 & \textbf{.455} & \textbf{.123} & .046 \\
+    AR + FA (full)         & .467 & .247 & .153 & .448 & .104 & .054 \\
+    AR                     & .457 & .253 & .135 & .429 & .114 & .045 \\
+    sigmoid                & .450 & .268 & .142 & .413 & .099 & .051 \\
+    mechcon (low wt)       & .448 & .219 & .145 & .438 & .096 & .052 \\
+    FA (sc)                & .437 & .209 & .143 & .416 & .095 & .049 \\
+    G + AR + FA            & .434 & .241 & .125 & .389 & .104 & .044 \\
+    G + FA                 & .433 & .266 & \textbf{.169} & .434 & .113 & .053 \\
+    sigmoid + AR + FA      & .432 & .240 & .158 & .448 & .111 & .054 \\
+    G                      & .429 & .199 & .107 & .397 & .091 & .036 \\
+    diffusion + FA         & .408 & .172 & .124 & .387 & .091 & .045 \\
+    G + AR                 & .408 & .232 & .146 & .385 & .096 & .053 \\
+    sigmoid + FA           & .397 & .231 & .130 & .370 & .097 & \textbf{.056} \\
+    FA (full, frozen)      & .394 & .220 & .130 & .359 & .090 & .041 \\
+    baseline               & .384 & .217 & .130 & .359 & .082 & .040 \\
+    mechcon + FA           & .383 & .226 & .140 & .374 & .102 & .048 \\
+    stage2 + FA$^\ddagger$ & .377 & .205 & .112 & .362 & .080 & .039 \\
+    EDL + FA$^\dagger$     & .238 & .105 & .011 & .107 & .007 & .001 \\
+    EDL$^\dagger$          & .194 & .094 & .020 & .073 & .007 & .002 \\
     \bottomrule
   \end{tabular}
   \vspace{2pt}
 
-  {\raggedright\footnotesize $^\dagger$EDL rows failed to converge; included for completeness.\par}
+  {\raggedright\footnotesize $^\dagger$EDL rows failed to converge; included for completeness.\\
+  $^\ddagger$Re-evaluation of this row differs from its logged metrics by up to
+  0.003 (see Table~\ref{tab:supp_sweep_standard}); the re-derived values are
+  reported.\par}
 \end{table}
 
 % =====================================================================
