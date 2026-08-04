@@ -68,6 +68,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+import torch
 from torch.utils.data import DataLoader
 
 from enzymeforge_v2.ablation.rows import (
@@ -86,6 +87,7 @@ from enzymeforge_v2.train import (
     EnzymeForgeV2Trainer,
     V2TrainingConfig,
     evaluate_on_loader,
+    seed_everything,
 )
 
 logger = logging.getLogger(__name__)
@@ -228,8 +230,16 @@ def _build_loader(
     shuffle: bool,
     num_workers: int,
     expected_input_dim: Optional[int] = None,
+    seed: Optional[int] = None,
 ) -> DataLoader:
-    """Wrap a list of :class:`V2Record` in a DataLoader ready for training."""
+    """Wrap a list of :class:`V2Record` in a DataLoader ready for training.
+
+    ``seed`` gives the shuffling sampler its own generator. Seeding the global
+    RNG alone would also work, but only as long as every earlier consumer of
+    that RNG (model init, in particular) draws exactly the same amount — so a
+    harmless-looking change to the model could silently alter the batch order.
+    An explicit generator makes the shuffle depend on the seed and nothing else.
+    """
     dataset = EnzymeForgeV2Dataset(
         records,
         active_site_cache_dir=active_site_cache_dir,
@@ -237,6 +247,10 @@ def _build_loader(
         missing_policy="zero",
         expected_input_dim=expected_input_dim,
     )
+    generator = None
+    if shuffle and seed is not None:
+        generator = torch.Generator()
+        generator.manual_seed(int(seed))
     return DataLoader(
         dataset,
         batch_size=batch_size,
@@ -245,6 +259,7 @@ def _build_loader(
         num_workers=num_workers,
         pin_memory=(num_workers > 0),
         persistent_workers=(num_workers > 0),
+        generator=generator,
     )
 
 
@@ -330,6 +345,13 @@ def run_single_row(
 
     # --- Real run ---
     try:
+        # Seed before anything stochastic happens: model init, dropout, and
+        # DataLoader shuffling all draw from the global torch RNG. Without this
+        # --seed only controlled the train/val partition below, so repeated runs
+        # of the "same seed" differed and a multi-seed sweep measured
+        # uncontrolled nondeterminism rather than seed sensitivity.
+        seed_everything(sweep_config.seed)
+
         resolved_config = _apply_overrides(base_training_config, row.v2_config_overrides)
 
         if row.active_site_cache_subdir is not None:
@@ -431,6 +453,7 @@ def run_single_row(
             shuffle=True,
             num_workers=sweep_config.num_workers,
             expected_input_dim=resolved_config.input_dim,
+            seed=sweep_config.seed,
         )
 
         if val_records:
