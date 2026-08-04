@@ -613,7 +613,15 @@ class EnzymeForgeV2Trainer:
 
 @dataclass
 class EvalMetrics:
-    """Per-split evaluation metrics returned by :func:`evaluate_on_loader`."""
+    """Per-split evaluation metrics returned by :func:`evaluate_on_loader`.
+
+    ``macro_f1`` and ``f1_L1``--``f1_L3`` average over ``y_true`` union
+    ``y_pred`` (the scikit-learn default), matching how the CLEAN and GraphEC
+    baselines are scored. ``macro_f1_lenient`` is the same quantity averaged
+    only over classes present in ``y_true`` --- the convention this file used
+    historically. It is reported alongside so the two are never confused
+    again; do not compare it against a baseline.
+    """
 
     num_samples: int
     accuracy: float
@@ -622,6 +630,7 @@ class EvalMetrics:
     top_1: float
     top_3: float
     top_5: float
+    macro_f1_lenient: float | None = None
     auroc: float | None = None
     acc_L1: float | None = None
     acc_L2: float | None = None
@@ -641,6 +650,8 @@ class EvalMetrics:
             "top_3": self.top_3,
             "top_5": self.top_5,
         }
+        if self.macro_f1_lenient is not None:
+            d["macro_f1_lenient"] = self.macro_f1_lenient
         if self.auroc is not None:
             d["auroc"] = self.auroc
         for lvl in range(1, 5):
@@ -684,10 +695,37 @@ def _build_level_map(
 
 
 def _macro_f1_from_labels(
-    preds: torch.Tensor, targets: torch.Tensor
+    preds: torch.Tensor, targets: torch.Tensor, *, average_over: str = "union"
 ) -> float:
-    """Compute macro F1 over arbitrary integer labels (sklearn-style)."""
-    all_labels = targets.unique()
+    """Macro F1 over arbitrary integer labels.
+
+    ``average_over`` selects the averaging set, which is *not* a cosmetic
+    choice --- it changes the denominator and therefore the score:
+
+    ``"union"`` (default)
+        Average over every class in ``targets`` OR ``preds``. This is
+        ``sklearn.metrics.f1_score(average="macro")``'s default and what the
+        CLEAN and GraphEC baselines are scored with, so it is the only setting
+        that makes cross-method comparison valid. Classes the model predicts
+        but that never occur in the test set contribute F1 = 0, i.e. false
+        positives on absent classes are penalised.
+
+    ``"targets"``
+        Average only over classes present in ``targets``. False positives on
+        absent classes become invisible. This was the historical behaviour of
+        this function and it inflated the reported macro F1 substantially
+        (on the 541-protein standard split, 34% of predictions landed on
+        classes absent from the test set, lifting macro F1 from .33 to .50).
+        Retained only so the old numbers can be reproduced for comparison.
+    """
+    if average_over == "union":
+        all_labels = torch.unique(torch.cat([targets.reshape(-1), preds.reshape(-1)]))
+    elif average_over == "targets":
+        all_labels = targets.unique()
+    else:
+        raise ValueError(
+            f"average_over must be 'union' or 'targets', got {average_over!r}"
+        )
     f1s: list[float] = []
     for c in all_labels.tolist():
         tp = int(((preds == c) & (targets == c)).sum().item())
@@ -737,33 +775,51 @@ def _threshold_sweep_f1_max(
     return best_f1
 
 
-def _macro_auroc(probs: torch.Tensor, targets: torch.Tensor) -> float:
-    """Compute macro-averaged AUROC (one-vs-rest, per present class).
+def _average_ranks(scores: torch.Tensor) -> torch.Tensor:
+    """Ascending 1-based ranks, with tied scores sharing their mean rank.
 
-    For each EC class present in ``targets``, compute the binary AUROC of
-    that class's probability column vs a binary indicator, then average.
-    This matches GraphEC's reported AUC metric and is threshold-independent.
+    Tie handling is the whole point: an ordinal ranking of tied scores silently
+    rewards whatever order ``argsort`` happened to produce.
     """
-    present = targets.unique().tolist()
+    order = torch.argsort(scores)
+    ordered = scores[order]
+    _, counts = torch.unique_consecutive(ordered, return_counts=True)
+    # First 0-based position of each tie group, then its mean 1-based rank.
+    starts = torch.cumsum(
+        torch.cat([counts.new_zeros(1), counts[:-1]]), dim=0
+    ).to(torch.float64)
+    group_mean_rank = starts + (counts.to(torch.float64) - 1) / 2 + 1
+    ranks = torch.empty_like(scores, dtype=torch.float64)
+    ranks[order] = torch.repeat_interleave(group_mean_rank, counts)
+    return ranks
+
+
+def _macro_auroc(probs: torch.Tensor, targets: torch.Tensor) -> float:
+    """Macro-averaged AUROC (one-vs-rest, over classes present in ``targets``).
+
+    Computed via the rank-based Mann-Whitney U identity with mean ranks for
+    ties, which is numerically identical to
+    ``sklearn.metrics.roc_auc_score(..., average="macro")`` over the same
+    classes --- the estimator the baselines are scored with.
+
+    The previous implementation integrated the ROC curve over descending-sorted
+    scores with no tie correction. That is order-dependent whenever scores tie,
+    and the autoregressive head ties massively: it masks every EC that is not a
+    child of the argmax-L3 node to -6e4, so ~98% of the softmax underflows to
+    exactly 0. On one real test class, reshuffling only the tied block moved the
+    reported AUROC across 0.002-0.957. See tests/test_metrics_auroc.py.
+    """
     aurocs: list[float] = []
-    for c in present:
-        binary_target = (targets == c).float()  # [N]
-        scores = probs[:, c]  # [N]
-        # Need both positive and negative samples
+    for c in targets.unique().tolist():
+        binary_target = targets == c                       # [N] bool
         n_pos = int(binary_target.sum().item())
-        if n_pos == 0 or n_pos == len(binary_target):
+        n_neg = int(binary_target.numel() - n_pos)
+        if n_pos == 0 or n_neg == 0:
             continue
-        # Sort by descending score, compute AUC via trapezoidal rule
-        sorted_idx = scores.argsort(descending=True)
-        sorted_target = binary_target[sorted_idx]
-        # Cumulative TP and FP
-        tps = sorted_target.cumsum(0)
-        fps = (1 - sorted_target).cumsum(0)
-        tpr = tps / n_pos
-        fpr = fps / (len(binary_target) - n_pos)
-        # Trapezoidal AUC
-        auc = float(torch.trapezoid(tpr, fpr).item())
-        aurocs.append(max(auc, 0.0))  # clamp negative (degenerate)
+        ranks = _average_ranks(probs[:, c].to(torch.float64))
+        rank_sum_pos = float(ranks[binary_target].sum().item())
+        auc = (rank_sum_pos - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg)
+        aurocs.append(auc)
     return float(np.mean(aurocs)) if aurocs else 0.0
 
 
@@ -839,6 +895,7 @@ def evaluate_on_loader(
     # Macro F1: mean of per-class F1 scores, hand-computed to avoid a
     # hard dependency on scikit-learn just for this one metric.
     macro_f1 = _macro_f1_from_labels(preds, targets)
+    macro_f1_lenient = _macro_f1_from_labels(preds, targets, average_over="targets")
 
     # CLEAN-style threshold-sweep F1-max
     f1_max = _threshold_sweep_f1_max(probs, targets)
@@ -876,6 +933,7 @@ def evaluate_on_loader(
         num_samples=n,
         accuracy=accuracy,
         macro_f1=macro_f1,
+        macro_f1_lenient=macro_f1_lenient,
         f1_max=f1_max,
         top_1=top_k_vals[1],
         top_3=top_k_vals[3],
@@ -971,6 +1029,7 @@ def ensemble_evaluate(
 
     accuracy = float((preds == targets).float().mean().item())
     macro_f1 = _macro_f1_from_labels(preds, targets)
+    macro_f1_lenient = _macro_f1_from_labels(preds, targets, average_over="targets")
     f1_max = _threshold_sweep_f1_max(probs, targets)
 
     top_k_vals: dict[int, float] = {}
@@ -998,6 +1057,7 @@ def ensemble_evaluate(
         num_samples=n,
         accuracy=accuracy,
         macro_f1=macro_f1,
+        macro_f1_lenient=macro_f1_lenient,
         f1_max=f1_max,
         top_1=top_k_vals[1],
         top_3=top_k_vals[3],
