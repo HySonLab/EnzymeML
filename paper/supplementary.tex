@@ -51,25 +51,38 @@ mechanism through its active-site residues, reaction intermediates, and
 catalytic steps. We expanded these mechanism annotations to 34{,}644 protein
 sequences by mapping to the CLEAN training set via EC number.
 
-\textbf{Clustering protocol.} For proteins covered by M-CSA, mechanism
-identity defines cluster membership (binary distance: same mechanism = 0,
-different = 1). For proteins with Rhea reaction annotations but no M-CSA
-entry, we computed 2048-bit Differential Reaction Fingerprints (DRFP) and
-used Tanimoto distance. Agglomerative clustering (average linkage, distance
-threshold = 0.7) was applied to the combined distance matrix. Whole
-mechanism clusters were assigned to the training and test partitions at an
-80/20 ratio, with a validation set held out from the training partition,
-ensuring no mechanism leakage across partitions.
+\textbf{Partitioning protocol.} The published benchmark partitions M-CSA
+mechanism entries directly: mechanism identity defines cluster membership
+(binary distance, same mechanism = 0, different = 1), and each entry is
+assigned in its entirety to one side of the split, so no two proteins sharing a
+mechanism entry can fall on opposite sides. The shipped artifact records 1{,}002
+partitioned entries, 802 train and 200 test, which expand to 28{,}335 training
+and 6{,}309 test proteins (an 81.8/18.2 split by protein count).
 
-\textbf{Split statistics.} The final MechSplit contains 34{,}644 enzymes:
-24{,}251 training, 4{,}084 validation, and 6{,}309 test proteins
-(an approximate 70/12/18 split by protein count) across
-293 test EC classes, of which 256 are entirely disjoint from training.
-Train and test are partitioned by catalytic
-mechanism (the remaining 37 of 293 test ECs recur only under distinct
-mechanism clusters). This
-strict separation tests whether models can predict the
-correct EC hierarchy for mechanistically novel enzymes.
+The codebase additionally implements a Rhea/DRFP reaction-similarity tier
+(2048-bit differential reaction fingerprints under Tanimoto distance) intended
+to cluster enzymes that have a Rhea reaction but no M-CSA entry. That tier was
+\emph{not} used to build the published split: no DRFP cache is distributed with
+the benchmark, and the shipped artifact's provenance records only M-CSA entry
+assignments. We describe it here because it is present in the released code, not
+because it shaped the results reported in this paper.
+
+\textbf{Split statistics.} Of the 28{,}335 training proteins, 25{,}923 have the
+complete feature set required by the model (ESM-2 embeddings, structure tensors
+and cofactor descriptors); the remaining 2{,}412 (8.5\%) are dropped at load
+time. Those 25{,}923 are then split 90/10 into 23{,}331 training and 2{,}592
+validation proteins, which is the configuration every reported MechSplit run
+was trained under (\texttt{num\_train\_records} in each \texttt{metrics.json}).
+The standard split is handled identically: 74{,}487 CLEAN training proteins
+yield 74{,}150 with complete features, split into 66{,}735 training and 7{,}415
+validation. The test partitions are never subsampled: all 6{,}309 MechSplit and
+all 541 standard test proteins are evaluated.
+
+The 6{,}309 test proteins span 293 EC classes, of which 256 are entirely
+disjoint from training; the remaining 37 recur only under distinct mechanism
+entries. This separation tests whether models can predict the correct EC
+hierarchy for mechanistically novel enzymes. See
+Section~\ref{sec:supp_seqid} for what else differs between the two splits.
 
 % =====================================================================
 \section{Frequency vs.\ degradation control}
@@ -125,14 +138,24 @@ applied separately to the ForgeAS active-site branch
 \label{sec:supp_cofactor_desc}
 % =====================================================================
 
-The 21-dimensional cofactor descriptor is a one-hot vector over 21
-curated cofactor classes: NAD$^+$, NADP$^+$, FAD, FMN, PLP, CoA,
-acetyl-CoA, ATP, ADP, AMP, GTP, heme~b, heme~c, Fe-S cluster (2Fe-2S),
-Fe-S cluster (4Fe-4S), Zn$^{2+}$, Mg$^{2+}$, Mn$^{2+}$, Ca$^{2+}$,
-thiamine pyrophosphate (TPP), and biotin. These classes were derived from
-the EBI CoFactor database and cover $>$90\% of enzymatic cofactors by
-frequency in SwissProt. When multiple cofactors are present, the one-hot
-vectors are max-pooled (effectively a multi-hot encoding).
+The cofactor descriptor is computed \emph{per residue}, not per protein, and is
+21-dimensional: one continuous proximity value followed by a 20-way one-hot
+type indicator (\texttt{enzymeforge/data/cofactor\_extractor.py}). It is not a
+one-hot vector over 21 classes.
+
+For each residue we take the Euclidean distance from its C$\alpha$ atom to the
+nearest heteroatom of any ligand transplanted by AlphaFill, divide by a 20~\AA{}
+cutoff and clip to $[0,1]$; this occupies dimension~0. Dimensions 1--20 one-hot
+encode the type of that \emph{nearest} ligand, over the 20 types the extractor
+recognises: HEM, FAD, FMN, NAD, NAP (NADP), PLP, TPP, COA, SAM, ATP, MG, ZN,
+FE, FE2, MN, CU, CA, MO, NI, CO. Residues whose nearest transplanted ligand
+falls outside this set keep a zero type block while retaining their distance
+value.
+
+Multiple cofactors are therefore resolved by proximity rather than by pooling:
+each residue is assigned the single type nearest to it, so a protein binding
+several cofactors is represented by different residues carrying different type
+blocks. There is no max-pooling and no multi-hot encoding at any level.
 
 % =====================================================================
 \section{Model architecture details}

@@ -8,16 +8,15 @@ We constructed MechSplit in three steps.
 \textbf{(i)~Mechanism annotation.} Each enzyme in our dataset was mapped to a
 catalytic mechanism entry in M-CSA~\cite{ribeiro2018mechanism} (version
 5.0, 1{,}003 entries) via its EC number and active-site residue pattern.
-\textbf{(ii)~Reaction fingerprinting.} For enzymes not covered by M-CSA, we
-retrieved the Rhea~\cite{lombardot2019rhea} reaction and computed a
-differential reaction fingerprint (DRFP~\cite{probst2022reaction},
-2048-bit) as a proxy for mechanistic similarity.
-\textbf{(iii)~Splitting.} We performed agglomerative clustering on the
-combined mechanism/DRFP distance matrix (Tanimoto distance for DRFP,
-binary distance for M-CSA mechanism identity) and assigned entire
-mechanism clusters to the training and test partitions at an 80/20 ratio
-(a validation set is held out from the training partition), ensuring that
-no two enzymes sharing a mechanism cluster appear in different partitions.
+\textbf{(ii)~Splitting.} We assigned each M-CSA mechanism entry in its entirety
+to either the training or the test partition (the shipped artifact records
+1{,}002 assigned entries: 802 train, 200 test), so that
+no two enzymes sharing a mechanism entry appear in different
+partitions; a validation set is then held out from the training partition. A
+Rhea~\cite{lombardot2019rhea}/DRFP~\cite{probst2022reaction} reaction-similarity
+tier for enzymes outside M-CSA is implemented in the released code but was not
+used to build the published benchmark (Supplementary
+Section~\ref{sec:supp_mechsplit}).
 The final dataset contains 34{,}644 enzymes, with 6{,}309 test proteins
 across 293 test EC classes. Train and test are partitioned by
 catalytic mechanism: 256 of the 293 test EC classes are entirely unseen
@@ -32,12 +31,18 @@ construction, necessitating hierarchical evaluation.
 Cofactor identities were obtained from AlphaFill~\cite{hekkelman2023alphafill},
 which enriches AlphaFold models by copying ligand coordinates from
 sequence-matched experimental structures. For each enzyme we extracted the set
-of transplanted cofactor-like ligands (filtering by a curated list of 21
-cofactor SMILES derived from the EBI CoFactor database~\cite{fischer2010ebi}).
-Each cofactor was represented as a 21-dimensional descriptor comprising a
-one-hot cofactor-class vector (21~classes covering NAD$^+$/NADP$^+$, FAD/FMN,
-PLP, CoA, ATP/ADP/AMP, heme, metal ions, and others).
-When multiple cofactors were present, descriptors were max-pooled.
+of transplanted cofactor-like ligands, keeping those matching a curated list of
+20 cofactor and metal-ion types (organic cofactors HEM, FAD, FMN, NAD, NADP,
+PLP, TPP, CoA, SAM and ATP, and the metal ions Mg, Zn, Fe, Fe$^{2+}$, Mn, Cu,
+Ca, Mo, Ni and Co). Cofactor context enters the model as a \emph{per-residue}
+21-dimensional descriptor: dimension~0 holds the distance from that residue's
+C$\alpha$ to the nearest transplanted ligand heteroatom, normalised by a
+20~\AA{} cutoff and clipped to $[0,1]$, and dimensions 1--20 one-hot encode the
+type of that nearest ligand. A residue whose nearest ligand is outside the
+curated set keeps its distance value with a zero type block. Multiple
+cofactors are thus resolved per residue by proximity, so different regions of
+one enzyme carry different cofactor types; descriptors are not pooled across
+cofactors (Supplementary Section~\ref{sec:supp_cofactor_desc}).
 Enzymes with no AlphaFill cofactor (${\sim}$8\% of the dataset) received
 a learned ``no-cofactor'' embedding. Separately, modality dropout
 ($p = 0.15$) was applied to the ForgeAS active-site branch during training
@@ -254,8 +259,10 @@ distribution (5{,}106 classes, heavy-tail):
 \end{equation}
 where $p_c$ is the predicted probability for the true class $c$,
 $\gamma = 2$ is the focusing parameter, and $\alpha = 0.25$ is a uniform
-balancing weight applied identically to all classes. We additionally apply
-label smoothing of $0.1$ to the classification targets. We use float32 throughout---mixed
+balancing weight applied identically to all classes. Label smoothing of $0.1$
+is applied to the flat 5{,}106-way classification targets only; the
+autoregressive head's per-level losses, the sigmoid-BCE variant and the
+evidential variant do not receive it. We use float32 throughout---mixed
 precision causes silent NaN with focal loss on $>$1{,}000 classes.
 
 Optimisation uses AdamW ($\beta_1 {=} 0.9$, $\beta_2 {=} 0.999$,
@@ -295,7 +302,18 @@ All main-table results are reported as mean$\pm$std over three seeds
 (42, 43, 44); the full ablation sweep (single-seed, seed 42) across all
 rows is in Supplementary Tables~\ref{tab:supp_sweep_standard}
 and~\ref{tab:supp_sweep_mechsplit}.
-Standard deviations are ${\leq}0.04$ across all metrics and
-configurations, confirming that results are stable across seeds. We
+Standard deviations are ${\leq}0.06$ across all metrics and configurations
+(largest: $0.057$ on f1$_{\text{L1}}$ for EF\,+\,G\,+\,FA on MechSplit). We
 focus on consistent patterns across multiple ablation rows and both
 evaluation splits rather than individual point estimates.
+
+\textbf{What the seed spread does and does not cover.} The sweep driver that
+produced every reported number derives its 90/10 train/validation partition
+from the seed, but does not seed PyTorch's global generators, so weight
+initialisation, dropout and batch ordering varied freely across the three runs.
+The reported std therefore bounds the combined variation from resampling the
+validation partition \emph{and} from unseeded training nondeterminism, and is an
+upper bound on the seed-to-seed spread that a fully seeded protocol would show;
+it is not a reproducibility guarantee for any individual run. The driver now
+calls \texttt{seed\_everything} so that future runs are reproducible, but we
+report the numbers as they were measured rather than retraining the full sweep.
