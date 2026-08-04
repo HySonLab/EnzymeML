@@ -17,6 +17,12 @@ What it checks
 * Table 2 (tab:mechsplit)  acc_L1-L3, f1_L1-L3
 * Table 3 (tab:ablation)   the four hierarchical-accuracy deltas, recomputed
                            from the same per-run files
+* Tables S4/S5 (the full single-seed sweep) against
+  reports/reeval_conventions/summary.json. These are checked because the
+  convention fix landed in Tables 1/2 first and left S4/S5 on the old
+  averaging set, so the same run appeared with two different macro F1 values
+  in one manuscript -- exactly the failure this script exists to catch, one
+  table over.
 * paper/scripts/make_docx.py and update_revised_docx.py, so a DOCX rebuild
   cannot resurrect superseded numbers
 
@@ -42,6 +48,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 GT = ROOT / "reports/ground_truth"
+REEVAL = ROOT / "reports/reeval_conventions/summary.json"
 SEEDS = (42, 43, 44)
 
 # display label in the paper -> row key on disk
@@ -62,6 +69,33 @@ STANDARD_COLS = ["accuracy", "macro_f1_sklearn", "auroc_sklearn",
                  "acc_L1", "f1_L1_sklearn"]
 MECHSPLIT_COLS = ["acc_L1", "acc_L2", "acc_L3",
                   "f1_L1_sklearn", "f1_L2_sklearn", "f1_L3_sklearn"]
+# Supplementary Tables S4/S5: display label -> row key, single seed 42.
+# Both tables must use the union averaging set, matching Tables 1/2.
+SUPP_ROWS = {
+    "G + FA": "gated_forgeas",
+    "G + AR": "gated_ar_baseline",
+    "AR + FA (full)": "ar_forgeas",
+    "G + AR + FA": "gated_ar_forgeas",
+    r"stage2 + FA$^\ddagger$": "stage2_forgeas",
+    "G": "gated_baseline",
+    "FA (sc)": "forgeas_scalar_only",
+    "mechcon + FA": "mechcon_forgeas",
+    "FA (full, frozen)": "forgeas_full_frozen",
+    "mechcon (low wt)": "mechcon_low_weight",
+    "sigmoid + FA": "sigmoid_forgeas",
+    "sigmoid + AR + FA": "sigmoid_ar_forgeas",
+    "baseline": "baseline_no_forgeas",
+    "AR": "ar_baseline",
+    "AR + FA (sc)": "ar_scalar_forgeas",
+    "sigmoid": "sigmoid_baseline",
+    r"EDL + FA$^\dagger$": "edl_forgeas",
+    r"EDL$^\dagger$": "edl_baseline",
+    "diffusion + FA": "diffusion_forgeas",
+}
+SUPP_STANDARD_COLS = ["accuracy", "macro_f1_union", "acc_L1", "f1_L1_union"]
+SUPP_MECHSPLIT_COLS = ["acc_L1", "acc_L2", "acc_L3",
+                       "f1_L1_union", "f1_L2_union", "f1_L3_union"]
+
 # Table 3: (label in paper, row_a, row_b) -> delta = a - b, in pp
 ABLATION = [
     ("+ AR vs.\\ base", "ar_baseline", "baseline_no_forgeas"),
@@ -94,7 +128,15 @@ def fmt3(x: float) -> str:
 
 
 def tabular(tex: str, label: str) -> str:
-    seg = tex[tex.index(label):]
+    """The tabular body following ``\\label{label}``.
+
+    Anchoring on the ``\\label`` and not on a bare occurrence of the name
+    matters: a table referenced in prose before it is defined would otherwise
+    make this return some *earlier* table's rows.
+    """
+    anchor = "\\label{" + label + "}"
+    i = tex.index(anchor) if anchor in tex else tex.index(label)
+    seg = tex[i:]
     return seg[: seg.index("end{tabular}")]
 
 
@@ -178,6 +220,52 @@ def check_ablation(tex: str, verbose: bool) -> None:
                 print(f"  ok  tab:ablation/{disp}/{lvl} = {g}")
 
 
+def check_supp_table(tex: str, label: str, cols: list[str], split: str,
+                     verbose: bool) -> None:
+    """Supplementary S4/S5: single-seed cells against the re-evaluation artifact.
+
+    Row labels are matched exactly on the first tabular field, because ``G``
+    would otherwise prefix-match ``G + FA``.
+    """
+    global checked
+    if not REEVAL.exists():
+        failures.append(f"{label}: {REEVAL.relative_to(ROOT)} missing")
+        return
+    recs = {r["run_id"]: r["metrics"]
+            for r in json.loads(REEVAL.read_text())["records"]}
+    seg = tabular(tex, label)
+
+    seen = set()
+    for line in seg.splitlines():
+        if "&" not in line or "\\toprule" in line or line.strip().startswith("Row"):
+            continue
+        disp = line.split("&")[0].strip()
+        if disp not in SUPP_ROWS:
+            failures.append(f"{label}: unrecognised row label {disp!r}")
+            continue
+        seen.add(disp)
+        key = SUPP_ROWS[disp]
+        m = recs.get(f"{split}/{key}/seed42")
+        if m is None:
+            failures.append(f"{label}/{disp}: no seed-42 re-eval record for {key}")
+            continue
+        got = _fields(line)
+        for col, g in zip(cols, got):
+            exp = fmt3(m[col])
+            checked += 1
+            if g != exp:
+                failures.append(f"{label}/{disp}/{col}: paper={g} reeval={exp}")
+            elif verbose:
+                print(f"  ok  {label}/{disp}/{col} = {g}")
+
+    # An AUROC column here would mean legacy tie-unaware values came back.
+    if "AUROC" in seg.split("\\midrule")[0]:
+        failures.append(f"{label}: has an AUROC column; the re-evaluation "
+                        f"artifact carries no tie-aware AUROC for these rows")
+    if not seen:
+        failures.append(f"{label}: no data rows parsed")
+
+
 def check_docx_scripts(verbose: bool) -> None:
     """The DOCX generators hardcode the tables; stale values there undo a rebuild."""
     global checked
@@ -216,6 +304,13 @@ def main() -> int:
     check_table(tex, "tab:standard", STANDARD_ROWS, STANDARD_COLS, "standard", args.verbose)
     check_table(tex, "tab:mechsplit", MECHSPLIT_ROWS, MECHSPLIT_COLS, "mechsplit", args.verbose)
     check_ablation(tex, args.verbose)
+
+    supp = (ROOT / "paper/supplementary.tex").read_text()
+    check_supp_table(supp, "tab:supp_sweep_standard", SUPP_STANDARD_COLS,
+                     "standard", args.verbose)
+    check_supp_table(supp, "tab:supp_sweep_mechsplit", SUPP_MECHSPLIT_COLS,
+                     "mechsplit", args.verbose)
+
     check_docx_scripts(args.verbose)
 
     print(f"\nchecked {checked} values against reports/ground_truth/")

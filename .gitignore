@@ -114,3 +114,10 @@ paper_overleaf.zip
 # Reviewer experiment results (regenerable from scripts)
 reports/reviewer_experiments/
 reports/reproduction/
+
+# Per-run re-evaluation dumps (large; regenerate with scripts/reeval_sweep.py).
+# The committed summary.json/summary.md at the top of the directory are the
+# artifacts the paper and scripts/verify_paper_tables.py actually read.
+reports/reeval_conventions/*/
+reports/ground_truth/**/*_pred.npz
+reports/.sweep_pids/

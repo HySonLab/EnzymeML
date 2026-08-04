@@ -26,7 +26,9 @@ Usage
     python scripts/recompute_ground_truth.py --split mechsplit
     python scripts/recompute_ground_truth.py --split both
 
-Output: reports/ground_truth/<split>/<row>_seed<n>.json  (skips existing files)
+Output, per run, under reports/ground_truth/<split>/ (existing runs are skipped):
+    <row>_seed<n>.json      aggregate metrics, both conventions
+    <row>_seed<n>_pred.npz  per-sample preds + targets, for paired tests
 """
 from __future__ import annotations
 
@@ -138,7 +140,8 @@ def main() -> int:
         outdir = ROOT / "reports/ground_truth" / split
         outdir.mkdir(parents=True, exist_ok=True)
         todo = [(r, s) for r in ROWS[split] for s in SEEDS
-                if not (outdir / f"{r}_seed{s}.json").exists()
+                if not ((outdir / f"{r}_seed{s}.json").exists()
+                        and (outdir / f"{r}_seed{s}_pred.npz").exists())
                 and checkpoint_path(split, r, s).exists()]
         if not todo:
             print(f"[{split}] nothing to do")
@@ -208,6 +211,12 @@ def main() -> int:
                 m["logged_accuracy"] = logged["accuracy"]
                 m["reproduces"] = abs(logged["accuracy"] - m["accuracy"]) < 1e-6
             (outdir / f"{row}_seed{seed}.json").write_text(json.dumps(m, indent=2))
+            # Per-sample predictions, for paired significance tests (McNemar).
+            # Aggregate metrics cannot support those: they need to know which
+            # individual proteins each model got right.
+            np.savez_compressed(outdir / f"{row}_seed{seed}_pred.npz",
+                                preds=pred.astype(np.int32),
+                                targets=y.astype(np.int32))
             print(f"  {row} seed{seed}: acc={m['accuracy']:.4f} "
                   f"mF1={m['macro_f1_sklearn']:.4f} accL1={m['acc_L1']:.4f} "
                   f"repro={m.get('reproduces')}", flush=True)
