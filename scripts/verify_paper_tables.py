@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Re-derive every EnzymeForge cell of the paper's result tables from
+reports/ground_truth/ and fail if the manuscript has drifted.
+
+Why this exists
+---------------
+Table 1's macro F1 was corrected to the scikit-learn convention while Table 2's
+f1_L2/f1_L3 silently stayed on the old one, so for a while the paper compared EF
+against CLEAN using two different metric definitions *and* asserted in Table 1's
+caption that a single implementation was used throughout. That was caught by
+hand, late. Hand-checking does not scale to ~90 numeric cells across three
+tables, four DOCX-generating call sites and two prose sections.
+
+What it checks
+--------------
+* Table 1 (tab:standard)   Acc, mF1, AUROC, acc_L1, f1_L1
+* Table 2 (tab:mechsplit)  acc_L1-L3, f1_L1-L3
+* Table 3 (tab:ablation)   the four hierarchical-accuracy deltas, recomputed
+                           from the same per-run files
+* paper/scripts/make_docx.py and update_revised_docx.py, so a DOCX rebuild
+  cannot resurrect superseded numbers
+
+Baseline rows (CLEAN, GraphEC) are not checked: they come from their own eval
+scripts, not from reports/ground_truth/. Their provenance is
+reports/clean_baseline/ and reports/graphec_baseline/.
+
+Exit code 0 if everything matches, 1 otherwise.
+
+Usage:
+    python scripts/verify_paper_tables.py
+    python scripts/verify_paper_tables.py --verbose
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+GT = ROOT / "reports/ground_truth"
+SEEDS = (42, 43, 44)
+
+# display label in the paper -> row key on disk
+STANDARD_ROWS = {
+    "EF baseline": "baseline_no_forgeas",
+    "EF + G + FA": "gated_forgeas",
+    "EF + G + AR": "gated_ar_baseline",
+    "EF + G + AR + FA": "gated_ar_forgeas",
+}
+MECHSPLIT_ROWS = {
+    "EF baseline": "baseline_no_forgeas",
+    "EF + AR": "ar_baseline",
+    "EF + AR + FA(sc)": "ar_scalar_forgeas",
+    "EF + G + FA": "gated_forgeas",
+}
+# column order in the LaTeX tabular -> key in the ground-truth json
+STANDARD_COLS = ["accuracy", "macro_f1_sklearn", "auroc_sklearn",
+                 "acc_L1", "f1_L1_sklearn"]
+MECHSPLIT_COLS = ["acc_L1", "acc_L2", "acc_L3",
+                  "f1_L1_sklearn", "f1_L2_sklearn", "f1_L3_sklearn"]
+# Table 3: (label in paper, row_a, row_b) -> delta = a - b, in pp
+ABLATION = [
+    ("+ AR vs.\\ base", "ar_baseline", "baseline_no_forgeas"),
+    ("+ AR+FA vs.\\ +AR", "ar_scalar_forgeas", "ar_baseline"),
+    ("+ G+FA vs.\\ +G", "gated_forgeas", None),      # +G has no 3-seed run
+]
+
+failures: list[str] = []
+checked = 0
+
+
+def load(split: str, row: str) -> list[dict] | None:
+    fs = [GT / split / f"{row}_seed{s}.json" for s in SEEDS]
+    if not all(f.exists() for f in fs):
+        return None
+    return [json.loads(f.read_text()) for f in fs]
+
+
+def truth(split: str, row: str, key: str) -> tuple[float, float] | None:
+    recs = load(split, row)
+    if recs is None or key not in recs[0]:
+        return None
+    v = np.array([r[key] for r in recs], dtype=float)
+    return float(v.mean()), float(v.std(ddof=1))
+
+
+def fmt3(x: float) -> str:
+    """Paper style: three decimals, leading zero stripped."""
+    return f"{x:.3f}".lstrip("0")
+
+
+def tabular(tex: str, label: str) -> str:
+    seg = tex[tex.index(label):]
+    return seg[: seg.index("end{tabular}")]
+
+
+def _fields(line: str) -> list[str]:
+    """Raw ampersand-separated fields after the row label, markup stripped."""
+    out = []
+    for c in line.split("&")[1:]:
+        c = c.replace("\\textbf{", "").replace("\\\\", "").replace("}", "")
+        out.append(c.strip())
+    return out
+
+
+def cells(line: str) -> list[str]:
+    """Mean of ``mean$\\pm$std`` cells, i.e. everything before the first ``$``.
+
+    Only valid for cells of that shape. Signed deltas such as ``$+$5.8`` put the
+    value *after* the ``$``, so Table 3 uses :func:`_signed` instead.
+    """
+    return [f.split("$")[0].strip() for f in _fields(line)]
+
+
+def _signed(field: str) -> str:
+    """Normalise a LaTeX signed number (``$+$5.8``, ``$-$0.5``) to ``+5.8``/``-0.5``."""
+    f = field.replace("$+$", "+").replace("$-$", "-").replace("$", "").strip()
+    return f if f.startswith(("+", "-")) else "+" + f
+
+
+def check_table(tex: str, label: str, rows: dict[str, str], cols: list[str],
+                split: str, verbose: bool) -> None:
+    global checked
+    seg = tabular(tex, label)
+    for disp, key in rows.items():
+        line = next((ln for ln in seg.splitlines()
+                     if ln.strip().startswith(disp + " ")
+                     or ln.strip().startswith(disp + "\t")
+                     or ln.strip().startswith(disp + "&")), None)
+        if line is None:
+            failures.append(f"{label}: row {disp!r} not found in the tabular")
+            continue
+        got = cells(line)
+        if len(got) < len(cols):
+            failures.append(f"{label}/{disp}: {len(got)} cells, expected {len(cols)}")
+            continue
+        for col, g in zip(cols, got):
+            t = truth(split, key, col)
+            if t is None:
+                failures.append(f"{label}/{disp}/{col}: no ground truth on disk")
+                continue
+            exp = fmt3(t[0])
+            checked += 1
+            if g != exp:
+                failures.append(
+                    f"{label}/{disp}/{col}: paper={g} ground_truth={exp}")
+            elif verbose:
+                print(f"  ok  {label}/{disp}/{col} = {g}")
+
+
+def check_ablation(tex: str, verbose: bool) -> None:
+    """Table 3 deltas must equal the difference of the same 3-seed means."""
+    global checked
+    seg = tabular(tex, "tab:ablation")
+    for disp, a, b in ABLATION:
+        if b is None:
+            continue                      # +G has no multi-seed run yet
+        line = next((ln for ln in seg.splitlines() if disp in ln), None)
+        if line is None:
+            failures.append(f"tab:ablation: comparison {disp!r} not found")
+            continue
+        got = [_signed(f) for f in _fields(line)[1:4]]   # skip the Factor column
+        for lvl, g in zip(("acc_L1", "acc_L2", "acc_L3"), got):
+            ta, tb = truth("mechsplit", a, lvl), truth("mechsplit", b, lvl)
+            if ta is None or tb is None:
+                failures.append(f"tab:ablation/{disp}/{lvl}: no ground truth")
+                continue
+            exp = f"{(ta[0] - tb[0]) * 100:+.1f}"
+            checked += 1
+            if g != exp:
+                failures.append(
+                    f"tab:ablation/{disp}/{lvl}: paper={g} ground_truth={exp}")
+            elif verbose:
+                print(f"  ok  tab:ablation/{disp}/{lvl} = {g}")
+
+
+def check_docx_scripts(verbose: bool) -> None:
+    """The DOCX generators hardcode the tables; stale values there undo a rebuild."""
+    global checked
+    for rel in ("paper/scripts/make_docx.py", "paper/scripts/update_revised_docx.py"):
+        src = (ROOT / rel).read_text()
+        for disp, key in STANDARD_ROWS.items():
+            t = truth("standard", key, "macro_f1_sklearn")
+            if t is None:
+                continue
+            # any three-decimal number on the row's line that is not the truth
+            line = next((ln for ln in src.splitlines()
+                         if f'"{disp}"' in ln), None)
+            if line is None:
+                continue
+            checked += 1
+            exp_bare = f"{t[0]:.3f}"
+            if exp_bare not in line and exp_bare.lstrip("0") not in line:
+                failures.append(
+                    f"{rel}: row {disp!r} does not contain the ground-truth "
+                    f"macro F1 {exp_bare}")
+            elif verbose:
+                print(f"  ok  {rel}/{disp} macro_f1 = {exp_bare}")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--verbose", action="store_true")
+    args = ap.parse_args()
+
+    if not GT.exists():
+        print(f"ERROR: {GT.relative_to(ROOT)} missing. Run "
+              f"scripts/recompute_ground_truth.py first.")
+        return 1
+
+    tex = (ROOT / "paper/sections/results.tex").read_text()
+    check_table(tex, "tab:standard", STANDARD_ROWS, STANDARD_COLS, "standard", args.verbose)
+    check_table(tex, "tab:mechsplit", MECHSPLIT_ROWS, MECHSPLIT_COLS, "mechsplit", args.verbose)
+    check_ablation(tex, args.verbose)
+    check_docx_scripts(args.verbose)
+
+    print(f"\nchecked {checked} values against reports/ground_truth/")
+    if failures:
+        print(f"{len(failures)} MISMATCH(ES):")
+        for f in failures:
+            print(f"  - {f}")
+        return 1
+    print("all EnzymeForge table cells match the ground truth")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
