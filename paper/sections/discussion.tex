@@ -13,9 +13,15 @@ recovery to the autoregressive EC head, which is the dominant contributor
 scalar ForgeAS features on top gives a further L1 improvement ($+$2.8\,pp),
 together yielding the best MechSplit acc$_{\text{L1}}$ (0.481, 3-seed mean, with
 concat fusion). The cofactor stream is part of the baseline architecture but
-was not isolated in our ablations. Gated fusion is independently beneficial on the standard
-split (Table~\ref{tab:ablation}) but is not part of this best-performing
-MechSplit configuration.
+was not isolated in our ablations. Gated fusion helps independently on both
+splits: relative to the no-ForgeAS baseline it adds $+$4.2\,pp
+acc$_{\text{L1}}$ and $+$3.9\,pp acc$_{\text{L2}}$ on MechSplit
+(Table~\ref{tab:ablation}) and $+$3.5\,pp accuracy, $+$3.0\,pp
+acc$_{\text{L2}}$ on the standard split, both 3-seed means over seeds 42--44.
+These margins are between 1.1 and 2.3 pooled standard deviations, so we read
+them as consistent trends rather than established effects; per-run values for
+every configuration are in \texttt{reports/ground\_truth/}. Gated fusion is
+nonetheless not part of the best-performing MechSplit configuration.
 
 % --- Paragraph 2: Implications for the field ---
 These results have two practical implications. First, the community should

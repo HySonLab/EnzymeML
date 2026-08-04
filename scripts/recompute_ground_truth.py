@@ -51,10 +51,13 @@ from enzymeforge_v2.ec_tree import build_ec_tree_from_mapping  # noqa: E402
 from enzymeforge_v2.train import V2TrainingConfig  # noqa: E402
 
 SEEDS = [42, 43, 44]
+# gated_baseline is not in a main-text table, but Table 3's "+G vs base" delta
+# and the Discussion's standard-split gated-fusion claim both rest on it, so it
+# needs ground truth too.
 ROWS = {
-    "standard": ["baseline_no_forgeas", "gated_forgeas",
+    "standard": ["baseline_no_forgeas", "gated_baseline", "gated_forgeas",
                  "gated_ar_baseline", "gated_ar_forgeas"],
-    "mechsplit": ["baseline_no_forgeas", "ar_baseline",
+    "mechsplit": ["baseline_no_forgeas", "gated_baseline", "ar_baseline",
                   "ar_scalar_forgeas", "gated_forgeas"],
 }
 # seed 42 lives in the original sweep; 43/44 in the reviewer multi-seed dirs
