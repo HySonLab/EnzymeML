@@ -22,11 +22,18 @@ if [ -n "$CRED_FILES" ]; then
     ERRORS=$((ERRORS + 1))
 fi
 
-# 2. Warn if train*.py modified without seed_everything
-TRAIN_FILES=$(echo "$STAGED" | grep -E 'train.*\.py$' || true)
+# 2. Warn if anything that launches training lacks seed_everything.
+#    This matched only train*.py for most of the project's life, which is
+#    exactly how ablation/run_sweep.py -- the driver behind every number in
+#    the paper -- shipped seeding only its train/val partition and never
+#    torch's generators. Any file that builds an optimiser or a DataLoader is
+#    a training entry point regardless of what it is called.
+TRAIN_FILES=$(echo "$STAGED" | grep -E '\.py$' || true)
 for f in $TRAIN_FILES; do
-    if [ -f "$f" ] && ! grep -q 'seed_everything' "$f"; then
-        echo "WARNING: $f modified but does not call seed_everything()"
+    [ -f "$f" ] || continue
+    if grep -qE 'torch\.optim\.|DataLoader\(' "$f" \
+       && ! grep -q 'seed_everything' "$f"; then
+        echo "WARNING: $f drives training but does not call seed_everything()"
     fi
 done
 
