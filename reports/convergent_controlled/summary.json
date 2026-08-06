@@ -1,0 +1,86 @@
+{
+  "seed": 42,
+  "pooling": "mean",
+  "identity_max": 0.3,
+  "identity_method": "Smith-Waterman local, BLOSUM62, gap open -11 extend -1; identity over aligned columns",
+  "embedding": "residue-mean of ForgeAS columns 2:130 (the 128-d active-site embedding), L2-normalised; cosine similarity",
+  "n_proteins_eligible": 70196,
+  "results": [
+    {
+      "comparison": "unmatched background",
+      "n_same_ec": 5796,
+      "n_background": 49902,
+      "median_cosine_same_ec": 0.9846,
+      "median_cosine_background": 0.9671,
+      "frac_same_ec_above_0.98": 0.6109,
+      "frac_background_above_0.98": 0.2897,
+      "mean_identity_same_ec": 0.1575,
+      "mean_identity_background": 0.0487,
+      "auroc": 0.724
+    },
+    {
+      "comparison": "identity-matched background",
+      "n_same_ec": 5796,
+      "n_background": 3489,
+      "median_cosine_same_ec": 0.9846,
+      "median_cosine_background": 0.9619,
+      "frac_same_ec_above_0.98": 0.6109,
+      "frac_background_above_0.98": 0.2792,
+      "mean_identity_same_ec": 0.1575,
+      "mean_identity_background": 0.0918,
+      "auroc": 0.7409
+    }
+  ],
+  "stratified_by_identity": [
+    {
+      "band": "0.00-0.05",
+      "n_same_ec": 1339,
+      "n_background": 32407,
+      "auroc": 0.6387,
+      "median_cosine_same_ec": 0.9781,
+      "median_cosine_background": 0.9675,
+      "mean_identity_same_ec": 0.031,
+      "mean_identity_background": 0.0312
+    },
+    {
+      "band": "0.05-0.10",
+      "n_same_ec": 823,
+      "n_background": 14122,
+      "auroc": 0.6036,
+      "median_cosine_same_ec": 0.9768,
+      "median_cosine_background": 0.968,
+      "mean_identity_same_ec": 0.0706,
+      "mean_identity_background": 0.0674
+    },
+    {
+      "band": "0.10-0.15",
+      "n_same_ec": 513,
+      "n_background": 2435,
+      "auroc": 0.7015,
+      "median_cosine_same_ec": 0.9831,
+      "median_cosine_background": 0.9626,
+      "mean_identity_same_ec": 0.1243,
+      "mean_identity_background": 0.1182
+    },
+    {
+      "band": "0.15-0.20",
+      "n_same_ec": 631,
+      "n_background": 634,
+      "auroc": 0.7707,
+      "median_cosine_same_ec": 0.9851,
+      "median_cosine_background": 0.9396,
+      "mean_identity_same_ec": 0.1753,
+      "mean_identity_background": 0.1685
+    },
+    {
+      "band": "0.20-0.30",
+      "n_same_ec": 2490,
+      "n_background": 304,
+      "auroc": 0.9354,
+      "median_cosine_same_ec": 0.9893,
+      "median_cosine_background": 0.7076,
+      "mean_identity_same_ec": 0.2565,
+      "mean_identity_background": 0.2337
+    }
+  ]
+}

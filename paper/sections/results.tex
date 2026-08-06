@@ -333,16 +333,21 @@ classes where active-site geometry is the primary discriminator.
 We also asked whether the ForgeAS embedding encodes catalytic function
 independently of sequence similarity, by testing whether it assigns higher
 similarity to distantly related enzymes that share an EC number than to
-unrelated enzyme pairs. Across seven EC classes we identified 25{,}340 pairs
-sharing an EC number at $<$30\% Smith--Waterman identity, and compared their
-ForgeAS cosine similarity against a background of pairs from different
-EC~L1 classes passing the \emph{same} sequence filter, so that neither set is
-advantaged by the identity cutoff. The embedding does \emph{not} separate the
-two: median similarity is 0.909 for the same-EC low-identity pairs versus
-0.969 for the background, only 2.7\% of the former exceed 0.98 against 31.6\%
-of the latter, and the discrimination AUROC is 0.256---below chance.
-Cosine similarity in this embedding is therefore uninformative about shared
-catalysis, and we make no claim that ForgeAS recovers convergent
-evolution. We attribute the ablation gains reported above to the calibrated
-catalytic-probability channel rather than to the 128-d embedding, consistent
-with the near-neutral effect of the full ForgeAS feature under gated fusion.
+unrelated enzyme pairs. We identified 5{,}796 pairs sharing an EC number at
+$<$30\% Smith--Waterman identity, spanning 1{,}477 EC classes, and compared
+their ForgeAS cosine similarity against 49{,}902 pairs from different EC~L1
+classes passing the \emph{same} sequence filter, so that neither set is
+advantaged by the identity cutoff. Pairs were selected on sequence and EC
+alone, never on ForgeAS similarity. The embedding separates the two sets
+weakly: median similarity 0.985 versus 0.967, and discrimination AUROC 0.724.
+Because the same-EC set still carries higher residual identity (mean 0.158
+versus 0.049), we also stratified by identity; the separation persists among
+pairs below 5\% identity (AUROC 0.639), so it is not purely a homology
+artefact. It is nonetheless too weak to act on: 29\% of \emph{different}-EC
+pairs also exceed cosine 0.98, so we make no claim that ForgeAS similarity
+identifies convergent catalysis. We attribute the ablation gains reported
+above to the calibrated catalytic-probability channel rather than to the 128-d
+embedding, consistent with the near-neutral effect of the full ForgeAS feature
+under gated fusion---the embedding carrying weak pairwise signal and the
+classifier gaining nothing from it are compatible findings.
+Supplementary Section~\ref{sec:supp_convergent} gives the full protocol.

@@ -68,12 +68,14 @@ molecular function and Pfam domain assignment. On the modelling side,
 integrating reaction-level descriptors (e.g., DRFP~\cite{probst2022reaction})
 directly as auxiliary supervision may further close the gap on
 MechSplit-hard examples. Our controlled analysis (Section~\ref{sec:per_ec})
-found that the ForgeAS embedding's pairwise cosine similarity does not
-distinguish same-EC low-identity pairs from background, so it is not usable
-as a ``functional fingerprint'' for retrieval in its current form; learning
-that embedding with an objective that explicitly separates catalytic classes,
-rather than as a by-product of residue-level prediction, is a natural next
-step.
+found that the ForgeAS embedding's pairwise cosine similarity does separate
+same-EC low-identity pairs from background, and does so even below 5\%
+sequence identity, but far too weakly to act as a ``functional fingerprint''
+for retrieval: nearly a third of different-EC pairs clear the same similarity
+threshold. That a genuine signal is present but unusable at the operating
+point points at the objective rather than the architecture---the embedding is
+trained as a by-product of residue-level prediction, and learning it with a
+loss that explicitly separates catalytic classes is the natural next step.
 Post-processing techniques such as label diffusion, which propagates
 training EC labels to test proteins via sequence similarity, are
 orthogonal to architectural design and could further improve any method;

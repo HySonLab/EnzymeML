@@ -59,6 +59,22 @@ mechanism entry can fall on opposite sides. The shipped artifact records 1{,}002
 partitioned entries, 802 train and 200 test, which expand to 28{,}335 training
 and 6{,}309 test proteins (an 81.8/18.2 split by protein count).
 
+\textbf{Reproducibility of the split itself.} We distribute the split as a
+data artifact (\texttt{data/enzymeforge/processed/mechsplit.pkl}) rather than as
+a build recipe: the script that originally produced it is not preserved in the
+repository, and \texttt{scripts/build\_mechsplit\_v2.py} is a different split
+(per-EC 70/30 with deliberate L4 overlap) that consumes \texttt{mechsplit.pkl}
+as input rather than regenerating it. The partition therefore cannot be rebuilt
+from source, which we state plainly because the artifact is the object of
+record for every MechSplit number in this paper. What can be checked is that
+the artifact has the properties the benchmark's claims rest on:
+\texttt{scripts/validate\_mechsplit\_artifact.py} re-derives the partition
+sizes, the M-CSA entry bookkeeping, the absence of accession overlap, and the
+EC-overlap statistics quoted below directly from the shipped file. Those
+statistics are multi-label: counting only each protein's primary EC would
+report 313 test classes with none recurring in training, so the numbers we
+quote admit more train--test EC contact, not less.
+
 The codebase additionally implements a Rhea/DRFP reaction-similarity tier
 (2048-bit differential reaction fingerprints under Tanimoto distance) intended
 to cluster enzymes that have a Rhea reaction but no M-CSA entry. That tier was
@@ -705,7 +721,7 @@ identity --- for which ForgeAS assigned cosine similarity $>$0.98. That
 analysis was invalid on both sides and has been withdrawn. The identity
 statistic compared unaligned sequences position by position, which returns
 the ${\sim}$5\% chance match rate for any pair; under Smith--Waterman
-alignment all five pairs are near-full-length homologues at 41--70\%
+alignment all five pairs are near-full-length homologues at 41--69\%
 identity (Table~\ref{tab:supp_convergent}). The pairs were also selected by
 \emph{maximising} ForgeAS similarity, so a high value was guaranteed by
 construction.
@@ -714,38 +730,60 @@ construction.
   \centering
   \caption{\textbf{Withdrawn ``convergent'' pairs, realigned.} Identity as
   previously reported (unaligned position-wise comparison) versus
-  Smith--Waterman identity over the aligned region. All five pairs are
-  homologues.}
+  Smith--Waterman identity over the aligned region (BLOSUM62, gap open
+  $-$11, extend $-$1). All five pairs are homologues, and the alignment
+  covers essentially the whole of the shorter sequence in every case
+  (coverage 0.99--1.09). Reproduced by
+  \texttt{scripts/analysis\_convergent\_controlled.py -{}-exemplars}
+  $\rightarrow$
+  \texttt{reports/convergent\_controlled/withdrawn\_pairs\_realigned.json}.}
   \label{tab:supp_convergent}
   \begin{tabular}{lllccc}
     \toprule
     EC & Protein A & Protein B & Reported ID & Aligned ID & Aln.\ len \\
     \midrule
-    3.2.1.17 & P05105 & P50717 &  5.8\% & 69.1\% & 139 \\
-    3.2.2.6  & Q9MYW3 & Q9WV82 &  7.0\% & 69.6\% & 838 \\
-    3.1.11.6 & Q5WF60 & B1YLQ2 &  8.1\% & 41.4\% & 442 \\
-    4.6.1.1  & Q59685 & Q59119 &  8.9\% & 54.3\% & 841 \\
-    4.6.1.24 & E3M3V1 & Q9TZQ3 & 15.9\% & 55.2\% & 708 \\
+    3.2.1.17 & P05105 & P50717 &  5.8\% & 68.6\% & 137 \\
+    3.2.2.6  & Q9MYW3 & Q9WV82 &  7.0\% & 69.2\% & 842 \\
+    3.1.11.6 & Q5WF60 & B1YLQ2 &  8.1\% & 40.8\% & 446 \\
+    4.6.1.1  & Q59685 & Q59119 &  8.9\% & 54.2\% & 840 \\
+    4.6.1.24 & E3M3V1 & Q9TZQ3 & 15.9\% & 49.1\% & 794 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-We replaced it with a controlled test. Across seven EC classes we used
-MMseqs2 followed by Smith--Waterman confirmation to collect all 25{,}340
-pairs sharing an EC number at $<$30\% identity --- selecting on sequence
-only, never on ForgeAS --- and compared their ForgeAS cosine similarity
-against a background of pairs from different EC~L1 classes. The background
-is passed through the \emph{same} MMseqs2-plus-Smith--Waterman filter: an
-unmatched background is not a valid control here, because local alignment
-assigns $\geq$30\% identity to 67.5\% of random protein pairs, so only the
-positive set would have been filtered. On 3{,}000 matched pairs per side,
-median similarity is 0.909 for same-EC low-identity pairs versus 0.969 for
-the background, and only 2.7\% of the former exceed 0.98 against 31.6\% of
-the latter. The discrimination AUROC is 0.256, i.e.\ below chance. Pairwise
-cosine similarity in this embedding is therefore uninformative about shared
-catalysis. The five withdrawn pairs sit at the 100th percentile of both
-distributions, which is what maximum-selection over ${\sim}$38{,}000
-candidates produces.
+We replaced it with a controlled test. From the 70{,}196 proteins carrying a
+four-level EC, a sequence and cached ForgeAS features, we sampled same-EC pairs
+spread across EC classes together with a background of pairs from different
+EC~L1 classes, scored every pair by Smith--Waterman alignment (BLOSUM62, gap
+open $-$11, extend $-$1), and applied a $<$30\% identity cut to \emph{both}
+sides. Identity is identical columns normalised by the shorter sequence rather
+than by the aligned region: local alignment will return a short high-identity
+fragment between unrelated proteins, and normalising by the aligned region
+alone would let such fragments pass as 40\% identity and so distort both sets.
+Selection is on sequence and EC only, never on ForgeAS. This yields 5{,}796
+same-EC pairs spanning 1{,}477 EC classes and 8{,}299 proteins, against
+49{,}902 background pairs.
+
+Cosine similarity in the ForgeAS embedding does separate the two sets, but
+weakly, and partly for reasons other than catalysis. Median similarity is
+0.985 for the same-EC low-identity pairs versus 0.967 for the background,
+61.1\% of the former exceed 0.98 against 29.0\% of the latter, and the
+discrimination AUROC is 0.724. The same-EC set nonetheless retains higher
+residual sequence identity (mean 0.158 versus 0.049), and matching the
+background's identity histogram cannot remove this, because the background
+holds few pairs above 10\% identity (matched AUROC 0.741, at mean identity
+0.092 versus 0.158). We therefore also stratify by identity, where within a
+band the two sides are equally similar by construction: AUROC is 0.639 in the
+0--5\% band (1{,}339 same-EC versus 32{,}407 background pairs), 0.604 at
+5--10\%, 0.702 at 10--15\%, 0.771 at 15--20\% and 0.935 at 20--30\% --- the
+last resting on only 304 background pairs and correspondingly unreliable. Some
+signal therefore survives at essentially zero sequence identity, which is the
+substantive version of what the withdrawn analysis was reaching for. It is
+still far from a usable retrieval criterion: at the $>$0.98 cosine threshold
+that analysis used, 29\% of pairs from \emph{different} EC~L1 classes also
+qualify, so the threshold carries little information on its own. Reproduced by
+\texttt{scripts/analysis\_convergent\_controlled.py} $\rightarrow$
+\texttt{reports/convergent\_controlled/summary.json}.
 
 % =====================================================================
 \section{Attention pooling on catalytic residues}

@@ -1,0 +1,55 @@
+{
+  "method": "Smith-Waterman local, BLOSUM62, gap open -11 extend -1. identity_aligned = identical/aligned columns (MMseqs2 fident convention, quoted in Table S12); identity_over_shorter = identical columns / shorter sequence length",
+  "pairs": [
+    {
+      "a": "P05105",
+      "b": "P50717",
+      "ec": "3.2.1.17",
+      "published_identity": 0.058,
+      "realigned_identity_aligned": 0.6861,
+      "realigned_identity_over_shorter": 0.6763,
+      "aligned_columns": 137,
+      "coverage_shorter": 0.9856
+    },
+    {
+      "a": "Q9MYW3",
+      "b": "Q9WV82",
+      "ec": "3.2.2.6",
+      "published_identity": 0.07,
+      "realigned_identity_aligned": 0.6924,
+      "realigned_identity_over_shorter": 0.6957,
+      "aligned_columns": 842,
+      "coverage_shorter": 1.0048
+    },
+    {
+      "a": "Q5WF60",
+      "b": "B1YLQ2",
+      "ec": "3.1.11.6",
+      "published_identity": 0.081,
+      "realigned_identity_aligned": 0.4081,
+      "realigned_identity_over_shorter": 0.4072,
+      "aligned_columns": 446,
+      "coverage_shorter": 0.9978
+    },
+    {
+      "a": "Q59685",
+      "b": "Q59119",
+      "ec": "4.6.1.1",
+      "published_identity": 0.089,
+      "realigned_identity_aligned": 0.5417,
+      "realigned_identity_over_shorter": 0.5397,
+      "aligned_columns": 840,
+      "coverage_shorter": 0.9964
+    },
+    {
+      "a": "E3M3V1",
+      "b": "Q9TZQ3",
+      "ec": "4.6.1.24",
+      "published_identity": 0.159,
+      "realigned_identity_aligned": 0.4912,
+      "realigned_identity_over_shorter": 0.5342,
+      "aligned_columns": 794,
+      "coverage_shorter": 1.0877
+    }
+  ]
+}

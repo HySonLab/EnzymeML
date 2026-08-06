@@ -110,21 +110,29 @@
     On MechSplit, EnzymeForge (autoregressive EC head with scalar ForgeAS
     features) achieves acc$_{\text{L1}}$\,=\,0.481 and
     f1$_{\text{L1}}$\,=\,0.428, surpassing retrained CLEAN by $+$7.0\,pp and
-    $+$7.8\,pp respectively. On the standard CLEAN benchmark (5{,}106 EC
-    classes), EnzymeForge (gated fusion with autoregressive head and ForgeAS)
-    reaches 0.511 accuracy, acc$_{\text{L1}}$\,=\,0.972 and
-    f1$_{\text{L1}}$\,=\,0.974, exceeding retrained CLEAN by $+$2.1, $+$2.2 and
-    $+$2.4\,pp respectively; macro F1 (0.329) is on par with CLEAN (0.332).
-    We report the best-performing configuration per benchmark.
-    A controlled analysis of 25{,}340 same-EC pairs at $<$30\% sequence
-    identity shows that ForgeAS embedding similarity does not distinguish
-    shared catalysis from an identity-matched background (AUROC 0.256); the
-    observed gains come from its calibrated catalytic-probability channel
-    rather than from the embedding.
+    $+$7.8\,pp respectively; the acc$_{\text{L1}}$ and acc$_{\text{L2}}$
+    margins hold in every seed under paired McNemar testing (worst
+    Holm-corrected $p = 1.8\times10^{-9}$). On the standard CLEAN benchmark
+    (5{,}106 EC classes), EnzymeForge (gated fusion with autoregressive head
+    and ForgeAS) \emph{matches} retrained CLEAN rather than surpassing it:
+    0.511 accuracy, acc$_{\text{L1}}$\,=\,0.972 and
+    f1$_{\text{L1}}$\,=\,0.974 against CLEAN's 0.490, 0.950 and 0.950, and
+    macro F1 0.329 against 0.332, with no difference reaching significance on
+    the 541 shared test proteins (smallest Holm-corrected $p = 0.11$). We
+    therefore claim no in-distribution advantage. All methods are scored with
+    a single metric implementation, and we report the best-performing
+    configuration per benchmark.
+    A controlled analysis of 5{,}796 same-EC pairs below 30\% sequence
+    identity, against a different-EC background under the same filter, shows
+    that ForgeAS embedding similarity separates shared catalysis only weakly
+    (AUROC 0.724 overall, 0.639 among pairs below 5\% identity) and is not a
+    usable retrieval criterion, since 29\% of different-EC pairs also exceed
+    the 0.98 cosine threshold; the ablation gains come from its calibrated
+    catalytic-probability channel rather than from the embedding.
 
     \textbf{Availability and Implementation:}
     Code, checkpoints, and MechSplit splits are available at
-    \url{https://github.com/hanlehngoc080601/EnzymeForge}.
+    \url{https://github.com/HySonLab/EnzymeML}.
 
     \textbf{Contact:} \texttt{sonht@hcmiu.edu.vn}
 
