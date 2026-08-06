@@ -25,12 +25,21 @@ What it checks
   table over.
 * paper/scripts/make_docx.py and update_revised_docx.py, so a DOCX rebuild
   cannot resurrect superseded numbers
-
-CLEAN's row is not checked here; its provenance is reports/clean_baseline/.
-GraphEC's Table 1 row IS checked, against
-reports/graphec_baseline/graphec_standard_conventions.json -- its macro F1
-(.213) existed only in a commit message for a while, because "baseline rows are
-someone else's artifact" is exactly the gap an unchecked cell hides in.
+* the CLEAN and GraphEC rows of Tables 1 and 2, against
+  reports/clean_baseline/ and reports/graphec_baseline/. Baseline cells were
+  once exempted as "someone else's artifact", but every claim in the paper is
+  stated as a margin over these rows, so a stale baseline cell misstates a
+  result exactly as effectively as a stale EF one.
+* the structured abstract's numbers, against the same ground truth as the
+  tables, plus a canary on the sentence that disclaims an in-distribution
+  advantage over CLEAN. The abstract asserted a +2.1/+2.2/+2.4 pp win on the
+  standard split while the body it summarised reported those margins as not
+  significant and explicitly declined the claim; nothing caught it, because
+  every check here used to be table-shaped.
+* every p-value and delta range quoted in prose, against
+  reports/significance/mcnemar.json -- including a guard that the file actually
+  contains the MechSplit split, which it did not while four sections quoted
+  numbers from it.
 
 Exit code 0 if everything matches, 1 otherwise.
 
@@ -296,6 +305,266 @@ def check_graphec_row(tex: str, verbose: bool) -> None:
             print(f"  ok  tab:standard/GraphEC/{col} = {g}")
 
 
+CLEAN_STD = ROOT / "reports/clean_baseline/clean_standard_trained_results.json"
+CLEAN_MS = ROOT / "reports/clean_baseline/clean_mechsplit_trained_results.json"
+MCNEMAR = ROOT / "reports/significance/mcnemar.json"
+ABSTRACT = ROOT / "paper/main.tex"
+
+
+def check_clean_rows(tex: str, verbose: bool) -> None:
+    """CLEAN's rows too.
+
+    The baseline's cells went unchecked for a while on the reasoning that they
+    are someone else's artifact. But CLEAN is the comparison the paper's claims
+    are stated against, so a stale CLEAN cell misstates a margin just as
+    effectively as a stale EF one -- and it is the *baseline* row that a reader
+    checks last.
+    """
+    global checked
+    for art, label, cols in (
+        (CLEAN_STD, "tab:standard",
+         ["accuracy", "macro_f1", None, "acc_L1", "f1_L1"]),
+        (CLEAN_MS, "tab:mechsplit",
+         ["acc_L1", "acc_L2", "acc_L3", "f1_L1", "f1_L2", "f1_L3"]),
+    ):
+        if not art.exists():
+            failures.append(f"{art.relative_to(ROOT)} missing")
+            continue
+        m = json.loads(art.read_text())
+        seg = tabular(tex, label)
+        line = next((ln for ln in seg.splitlines()
+                     if ln.strip().startswith("CLEAN")), None)
+        if line is None:
+            failures.append(f"{label}: CLEAN row not found")
+            continue
+        for col, g in zip(cols, _fields(line)):
+            if col is None:          # AUROC is reported as "---" for CLEAN
+                continue
+            exp = fmt3(m[col])
+            checked += 1
+            if g != exp:
+                failures.append(f"{label}/CLEAN/{col}: paper={g} artifact={exp}")
+            elif verbose:
+                print(f"  ok  {label}/CLEAN/{col} = {g}")
+
+
+def _mcnemar() -> dict | None:
+    if not MCNEMAR.exists():
+        failures.append(f"{MCNEMAR.relative_to(ROOT)} missing; run "
+                        f"scripts/significance_tests.py --split both")
+        return None
+    return json.loads(MCNEMAR.read_text())
+
+
+def _vs_clean(mc: dict, split: str, row: str, levels: tuple[str, ...]
+              ) -> tuple[float, float, float]:
+    """(worst Holm p, min delta pp, max delta pp) for ``row`` vs CLEAN."""
+    rs = [r for r in mc[split]
+          if {r["a"], r["b"]} == {row, "clean"} and r["level"] in levels]
+    ps = [r["p_holm"] for r in rs]
+    ds = [r["delta_pp"] if r["a"] == row else -r["delta_pp"] for r in rs]
+    return max(ps), min(ds), max(ds)
+
+
+def _flat(txt: str) -> str:
+    """Collapse whitespace, so a phrase that LaTeX wrapped across two source
+    lines still matches. Without this every prose check silently depends on
+    where the line breaks fall."""
+    return " ".join(txt.split())
+
+
+def _sci(x: float) -> str:
+    """LaTeX ``1.8\\times10^{-9}`` for 1.76e-9, as the paper writes it."""
+    exp = int(np.floor(np.log10(x)))
+    return f"{x / 10 ** exp:.1f}" + r"\times10^{" + str(exp) + "}"
+
+
+def check_significance_prose(results: str, main: str, verbose: bool) -> None:
+    """Every p-value and delta range quoted in prose, against mcnemar.json.
+
+    These live in sentences rather than table cells, which is exactly why they
+    need checking: the MechSplit half of mcnemar.json was absent from the repo
+    while four sections quoted numbers from it.
+    """
+    global checked
+    mc = _mcnemar()
+    if mc is None:
+        return
+    results, main = _flat(results), _flat(main)
+    if "mechsplit" not in mc:
+        failures.append("mcnemar.json has no 'mechsplit' split; the MechSplit "
+                        "significance claims in results.tex are unbacked. Run "
+                        "scripts/significance_tests.py --split both")
+        return
+
+    # MechSplit: the two consistent-win claims, in results.tex and the abstract.
+    for row, levels in (("ar_scalar_forgeas", ("acc_L1", "acc_L2")),
+                        ("ar_baseline", ("acc_L2", "acc_L3"))):
+        worst, lo, hi = _vs_clean(mc, "mechsplit", row, levels)
+        for tag, txt in (("results.tex", results), ("abstract", main)):
+            if row == "ar_baseline" and tag == "abstract":
+                continue                 # abstract quotes only the best variant
+            checked += 1
+            if _sci(worst) not in txt:
+                failures.append(f"{tag}: worst Holm p for {row} vs CLEAN at "
+                                f"{'/'.join(levels)} is {_sci(worst)} "
+                                f"({worst:.2e}); not found in the text")
+            elif verbose:
+                print(f"  ok  {tag} worst p {row} = {_sci(worst)}")
+        checked += 1
+        rng = f"${{+}}{lo:.1f}$ to ${{+}}{hi:.1f}$".replace("${+}", "$+$")
+        alt = f"$+${lo:.1f} to $+${hi:.1f}"
+        if alt not in results and rng not in results:
+            failures.append(f"results.tex: delta range for {row} vs CLEAN at "
+                            f"{'/'.join(levels)} is {alt}; not found")
+        elif verbose:
+            print(f"  ok  results.tex delta range {row} = {alt}")
+
+    # Standard split: the claim is that NOTHING separates EF from CLEAN.
+    ef_rows = {r["a"] for r in mc["standard"]} | {r["b"] for r in mc["standard"]}
+    ef_rows -= {"clean", "graphec"}
+    sig = n = 0
+    smallest = 1.0
+    for lvl in ("accuracy", "acc_L1"):
+        for row in ef_rows:
+            rs = [r for r in mc["standard"]
+                  if {r["a"], r["b"]} == {row, "clean"} and r["level"] == lvl]
+            n += len(rs)
+            sig += sum(1 for r in rs if r["p_holm"] < 0.05)
+            smallest = min([smallest] + [r["p_holm"] for r in rs])
+    per_level = n // 2
+    checked += 2
+    if sig != 0:
+        failures.append(f"standard split: {sig} EF-vs-CLEAN comparisons ARE "
+                        f"significant; the paper says none are")
+    if f"0 of {per_level}" not in results:
+        failures.append(f"results.tex: should say '0 of {per_level}' "
+                        f"seed-runs; not found")
+    elif verbose:
+        print(f"  ok  results.tex '0 of {per_level}'")
+    checked += 1
+    if f"{smallest:.2f}" not in results or f"{smallest:.2f}" not in main:
+        failures.append(f"smallest Holm-corrected p is {smallest:.2f}; not "
+                        f"quoted in both results.tex and the abstract")
+    elif verbose:
+        print(f"  ok  smallest p = {smallest:.2f}")
+
+
+def check_abstract(verbose: bool) -> None:
+    """The abstract's numbers, against the same ground truth as the tables.
+
+    The abstract claimed EF exceeded CLEAN by +2.1/+2.2/+2.4 pp on the standard
+    split while the body it summarised said the difference was not significant
+    and explicitly declined the claim. Nothing caught it, because the abstract
+    is prose and every check here was table-shaped.
+    """
+    global checked
+    src = ABSTRACT.read_text()
+    i = src.index("Structured Abstract") if "Structured Abstract" in src else 0
+    abstract = src[i:src.index("Main text")] if "Main text" in src else src[i:]
+    abstract = _flat(abstract)
+
+    want = [("standard", "gated_ar_forgeas", "accuracy"),
+            ("standard", "gated_ar_forgeas", "acc_L1"),
+            ("standard", "gated_ar_forgeas", "f1_L1_sklearn"),
+            ("standard", "gated_ar_forgeas", "macro_f1_sklearn"),
+            ("mechsplit", "ar_scalar_forgeas", "acc_L1"),
+            ("mechsplit", "ar_scalar_forgeas", "f1_L1_sklearn")]
+    for split, row, col in want:
+        t = truth(split, row, col)
+        if t is None:
+            failures.append(f"abstract/{split}/{row}/{col}: no ground truth")
+            continue
+        exp = fmt3(t[0])
+        checked += 1
+        if exp not in abstract:
+            failures.append(f"abstract: {split} {row} {col} = {exp} not quoted")
+        elif verbose:
+            print(f"  ok  abstract {split}/{row}/{col} = {exp}")
+
+    for art, cols in ((CLEAN_STD, ("accuracy", "acc_L1", "macro_f1")),
+                      (CLEAN_MS, ("acc_L1",))):
+        m = json.loads(art.read_text())
+        for col in cols:
+            exp = fmt3(m[col])
+            checked += 1
+            if exp not in abstract:
+                failures.append(f"abstract: CLEAN {col} = {exp} not quoted")
+            elif verbose:
+                print(f"  ok  abstract CLEAN/{col} = {exp}")
+
+    # CLEAN's MechSplit collapse, the paper's headline motivation.
+    drop = (json.loads(CLEAN_STD.read_text())["acc_L1"]
+            - json.loads(CLEAN_MS.read_text())["acc_L1"]) * 100
+    checked += 1
+    if f"{drop:.1f}" not in abstract:
+        failures.append(f"abstract: CLEAN's MechSplit drop is {drop:.1f} pp; "
+                        f"not quoted")
+    elif verbose:
+        print(f"  ok  abstract CLEAN drop = {drop:.1f} pp")
+
+    # Canary: the withdrawal of the standard-split claim must survive edits.
+    checked += 1
+    if "no in-distribution advantage" not in abstract:
+        failures.append("abstract: the standard-split margins are not "
+                        "significant, so the abstract must still disclaim an "
+                        "in-distribution advantage; that sentence is gone")
+    elif verbose:
+        print("  ok  abstract still disclaims an in-distribution advantage")
+
+
+CONVERGENT = ROOT / "reports/convergent_controlled/summary.json"
+
+
+def check_convergent(results: str, supp: str, main: str, intro: str,
+                     verbose: bool) -> None:
+    """The ForgeAS-embedding screen, quoted in four sections.
+
+    This claim previously appeared in the abstract, introduction, results and
+    supplementary with no script and no artifact behind it in the repository,
+    and the value it quoted (AUROC 0.256) was the complement of the measured
+    one. It is checked here because a number carried across four sections by
+    hand is exactly the kind that drifts.
+    """
+    global checked
+    if not CONVERGENT.exists():
+        failures.append(f"{CONVERGENT.relative_to(ROOT)} missing; run "
+                        f"scripts/analysis_convergent_controlled.py")
+        return
+    art = json.loads(CONVERGENT.read_text())
+    unmatched = next(r for r in art["results"]
+                     if r["comparison"] == "unmatched background")
+    bands = {b["band"]: b for b in art["stratified_by_identity"]}
+
+    body = _flat(results + " " + supp + " " + main + " " + intro)
+    quoted = [
+        (f"{unmatched['auroc']:.3f}", "overall AUROC"),
+        (f"{unmatched['n_same_ec']:,}".replace(",", "{,}"), "same-EC pair count"),
+        (f"{bands['0.00-0.05']['auroc']:.3f}", "AUROC in the 0-5% identity band"),
+        (f"{unmatched['frac_background_above_0.98'] * 100:.0f}\\%",
+         "fraction of different-EC pairs above cosine 0.98"),
+    ]
+    for val, what in quoted:
+        checked += 1
+        if val not in body:
+            failures.append(f"convergent screen: {what} is {val} in "
+                            f"{CONVERGENT.name}; not quoted in the paper")
+        elif verbose:
+            print(f"  ok  convergent {what} = {val}")
+
+    # The withdrawn claim must not come back: cosine >0.98 cannot be presented
+    # as evidence of shared catalysis while a third of the background clears it.
+    checked += 1
+    if unmatched["frac_background_above_0.98"] > 0.1 and \
+            "recovers convergent evolution" in body:
+        failures.append("convergent screen: the paper asserts ForgeAS recovers "
+                        "convergent evolution, but the background clears the "
+                        "same threshold "
+                        f"{unmatched['frac_background_above_0.98']:.1%} of the time")
+    elif verbose:
+        print("  ok  no revived convergent-evolution claim")
+
+
 def check_docx_scripts(verbose: bool) -> None:
     """The DOCX generators hardcode the tables; stale values there undo a rebuild."""
     global checked
@@ -335,12 +604,19 @@ def main() -> int:
     check_table(tex, "tab:mechsplit", MECHSPLIT_ROWS, MECHSPLIT_COLS, "mechsplit", args.verbose)
     check_ablation(tex, args.verbose)
     check_graphec_row(tex, args.verbose)
+    check_clean_rows(tex, args.verbose)
+    check_abstract(args.verbose)
+    check_significance_prose(tex, ABSTRACT.read_text(), args.verbose)
 
     supp = (ROOT / "paper/supplementary.tex").read_text()
     check_supp_table(supp, "tab:supp_sweep_standard", SUPP_STANDARD_COLS,
                      "standard", args.verbose)
     check_supp_table(supp, "tab:supp_sweep_mechsplit", SUPP_MECHSPLIT_COLS,
                      "mechsplit", args.verbose)
+
+    check_convergent(tex, supp, ABSTRACT.read_text(),
+                     (ROOT / "paper/sections/introduction.tex").read_text(),
+                     args.verbose)
 
     check_docx_scripts(args.verbose)
 

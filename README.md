@@ -26,7 +26,7 @@ Baselines on same test sets: CLEAN acc=0.490/acc_L1=0.411, GraphEC acc=0.320.
 
 ```bash
 # Install
-git clone https://github.com/hanlehngoc080601/EnzymeForge.git
+git clone https://github.com/HySonLab/EnzymeML.git
 cd EnzymeForge
 uv pip install -e ".[dev]"
 

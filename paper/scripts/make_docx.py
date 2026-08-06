@@ -279,7 +279,7 @@ add_section_text("sections/discussion.tex")
 h1("6  Data and Code Availability")
 add_para(
     "All code, checkpoints, MechSplit splits, and ForgeAS features: "
-    "https://github.com/hanlehngoc080601/EnzymeForge"
+    "https://github.com/HySonLab/EnzymeML"
 )
 
 h1("Author Contributions")
