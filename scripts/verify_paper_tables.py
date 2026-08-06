@@ -515,6 +515,75 @@ def check_abstract(verbose: bool) -> None:
 
 CONVERGENT = ROOT / "reports/convergent_controlled/summary.json"
 
+# EF's training-set size per split, from the sweep's own metrics.json, and
+# CLEAN's from the CSV its training run actually wrote.
+EF_TRAIN_METRICS = {
+    "standard": ROOT / "reports/ablation_sweep_standard/gated_ar_forgeas/metrics.json",
+    "mechsplit": ROOT / "reports/ablation_sweep_mechsplit/ar_scalar_forgeas/metrics.json",
+}
+CLEAN_TRAIN_LOGS = {
+    "standard": (ROOT / "logs/clean_standard_train.log", "standard_train.csv"),
+    "mechsplit": (ROOT / "logs/clean_mechsplit_train.log", "mechsplit_train.csv"),
+}
+
+
+def check_training_sizes(methods: str, results: str, verbose: bool) -> None:
+    """The training-set sizes, against the runs that produced them.
+
+    The paper asserted CLEAN was "retrained on the same 67K proteins". It was
+    not: 67K is EF's training count, and CLEAN trained on the full partition
+    because its recipe holds out no validation set. The claim of parity was
+    false in EF's disfavour, and it survived because both numbers were prose.
+    """
+    global checked
+    body = _flat(methods + " " + results)
+    for split, path in EF_TRAIN_METRICS.items():
+        if not path.exists():
+            failures.append(f"{path.relative_to(ROOT)} missing")
+            continue
+        n_ef = json.loads(path.read_text())["num_train_records"]
+        log, csv_name = CLEAN_TRAIN_LOGS[split]
+        if not log.exists():
+            failures.append(f"{log.relative_to(ROOT)} missing")
+            continue
+        m = re.search(rf"Wrote (\d+) entries to \S*{re.escape(csv_name)}",
+                      log.read_text())
+        if not m:
+            failures.append(f"{log.name}: no 'Wrote N entries to {csv_name}' line")
+            continue
+        n_clean = int(m.group(1))
+        for n, who in ((n_ef, f"EF {split}"), (n_clean, f"CLEAN {split}")):
+            checked += 1
+            latex = f"{n:,}".replace(",", "{,}")
+            if latex not in body:
+                failures.append(f"{who} trained on {latex} records; not quoted "
+                                f"in methods or results")
+            elif verbose:
+                print(f"  ok  {who} train size = {latex}")
+        # Parity must not be claimed while the counts differ.
+        checked += 1
+        if n_ef != n_clean and "same 67K proteins" in body:
+            failures.append(f"{split}: paper claims EF and CLEAN share a "
+                            f"training set, but they are {n_ef} vs {n_clean}")
+        elif verbose:
+            print(f"  ok  {split}: no false parity claim")
+
+    # How many configurations the sweep actually produced results for. This is
+    # the denominator of the best-of-N selection the paper discloses, so it has
+    # to come from the runs rather than from memory. Rows whose metrics.json is
+    # empty never yielded an evaluation and do not count.
+    for split in ("standard", "mechsplit"):
+        d = ROOT / f"reports/ablation_sweep_{split}"
+        n = sum(1 for p in sorted(d.glob("*/metrics.json"))
+                if json.loads(p.read_text()))
+        checked += 1
+        if str(n) not in body:
+            failures.append(f"{split}: the sweep evaluated {n} configurations; "
+                            f"that count is not stated where the selection is "
+                            f"disclosed")
+        elif verbose:
+            print(f"  ok  {split} sweep breadth = {n} configurations")
+
 
 def check_convergent(results: str, supp: str, main: str, intro: str,
                      verbose: bool) -> None:
@@ -617,6 +686,8 @@ def main() -> int:
     check_convergent(tex, supp, ABSTRACT.read_text(),
                      (ROOT / "paper/sections/introduction.tex").read_text(),
                      args.verbose)
+    check_training_sizes((ROOT / "paper/sections/methods.tex").read_text(),
+                         tex, args.verbose)
 
     check_docx_scripts(args.verbose)
 

@@ -307,6 +307,23 @@ Standard deviations are ${\leq}0.06$ across all metrics and configurations
 focus on consistent patterns across multiple ablation rows and both
 evaluation splits rather than individual point estimates.
 
+\textbf{How the reported configurations were chosen, and what that costs.}
+The ablation sweep evaluated 17 configurations on the standard split and 19 on
+MechSplit, and the variants we report in Tables~\ref{tab:standard}
+and~\ref{tab:mechsplit} are those that performed best \emph{on the test set};
+the best configuration differs between the two benchmarks. The baselines had no
+comparable freedom --- CLEAN was retrained once per split with its published
+hyperparameters, and GraphEC was evaluated as released. Selecting a winner from
+19 candidates on the same test set that reports the margin biases that margin
+upward, and a single-configuration baseline cannot benefit in the same way.
+This is why every EF-versus-CLEAN comparison in
+Section~\ref{sec:main_results} is Holm--Bonferroni corrected across the entire
+family of comparisons within a split, rather than tested in isolation
+(Supplementary Section~\ref{sec:supp_significance}): the correction is what
+makes the surviving MechSplit margins interpretable despite the selection, and
+it is also why we draw no conclusion from the standard-split differences, none
+of which survives it.
+
 \textbf{What the seed spread does and does not cover.} The sweep driver that
 produced every reported number derives its 90/10 train/validation partition
 from the seed, but does not seed PyTorch's global generators, so weight

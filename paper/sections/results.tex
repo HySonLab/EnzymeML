@@ -108,12 +108,23 @@ ablation analysis below.
 % =====================================================================
 
 We compare EF against CLEAN~\cite{yu2023enzyme} and
-GraphEC~\cite{song2024graphec}. CLEAN is retrained on the same 67K
-proteins. GraphEC (5-fold ensemble, 74K proteins) is evaluated using
-its pretrained checkpoints. We generated ESMFold structures and DSSP
+GraphEC~\cite{song2024graphec}. CLEAN is retrained on each split's own
+training partition; GraphEC (5-fold ensemble) is evaluated from its released
+pretrained checkpoints. We generated ESMFold structures and DSSP
 features for all 541 test proteins so that GraphEC can be evaluated on the
-\emph{same} test set as CLEAN and EF (the training sets differ: EF and
-CLEAN use 67K CLEAN proteins, GraphEC 74K).
+\emph{same} test set as CLEAN and EF.
+
+\textbf{What is and is not matched.} All three methods are evaluated on
+identical test proteins and scored by one metric implementation, but the
+training sets are not equal, and not in EF's favour. CLEAN is retrained on
+every protein in the partition (74{,}487 on the standard split, 25{,}923 on
+MechSplit) because its recipe uses no validation set, whereas EF holds out
+10\% for early stopping and therefore trains on 66{,}735 and 23{,}331
+respectively --- 11.6\% and 11.1\% less data than the baseline it is compared
+against. GraphEC is not matched at all: its released model was pretrained on a
+different corpus, so per-class support on this test set differs from both other
+methods (Supplementary Section~\ref{sec:supp_graphec}), and we treat it as a
+reference point rather than a controlled comparison.
 
 \paragraph{Standard split (541 test proteins, 5{,}106 EC classes).}
 Table~\ref{tab:standard} compares all methods on the same 541 test
