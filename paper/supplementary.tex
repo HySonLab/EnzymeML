@@ -490,20 +490,19 @@ test set can distinguish. We accordingly make no claim of an in-distribution
 advantage over CLEAN.
 
 \noindent
-\textbf{Standard split, vs.\ GraphEC.} Every EnzymeForge variant beats GraphEC
-in every seed at both levels, by $+$13.7 to $+$22.9\,pp, with corrected
-$p < 10^{-3}$ throughout. We caution against reading this as an architectural
-result. \emph{CLEAN beats GraphEC by the same margin} ($+$17.0\,pp accuracy,
-$+$20.1\,pp acc$_{\text{L1}}$, likewise significant), so the gap separates
-GraphEC's evaluation conditions here from the other two methods rather than
-distinguishing EnzymeForge. Two conditions differ: GraphEC is scored on raw
-model output with its label-diffusion post-processing removed
-(Section~\ref{sec:supp_graphec}), and the Table~1 comparison gives EnzymeForge
-roughly twice GraphEC's training data. Under matched training data the margin
-largely disappears and GraphEC leads on macro~F1
-(Section~\ref{sec:supp_graphec}). The defensible summary is that EnzymeForge
-and CLEAN behave alike on this split and both exceed GraphEC as evaluated
-here.
+\textbf{Standard split, vs.\ GraphEC.} With label diffusion enabled, every
+EnzymeForge variant still separates from our GraphEC in every seed at both
+levels, by $+$9.1 to $+$17.4\,pp with corrected $p < 10^{-3}$ throughout. This
+should not be read as an architectural result, for two reasons. First,
+\emph{CLEAN separates from GraphEC by the same margin} ($+$12.4\,pp accuracy,
+$+$14.6\,pp acc$_{\text{L1}}$, likewise significant), so the gap does not
+distinguish EnzymeForge from CLEAN. Second, and decisively, our GraphEC
+reproduction falls well short of the published model for reasons we could not
+identify (Section~\ref{sec:supp_graphec}), so these tests establish only that
+our reproduction is weaker --- a statement about our setup, not about GraphEC.
+The Table~1 comparison also gives EnzymeForge roughly twice GraphEC's training
+data; under matched training data the accuracy margin shrinks to $+$4.0\,pp and
+GraphEC leads on macro~F1. We base no claim on out-performing GraphEC.
 
 \noindent
 \textbf{MechSplit.} The picture is different on the 6{,}309-protein
@@ -535,14 +534,16 @@ uses checkpoints trained on the full 67K CLEAN training set, whereas GraphEC
 was trained on 74K proteins from the same CLEAN benchmark. The only structural difference is that GraphEC averages
 predictions from 5~fold models, whereas EnzymeForge uses a single model.
 
-On the full 541-protein test set (Table~1 in the main text), GraphEC
-achieves accuracy\,=\,0.320, macro~F1\,=\,0.213, AUROC\,=\,0.941, and
-acc$_{\text{L1}}$\,=\,0.749. EnzymeForge's best configuration
-(EF\,+\,G\,+\,AR\,+\,FA) surpasses GraphEC by $+$19.1\,pp accuracy
-(0.511 vs.\ 0.320) and $+$11.6\,pp macro~F1 (0.329 vs.\ 0.213); these are
-3-seed means (main-text Table~1). AUROC is even across methods: GraphEC's
-0.941 sits between EF\,+\,G\,+\,FA (0.944) and the two AR-head variants
-(0.933). All values use the single metric implementation described in the
+On the full 541-protein test set (Table~1 in the main text), our GraphEC
+reproduction, run through its complete pipeline including label diffusion,
+achieves accuracy\,=\,0.366, macro~F1\,=\,0.264, AUROC\,=\,0.950, and
+acc$_{\text{L1}}$\,=\,0.804. EnzymeForge's best configuration
+(EF\,+\,G\,+\,AR\,+\,FA) sits above it on the point metrics
+(0.511 vs.\ 0.366 accuracy, 0.329 vs.\ 0.264 macro~F1; 3-seed means), but we
+do not present this as a result: see the reproduction gap documented at the end
+of this section. AUROC is even across methods --- GraphEC's 0.950 is the
+highest value in the table, above EF\,+\,G\,+\,FA (0.944) and the two AR-head
+variants (0.933). All values use the single metric implementation described in the
 Table~1 caption --- macro F1 averaged over
 $y_{\text{true}} \cup y_{\text{pred}}$, and tie-corrected macro one-vs-rest
 AUROC --- applied identically to every method.
@@ -561,9 +562,9 @@ fifths of the test set therefore falls in classes GraphEC saw at most four
 times. No test protein appears in its training file, so this is coverage,
 not leakage. A discriminative 5{,}106-way classifier cannot learn a class
 from one or two examples, whereas CLEAN's contrastive retrieval degrades
-gracefully in that regime --- which is the main reason CLEAN's
-acc$_{\text{L1}}$ (0.950) so far exceeds GraphEC's (0.749) on a seven-class
-decision.
+gracefully in that regime --- one plausible contributor to CLEAN's
+acc$_{\text{L1}}$ (0.950) exceeding our GraphEC's (0.804) on a seven-class
+decision, though the reproduction gap below is the larger factor.
 
 \textbf{Architecture-only comparison (reduced training set).}
 The standard-split comparison above uses each method's full training set
@@ -576,7 +577,9 @@ largely disappears: the gated\,+\,ForgeAS model reaches 0.366 accuracy and
 acc$_{\text{L1}}$\,=\,0.808 against GraphEC's 0.326 and 0.783, i.e.\
 $+$4.0\,pp and $+$2.5\,pp, and GraphEC is ahead on macro~F1 (0.355 vs.\
 0.343, $-$1.2\,pp). Most of the full-data margin in Table~1 therefore
-reflects training-set composition rather than architecture. Accuracy and
+reflects training-set composition rather than architecture. Note that this
+particular comparison predates the label-diffusion correction and scores
+GraphEC without it, so it understates GraphEC further. Accuracy and
 acc$_{\text{L1}}$ are convention-free and directly comparable; the macro~F1
 values in this paragraph come from the earlier evaluation harness and are
 not on the same footing as Table~1. Per-row results are in
@@ -594,45 +597,72 @@ subset using our uniform evaluation protocol (argmax accuracy, macro~F1).
 \begin{table}[!ht]
   \centering
   \caption{\textbf{NEW-392 subset comparison} (matching GraphEC paper's
-  test set). All methods evaluated using our uniform protocol. GraphEC
-  paper-reported numbers use a different (threshold-based multi-label)
-  protocol and are not directly comparable. EnzymeForge values are
-  single-seed (seed-42); the multi-seed checkpoints were evaluated only on
-  the full 541-protein standard test set (main-text Table~1).}
+  test set). GraphEC is run through its full pipeline including label diffusion
+  ($\lambda = 1$). GraphEC's paper-reported numbers use a different
+  (threshold-based, protein-centric multi-label) protocol and are far higher
+  than what we reproduce; see the reproduction gap discussed below.
+  EnzymeForge values are single-seed (seed-42); the multi-seed checkpoints were
+  evaluated only on the full 541-protein standard test set (main-text
+  Table~1). Macro F1 is omitted here: the EnzymeForge values available for this
+  subset were computed under the lenient averaging convention and are not
+  comparable to main-text Table~1, which uses the
+  $y_{\text{true}} \cup y_{\text{pred}}$ set. The columns shown are
+  convention-free.}
   \label{tab:supp_new392}
   \small
-  \begin{tabular}{lcccccc}
+  \begin{tabular}{lccccc}
     \toprule
-    Model & Acc & mF1 & AUROC & acc$_{\text{L1}}$ & top-3 & top-5 \\
+    Model & Acc & AUROC & acc$_{\text{L1}}$ & top-3 & top-5 \\
     \midrule
-    GraphEC (5-fold)   & .370 & .328 & .951 & .778 & .503 & .548 \\
+    GraphEC (5-fold)   & .421 & \textbf{.958} & .811 & .566 & .607 \\
     \midrule
-    EF baseline        & .531 & .505 & \textbf{.953} & .967 & .640 & .671 \\
-    EF + G + FA        & \textbf{.577} & \textbf{.554} & .949 & .974 & .630 & \textbf{.676} \\
-    EF + G + AR + FA   & .556 & .554 & .945 & \textbf{.982} & \textbf{.656} & .671 \\
+    EF baseline        & .531 & .953 & .967 & .640 & .671 \\
+    EF + G + FA        & \textbf{.577} & .949 & .974 & .630 & \textbf{.676} \\
+    EF + G + AR + FA   & .556 & .945 & \textbf{.982} & \textbf{.656} & .671 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
 \noindent
-On NEW-392, EnzymeForge (gated + ForgeAS) achieves 0.577~accuracy and
-0.554~macro~F1, surpassing GraphEC by $+$20.7\,pp and $+$22.6\,pp
-respectively. All methods perform better on NEW-392 than on the full
-541-protein set.
+On NEW-392, EnzymeForge (gated + ForgeAS) achieves 0.577~accuracy; our GraphEC
+reproduction with label diffusion reaches 0.421. All methods perform better on
+NEW-392 than on the full 541-protein set. We again make no claim from the
+margin, for the reason given below.
 
-\textbf{Why our GraphEC numbers differ from the paper.}
-The GraphEC paper reports precision\,=\,0.887, recall\,=\,0.799, and
-F1\,=\,0.841 on NEW-392. These high numbers include a
-\emph{label diffusion} post-processing step that propagates EC labels from
-training prototypes to test predictions via sequence similarity.
-Our evaluation uses raw model output \emph{without} label diffusion, which
-is consistent with how we evaluate all other methods (CLEAN and
-EnzymeForge). Without label diffusion, GraphEC's threshold-based F1-max
-on NEW-392 drops to 0.294, and our AUROC (0.951) is higher than the
-paper-reported AUC (0.891) likely because label diffusion changes the
-score distribution. All comparisons in this work use the same
-evaluation protocol (raw model predictions, no post-processing) for all
-methods.
+\textbf{Our GraphEC reproduction does not match the published model.}
+We report this discrepancy rather than explain it away, because we were unable
+to resolve it and it bounds what any comparison against our GraphEC can mean.
+
+An earlier version of this section attributed the gap to \emph{label
+diffusion}, GraphEC's final inference stage, which propagates EC labels from
+training homologs. Our evaluation had omitted it, stopping at the network's
+sigmoid output --- the same line as GraphEC's own
+\texttt{EC\_number/utils.py}, which then calls \texttt{LabelDiffusion}. That
+omission was a genuine asymmetry, because CLEAN was being run through
+\texttt{infer\_maxsep}, its complete native inference including homology
+retrieval. We have since run GraphEC's diffusion on its saved predictions
+(\texttt{scripts/run\_graphec\_label\_diffusion.py}; $\lambda = 0$ reproduces
+the undiffused scores exactly, confirming the wiring), and all GraphEC numbers
+in this paper now use it at $\lambda = 1$, the setting most favourable to
+GraphEC. On the 541-protein standard split this raises GraphEC from
+0.320 to 0.366 accuracy, 0.213 to 0.264 macro~F1, and 0.749 to 0.804
+acc$_{\text{L1}}$.
+
+Diffusion, however, accounts for only a small part of the gap. The GraphEC
+paper reports precision\,=\,0.887, recall\,=\,0.799 and F1\,=\,0.841 on
+NEW-392. Scoring our reproduction on NEW-392 with diffusion enabled
+\emph{and} with the protein-centric F1 convention that GraphEC and CLEAN both
+report --- per-protein precision and recall over predicted label sets, averaged
+across proteins --- we obtain F1\,=\,0.489 (precision 0.430, recall 0.568).
+Diffusion contributes roughly 6\,pp of the difference and the metric convention
+roughly 20\,pp, leaving about 35\,pp unexplained. GraphEC's active-site
+predictions were present and loaded for these runs, so that input is not the
+cause. We could not identify it.
+
+We therefore treat our GraphEC as a lower bound on GraphEC rather than a
+measurement of it, and we base no claim in this paper on out-performing it.
+Readers comparing the two methods should use the numbers in the GraphEC paper,
+not ours.
 
 \textbf{MechSplit.}
 GraphEC is omitted from Table~2 of the main text for a reason that no amount of

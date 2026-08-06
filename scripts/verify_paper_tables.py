@@ -271,12 +271,14 @@ def check_supp_table(tex: str, label: str, cols: list[str], split: str,
 def check_graphec_row(tex: str, verbose: bool) -> None:
     """Table 1's GraphEC row against its re-derived artifact."""
     global checked
-    art = ROOT / "reports/graphec_baseline/graphec_standard_conventions.json"
+    # Table 1 reports GraphEC through its complete pipeline, i.e. with label
+    # diffusion at lambda=1 -- not the bare network output.
+    art = ROOT / "reports/graphec_baseline/graphec_standard_diffusion.json"
     if not art.exists():
         failures.append(f"{art.relative_to(ROOT)} missing; run "
-                        f"scripts/recompute_graphec_conventions.py")
+                        f"scripts/run_graphec_label_diffusion.py")
         return
-    m = json.loads(art.read_text())
+    m = json.loads(art.read_text())["by_lambda"]["1"]
     seg = tabular(tex, "tab:standard")
     line = next((ln for ln in seg.splitlines()
                  if ln.strip().startswith("GraphEC")), None)

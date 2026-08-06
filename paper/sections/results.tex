@@ -118,32 +118,31 @@ CLEAN use 67K CLEAN proteins, GraphEC 74K).
 \paragraph{Standard split (541 test proteins, 5{,}106 EC classes).}
 Table~\ref{tab:standard} compares all methods on the same 541 test
 proteins. The full model (EF\,+\,G\,+\,AR\,+\,FA) reaches the best accuracy
-(0.511, $+$19.1\,pp over GraphEC and $+$2.1\,pp over CLEAN) and the strongest
-hierarchy: the AR head lifts acc$_{\text{L1}}$ to 0.965 and f1$_{\text{L1}}$ to
-0.969, and combined with ForgeAS yields the best acc$_{\text{L1}}$ (0.972) and
-f1$_{\text{L1}}$ (0.974), $+$2.2 and $+$2.4\,pp over CLEAN. Notably, EF is a
-single model while GraphEC averages 5 folds.
+(0.511, $+$2.1\,pp over CLEAN) and the strongest hierarchy: the AR head lifts
+acc$_{\text{L1}}$ to 0.965 and f1$_{\text{L1}}$ to 0.969, and combined with
+ForgeAS yields the best acc$_{\text{L1}}$ (0.972) and f1$_{\text{L1}}$ (0.974),
+$+$2.2 and $+$2.4\,pp over CLEAN.
 
 \emph{None of these margins over CLEAN is statistically significant.} Paired
 McNemar tests on the same 541 proteins, run per seed and Holm-corrected within
 the split, return no significant EF-vs-CLEAN difference for any variant at
 either exact-match accuracy or acc$_{\text{L1}}$ (0 of 15 seed-runs at each
 level; smallest corrected $p = 0.11$; Supplementary
-Section~\ref{sec:supp_significance}). The margins over GraphEC \emph{are}
-significant in every seed, but CLEAN separates from GraphEC by the same amount,
-so that gap reflects how GraphEC is evaluated here---raw output without its
-label-diffusion step, and less training data---rather than an advantage
-specific to EnzymeForge. A 2\,pp margin here is roughly eleven
+Section~\ref{sec:supp_significance}). We draw no comparative conclusion from
+GraphEC either: our reproduction of it falls well short of its published
+performance for reasons we could not identify
+(Section~\ref{sec:supp_graphec}), so the margins over it bound our
+reproduction, not the method. A 2\,pp margin here is roughly eleven
 proteins, so this test set cannot resolve differences of the size EF and CLEAN
 exhibit. We therefore do not claim an in-distribution advantage over CLEAN: the
 defensible reading of Table~\ref{tab:standard} is that EF matches CLEAN on the
-standard split while clearly exceeding GraphEC, and that EF's advantage appears
-under distribution shift (Table~\ref{tab:mechsplit}).
+standard split, and that EF's advantage appears under distribution shift
+(Table~\ref{tab:mechsplit}).
 
-On macro F1 the three methods are likewise close: the best EF variant reaches
-0.331 (EF\,+\,G\,+\,AR) against CLEAN's 0.332 and GraphEC's 0.213. AUROC is
-likewise even, with GraphEC at 0.941 between EF\,+\,G\,+\,FA (0.944) and
-the two AR variants (0.933). The AR head factorises the prediction as a
+On macro F1 the two are likewise close: the best EF variant reaches 0.331
+(EF\,+\,G\,+\,AR) against CLEAN's 0.332. AUROC is
+likewise even, and GraphEC in fact attains the highest value (0.950), above
+EF\,+\,G\,+\,FA (0.944) and the two AR variants (0.933). The AR head factorises the prediction as a
 parent-conditioned cascade, so probability mass off the predicted
 hierarchy path is suppressed; this sharpens top-1 and coarse-level
 decisions but discards the off-path ranking information that AUROC
@@ -178,7 +177,13 @@ retrained on identical data, is the more informative one.
   mean ranks for tied scores (equivalent to
   \texttt{sklearn.metrics.roc\_auc\_score}). The EF baseline AUROC was
   recovered by re-evaluating the saved checkpoints, which reproduce their
-  logged accuracy and macro F1 exactly.}
+  logged accuracy and macro F1 exactly. Each method is run through its own
+  complete inference pipeline: CLEAN with MaxSep and its GMM, GraphEC with its
+  label diffusion ($\lambda = 1$, the setting most favourable to it).
+  $^\ast$Our GraphEC reproduction substantially underperforms the published
+  model and we cannot account for the difference; these values are a lower
+  bound on GraphEC and should not be read as its capability
+  (Supplementary Section~\ref{sec:supp_graphec}).}
   \label{tab:standard}
   \footnotesize
   \setlength{\tabcolsep}{4pt}
@@ -187,7 +192,7 @@ retrained on identical data, is the more informative one.
     Model & Acc & mF1 & AUROC & acc$_{\text{L1}}$ & f1$_{\text{L1}}$ \\
     \midrule
     CLEAN  & .490 & .332 & ---   & .950 & .950 \\
-    GraphEC (5-fold)   & .320 & .213 & .941  & .749 & .797 \\
+    GraphEC (5-fold)$^\ast$ & .366 & .264 & .950  & .804 & .839 \\
     \midrule
     EF baseline        & .466$\pm$.012 & .297$\pm$.011 & .942$\pm$.006 & .930$\pm$.010 & .921$\pm$.020 \\
     EF + G + FA        & .503$\pm$.024 & .328$\pm$.014 & \textbf{.944}$\pm$.005 & .948$\pm$.019 & .927$\pm$.040 \\

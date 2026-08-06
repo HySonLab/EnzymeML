@@ -110,10 +110,17 @@ def correct_vector(split: str, row: str, seed: int, level: str) -> np.ndarray | 
     if row == "graphec":
         # Standard split only: the MechSplit retrain covered 2.3% of the data
         # and is not a usable comparison (see Supplementary S11).
-        f = ROOT / "reports/graphec_baseline/graphec_standard_predictions.npz"
+        #
+        # Use the label-diffused predictions at lambda=1, GraphEC's complete
+        # pipeline at its most favourable setting. Testing against the
+        # undiffused scores would compare CLEAN's full inference to GraphEC's
+        # network alone and inflate every margin.
+        f = ROOT / "reports/graphec_baseline/graphec_standard_diffusion_predictions.npz"
         if split != "standard" or not f.exists():
             return None
         d = np.load(f, allow_pickle=True)
+        d = {"names": d["names"], "targets": d["targets"],
+             "preds": d["preds_lambda_1"]}
         # GraphEC stores protein names; reorder to the canonical test order
         # rather than assuming it. The canonical order is the one CLEAN's dump
         # is keyed to, which is in turn verified against the EF dumps.
