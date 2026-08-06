@@ -26,9 +26,11 @@ What it checks
 * paper/scripts/make_docx.py and update_revised_docx.py, so a DOCX rebuild
   cannot resurrect superseded numbers
 
-Baseline rows (CLEAN, GraphEC) are not checked: they come from their own eval
-scripts, not from reports/ground_truth/. Their provenance is
-reports/clean_baseline/ and reports/graphec_baseline/.
+CLEAN's row is not checked here; its provenance is reports/clean_baseline/.
+GraphEC's Table 1 row IS checked, against
+reports/graphec_baseline/graphec_standard_conventions.json -- its macro F1
+(.213) existed only in a commit message for a while, because "baseline rows are
+someone else's artifact" is exactly the gap an unchecked cell hides in.
 
 Exit code 0 if everything matches, 1 otherwise.
 
@@ -266,6 +268,32 @@ def check_supp_table(tex: str, label: str, cols: list[str], split: str,
         failures.append(f"{label}: no data rows parsed")
 
 
+def check_graphec_row(tex: str, verbose: bool) -> None:
+    """Table 1's GraphEC row against its re-derived artifact."""
+    global checked
+    art = ROOT / "reports/graphec_baseline/graphec_standard_conventions.json"
+    if not art.exists():
+        failures.append(f"{art.relative_to(ROOT)} missing; run "
+                        f"scripts/recompute_graphec_conventions.py")
+        return
+    m = json.loads(art.read_text())
+    seg = tabular(tex, "tab:standard")
+    line = next((ln for ln in seg.splitlines()
+                 if ln.strip().startswith("GraphEC")), None)
+    if line is None:
+        failures.append("tab:standard: GraphEC row not found")
+        return
+    cols = ["accuracy", "macro_f1_union", "auroc_macro_ovr", "acc_L1",
+            "f1_L1_union"]
+    for col, g in zip(cols, _fields(line)):
+        exp = fmt3(m[col])
+        checked += 1
+        if g != exp:
+            failures.append(f"tab:standard/GraphEC/{col}: paper={g} artifact={exp}")
+        elif verbose:
+            print(f"  ok  tab:standard/GraphEC/{col} = {g}")
+
+
 def check_docx_scripts(verbose: bool) -> None:
     """The DOCX generators hardcode the tables; stale values there undo a rebuild."""
     global checked
@@ -304,6 +332,7 @@ def main() -> int:
     check_table(tex, "tab:standard", STANDARD_ROWS, STANDARD_COLS, "standard", args.verbose)
     check_table(tex, "tab:mechsplit", MECHSPLIT_ROWS, MECHSPLIT_COLS, "mechsplit", args.verbose)
     check_ablation(tex, args.verbose)
+    check_graphec_row(tex, args.verbose)
 
     supp = (ROOT / "paper/supplementary.tex").read_text()
     check_supp_table(supp, "tab:supp_sweep_standard", SUPP_STANDARD_COLS,

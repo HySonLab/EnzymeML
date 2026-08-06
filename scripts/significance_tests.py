@@ -53,7 +53,7 @@ ROWS = {
                   "ar_scalar_forgeas", "gated_forgeas"],
 }
 DISPLAY = {
-    "clean": "CLEAN",
+    "clean": "CLEAN", "graphec": "GraphEC",
     "baseline_no_forgeas": "EF base", "gated_baseline": "EF+G",
     "gated_forgeas": "EF+G+FA", "gated_ar_baseline": "EF+G+AR",
     "gated_ar_forgeas": "EF+G+AR+FA", "ar_baseline": "EF+AR",
@@ -107,6 +107,31 @@ def correct_vector(split: str, row: str, seed: int, level: str) -> np.ndarray | 
 
         return cut(pred) == cut(y)
 
+    if row == "graphec":
+        # Standard split only: the MechSplit retrain covered 2.3% of the data
+        # and is not a usable comparison (see Supplementary S11).
+        f = ROOT / "reports/graphec_baseline/graphec_standard_predictions.npz"
+        if split != "standard" or not f.exists():
+            return None
+        d = np.load(f, allow_pickle=True)
+        # GraphEC stores protein names; reorder to the canonical test order
+        # rather than assuming it. The canonical order is the one CLEAN's dump
+        # is keyed to, which is in turn verified against the EF dumps.
+        cf = GT / split / "clean_pred.npz"
+        if cf.exists():
+            ids = [str(x) for x in np.load(cf, allow_pickle=True)["ids"]]
+            pos = {n: i for i, n in enumerate(str(x) for x in d["names"])}
+            if set(ids) != set(pos):
+                return None
+            perm = np.array([pos[n] for n in ids])
+        else:
+            perm = np.arange(len(d["preds"]))
+        pred, y = d["preds"][perm], d["targets"][perm]
+        if level == "accuracy":
+            return pred == y
+        m = LEVELS[level]
+        return m[pred] == m[y]
+
     f = GT / split / f"{row}_seed{seed}_pred.npz"
     if not f.exists():
         return None
@@ -154,7 +179,7 @@ def main() -> int:
         levels = ([args.level] if args.level else
                   (["accuracy", "acc_L1"] if split == "standard"
                    else ["acc_L1", "acc_L2", "acc_L3"]))
-        rows = [r for r in (ROWS[split] + ["clean"])
+        rows = [r for r in (ROWS[split] + ["clean", "graphec"])
                 if all(correct_vector(split, r, s, "accuracy") is not None for s in SEEDS)]
         if len(rows) < 2:
             print(f"[{split}] fewer than two rows have saved predictions; "

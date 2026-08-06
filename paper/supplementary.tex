@@ -481,13 +481,29 @@ and verified to reproduce its published aggregate metrics exactly before use
 \end{table}
 
 \noindent
-\textbf{Standard split.} No EnzymeForge variant is significantly different from
-CLEAN at either exact-match accuracy or acc$_{\text{L1}}$: 0 of 15 seed-runs
-reach significance at each level, and the smallest corrected $p$ anywhere is
-$0.11$. This is a statement about resolution, not equivalence --- a 2\,pp
-margin on 541 proteins is about eleven proteins, well inside what this test set
-can distinguish. We accordingly make no claim of an in-distribution advantage
-over CLEAN.
+\textbf{Standard split, vs.\ CLEAN.} No EnzymeForge variant is significantly
+different from CLEAN at either exact-match accuracy or acc$_{\text{L1}}$: 0 of
+15 seed-runs reach significance at each level, and the smallest corrected $p$
+anywhere is $0.11$. This is a statement about resolution, not equivalence --- a
+2\,pp margin on 541 proteins is about eleven proteins, well inside what this
+test set can distinguish. We accordingly make no claim of an in-distribution
+advantage over CLEAN.
+
+\noindent
+\textbf{Standard split, vs.\ GraphEC.} Every EnzymeForge variant beats GraphEC
+in every seed at both levels, by $+$13.7 to $+$22.9\,pp, with corrected
+$p < 10^{-3}$ throughout. We caution against reading this as an architectural
+result. \emph{CLEAN beats GraphEC by the same margin} ($+$17.0\,pp accuracy,
+$+$20.1\,pp acc$_{\text{L1}}$, likewise significant), so the gap separates
+GraphEC's evaluation conditions here from the other two methods rather than
+distinguishing EnzymeForge. Two conditions differ: GraphEC is scored on raw
+model output with its label-diffusion post-processing removed
+(Section~\ref{sec:supp_graphec}), and the Table~1 comparison gives EnzymeForge
+roughly twice GraphEC's training data. Under matched training data the margin
+largely disappears and GraphEC leads on macro~F1
+(Section~\ref{sec:supp_graphec}). The defensible summary is that EnzymeForge
+and CLEAN behave alike on this split and both exceed GraphEC as evaluated
+here.
 
 \noindent
 \textbf{MechSplit.} The picture is different on the 6{,}309-protein

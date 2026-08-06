@@ -1,0 +1,18 @@
+{
+  "n": 541,
+  "accuracy": 0.3197781885397412,
+  "macro_f1_union": 0.21250305081746898,
+  "macro_f1_ytrue_only": 0.28473315183424414,
+  "n_classes_ytrue": 203,
+  "n_classes_union": 272,
+  "acc_L1": 0.7486136783733827,
+  "f1_L1_union": 0.7971091258842132,
+  "logged_accuracy": 0.3197781885397412,
+  "logged_macro_f1": 0.28473315183424414,
+  "source": "reports/graphec_baseline/graphec_standard_predictions.npz",
+  "auroc_macro_ovr": 0.9411876295508897,
+  "auroc_n_classes": 203,
+  "logged_auroc": 0.941200620430782,
+  "reproduces_logged_accuracy": true,
+  "reproduces_logged_macro_f1_as_ytrue_only": true
+}

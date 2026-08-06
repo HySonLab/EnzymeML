@@ -129,7 +129,11 @@ McNemar tests on the same 541 proteins, run per seed and Holm-corrected within
 the split, return no significant EF-vs-CLEAN difference for any variant at
 either exact-match accuracy or acc$_{\text{L1}}$ (0 of 15 seed-runs at each
 level; smallest corrected $p = 0.11$; Supplementary
-Section~\ref{sec:supp_significance}). A 2\,pp margin here is roughly eleven
+Section~\ref{sec:supp_significance}). The margins over GraphEC \emph{are}
+significant in every seed, but CLEAN separates from GraphEC by the same amount,
+so that gap reflects how GraphEC is evaluated here---raw output without its
+label-diffusion step, and less training data---rather than an advantage
+specific to EnzymeForge. A 2\,pp margin here is roughly eleven
 proteins, so this test set cannot resolve differences of the size EF and CLEAN
 exhibit. We therefore do not claim an in-distribution advantage over CLEAN: the
 defensible reading of Table~\ref{tab:standard} is that EF matches CLEAN on the
