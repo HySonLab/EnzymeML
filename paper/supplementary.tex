@@ -426,6 +426,81 @@ between Dirichlet-based uncertainty and 5{,}106-class focal loss.
 \end{table}
 
 % =====================================================================
+\section{Paired significance tests against CLEAN}
+\label{sec:supp_significance}
+% =====================================================================
+
+Reported margins are small relative to their seed spread, so we tested them
+rather than reading them off the tables. We use McNemar's exact test on paired
+correct/incorrect outcomes over the same test proteins: only discordant pairs
+carry information ($n_{10}$, A right and B wrong; $n_{01}$, A wrong and B
+right), tested against $\mathrm{Binomial}(n_{10}+n_{01}, 0.5)$. The exact test
+is used rather than the $\chi^2$ approximation because several comparisons have
+few discordant pairs.
+
+Each seed is tested separately and all three are reported. Pooling predictions
+across seeds would triple the apparent sample size while reusing the same 541
+(or 6{,}309) proteins, which is not a valid $n$. Holm--Bonferroni correction is
+applied across the whole family of comparisons within a split. We call a
+comparison \emph{consistent} only when all three seeds agree in sign and reach
+significance; a 2-of-3 result is reported as inconsistent, not as a win.
+CLEAN's per-protein predictions were recovered from its saved inference output
+and verified to reproduce its published aggregate metrics exactly before use
+(\texttt{scripts/extract\_clean\_predictions.py},
+\texttt{scripts/significance\_tests.py},
+\texttt{reports/significance/mcnemar.json}).
+
+\begin{table}[!ht]
+  \centering
+  \caption{\textbf{EnzymeForge vs.\ retrained CLEAN, paired McNemar.} Range of
+  the per-seed difference in percentage points across seeds 42/43/44, and the
+  worst (largest) Holm-corrected $p$ among the three. Bold marks the
+  comparisons where all three seeds are positive and significant at
+  $\alpha = 0.05$; a representative selection of rows is shown, with the full
+  set in \texttt{reports/significance/mcnemar.json}.}
+  \label{tab:supp_significance}
+  \footnotesize
+  \begin{tabular}{lllcr}
+    \toprule
+    Split & Level & Variant & $\Delta$ range (pp) & worst $p_{\text{Holm}}$ \\
+    \midrule
+    \multirow{4}{*}{standard}
+      & accuracy & EF\,+\,G\,+\,AR\,+\,FA & $+$0.6 to $+$3.5 & 1.00 \\
+      & accuracy & EF\,+\,G\,+\,FA        & $-$1.1 to $+$3.7 & 1.00 \\
+      & acc$_{\text{L1}}$ & EF\,+\,G\,+\,AR\,+\,FA & $+$1.5 to $+$2.8 & 1.00 \\
+      & acc$_{\text{L1}}$ & EF\,+\,G\,+\,AR        & $+$0.9 to $+$2.0 & 1.00 \\
+    \midrule
+    \multirow{5}{*}{MechSplit}
+      & acc$_{\text{L1}}$ & \textbf{EF\,+\,AR\,+\,FA(sc)} & $+$4.7 to $+$8.9 & $1.8{\times}10^{-9}$ \\
+      & acc$_{\text{L2}}$ & \textbf{EF\,+\,AR\,+\,FA(sc)} & $+$5.5 to $+$8.6 & $1.7{\times}10^{-18}$ \\
+      & acc$_{\text{L2}}$ & \textbf{EF\,+\,AR}            & $+$4.4 to $+$7.9 & $2.5{\times}10^{-12}$ \\
+      & acc$_{\text{L3}}$ & \textbf{EF\,+\,AR}            & $+$2.2 to $+$4.5 & $2.6{\times}10^{-6}$ \\
+      & acc$_{\text{L1}}$ & EF\,+\,G\,+\,FA               & $-$1.1 to $+$2.2 & 1.00 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\noindent
+\textbf{Standard split.} No EnzymeForge variant is significantly different from
+CLEAN at either exact-match accuracy or acc$_{\text{L1}}$: 0 of 15 seed-runs
+reach significance at each level, and the smallest corrected $p$ anywhere is
+$0.11$. This is a statement about resolution, not equivalence --- a 2\,pp
+margin on 541 proteins is about eleven proteins, well inside what this test set
+can distinguish. We accordingly make no claim of an in-distribution advantage
+over CLEAN.
+
+\noindent
+\textbf{MechSplit.} The picture is different on the 6{,}309-protein
+mechanism-disjoint split, where the autoregressive variants separate from CLEAN
+consistently and by large margins. The gains attributable to the AR head
+survive correction in every seed; the gated variants without the AR head do
+not, which matches the component ablation in main-text Table~3.
+Note that acc$_{\text{L3}}$ being significantly above CLEAN is
+compatible with the caveat in the main text that it sits below a
+most-frequent-class predictor: both statements are true, and the L3 numbers
+remain indicative.
+
+% =====================================================================
 \section{GraphEC fair comparison details}
 \label{sec:supp_graphec}
 % =====================================================================

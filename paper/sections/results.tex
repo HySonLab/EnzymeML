@@ -117,16 +117,27 @@ CLEAN use 67K CLEAN proteins, GraphEC 74K).
 
 \paragraph{Standard split (541 test proteins, 5{,}106 EC classes).}
 Table~\ref{tab:standard} compares all methods on the same 541 test
-proteins. The full model (EF\,+\,G\,+\,AR\,+\,FA) achieves the best
-accuracy (0.511, $+$19.1\,pp over GraphEC and $+$2.1\,pp over CLEAN) and
-the strongest hierarchy: the AR head lifts acc$_{\text{L1}}$ to 0.965 and
-f1$_{\text{L1}}$ to 0.969, and combined with ForgeAS yields the best
-acc$_{\text{L1}}$ (0.972) and f1$_{\text{L1}}$ (0.974), $+$2.2 and
-$+$2.4\,pp over CLEAN. Notably, EF is a single model while GraphEC
-averages 5 folds.
-On macro F1 the three methods are far closer: the best EF variant reaches
-0.331 (EF\,+\,G\,+\,AR) against CLEAN's 0.332 and GraphEC's 0.213, so EF
-clearly exceeds GraphEC but is indistinguishable from CLEAN. AUROC is
+proteins. The full model (EF\,+\,G\,+\,AR\,+\,FA) reaches the best accuracy
+(0.511, $+$19.1\,pp over GraphEC and $+$2.1\,pp over CLEAN) and the strongest
+hierarchy: the AR head lifts acc$_{\text{L1}}$ to 0.965 and f1$_{\text{L1}}$ to
+0.969, and combined with ForgeAS yields the best acc$_{\text{L1}}$ (0.972) and
+f1$_{\text{L1}}$ (0.974), $+$2.2 and $+$2.4\,pp over CLEAN. Notably, EF is a
+single model while GraphEC averages 5 folds.
+
+\emph{None of these margins over CLEAN is statistically significant.} Paired
+McNemar tests on the same 541 proteins, run per seed and Holm-corrected within
+the split, return no significant EF-vs-CLEAN difference for any variant at
+either exact-match accuracy or acc$_{\text{L1}}$ (0 of 15 seed-runs at each
+level; smallest corrected $p = 0.11$; Supplementary
+Section~\ref{sec:supp_significance}). A 2\,pp margin here is roughly eleven
+proteins, so this test set cannot resolve differences of the size EF and CLEAN
+exhibit. We therefore do not claim an in-distribution advantage over CLEAN: the
+defensible reading of Table~\ref{tab:standard} is that EF matches CLEAN on the
+standard split while clearly exceeding GraphEC, and that EF's advantage appears
+under distribution shift (Table~\ref{tab:mechsplit}).
+
+On macro F1 the three methods are likewise close: the best EF variant reaches
+0.331 (EF\,+\,G\,+\,AR) against CLEAN's 0.332 and GraphEC's 0.213. AUROC is
 likewise even, with GraphEC at 0.941 between EF\,+\,G\,+\,FA (0.944) and
 the two AR variants (0.933). The AR head factorises the prediction as a
 parent-conditioned cascade, so probability mass off the predicted
@@ -188,7 +199,16 @@ acc$_{\text{L1}}$\,=\,0.481 and f1$_{\text{L1}}$\,=\,0.428 (the latter
 tied with the AR head alone), surpassing retrained CLEAN by $+$7.0\,pp
 and $+$7.8\,pp respectively. The AR head alone is strongest at deeper
 levels (acc$_{\text{L3}}$\,=\,0.140, f1$_{\text{L2}}$\,=\,0.116,
-f1$_{\text{L3}}$\,=\,0.045). The L3 margins are small in absolute terms:
+f1$_{\text{L3}}$\,=\,0.045).
+
+Unlike the standard-split margins, these hold under paired testing. On the
+6{,}309 MechSplit proteins, EF\,+\,AR\,+\,FA(sc) beats CLEAN at
+acc$_{\text{L1}}$ and acc$_{\text{L2}}$ in all three seeds
+($+$4.7 to $+$8.9\,pp; worst Holm-corrected $p = 1.8\times10^{-9}$), and
+EF\,+\,AR does so at acc$_{\text{L2}}$ and acc$_{\text{L3}}$
+($+$2.2 to $+$7.9\,pp; worst $p = 2.6\times10^{-6}$). The gated variants
+without the AR head are not consistently separable from CLEAN
+(Supplementary Section~\ref{sec:supp_significance}). The L3 margins are small in absolute terms:
 f1$_{\text{L3}}$ exceeds CLEAN by only $0.7$\,pp against a seed spread of
 $\pm$0.005, and acc$_{\text{L3}}$\,=\,0.140 is below the 0.147 obtained by
 a constant predictor that always emits the most frequent L3 class in the

@@ -53,6 +53,7 @@ ROWS = {
                   "ar_scalar_forgeas", "gated_forgeas"],
 }
 DISPLAY = {
+    "clean": "CLEAN",
     "baseline_no_forgeas": "EF base", "gated_baseline": "EF+G",
     "gated_forgeas": "EF+G+FA", "gated_ar_baseline": "EF+G+AR",
     "gated_ar_forgeas": "EF+G+AR+FA", "ar_baseline": "EF+AR",
@@ -82,6 +83,30 @@ LEVELS = level_arrays()
 
 
 def correct_vector(split: str, row: str, seed: int, level: str) -> np.ndarray | None:
+    """Per-protein correct/incorrect at ``level``.
+
+    CLEAN is stored as EC strings rather than class indices (it is a retrieval
+    method with its own label space), so it is truncated by string prefix; the
+    EnzymeForge rows are indexed through the shared EC level maps. Both end up
+    as boolean vectors over the same canonical test-ID order, which is what the
+    pairing requires. CLEAN has no seeds, so ``seed`` is ignored for it.
+    """
+    if row == "clean":
+        f = GT / split / "clean_pred.npz"
+        if not f.exists():
+            return None
+        d = np.load(f, allow_pickle=True)
+        pred = np.array([str(x) for x in d["preds"]])
+        y = np.array([str(x) for x in d["targets"]])
+        if level == "accuracy":
+            return pred == y
+        lvl = int(level[-1])
+
+        def cut(a: np.ndarray) -> np.ndarray:
+            return np.array([".".join(x.split(".")[:lvl]) for x in a])
+
+        return cut(pred) == cut(y)
+
     f = GT / split / f"{row}_seed{seed}_pred.npz"
     if not f.exists():
         return None
@@ -129,7 +154,7 @@ def main() -> int:
         levels = ([args.level] if args.level else
                   (["accuracy", "acc_L1"] if split == "standard"
                    else ["acc_L1", "acc_L2", "acc_L3"]))
-        rows = [r for r in ROWS[split]
+        rows = [r for r in (ROWS[split] + ["clean"])
                 if all(correct_vector(split, r, s, "accuracy") is not None for s in SEEDS)]
         if len(rows) < 2:
             print(f"[{split}] fewer than two rows have saved predictions; "
