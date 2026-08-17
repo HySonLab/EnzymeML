@@ -56,6 +56,12 @@ What it checks
 * Table S9 (tab:supp_homology) against reports/split_homology/
 * Table S3's full-dataset cofactor coverage against all_cofactors.pkl, when
   that pickle is present locally
+* every reports/ and scripts/ path the paper cites, against `git ls-files`.
+  This asks a different question from the rest of the file: not "is the number
+  right" but "can a reader obtain the evidence". Two cited artifacts were
+  matched by ignore rules and would never have shipped, and no numeric check
+  can see that. data/ is out of scope -- those are distributed by
+  scripts/download_data.sh, not committed.
 
 Exit code 0 if everything matches, 1 otherwise.
 
@@ -965,6 +971,72 @@ def check_cofactor_coverage(supp: str, verbose: bool) -> None:
         print(f"  ok  S3 full-dataset coverage = {frac:.1f}%")
 
 
+def check_cited_paths_are_tracked(texts: dict[str, str], verbose: bool) -> None:
+    """Every reports/ or scripts/ path the paper cites must be in the repository.
+
+    A claim can be correctly sourced, its artifact can exist on disk, and it can
+    still be unreachable to a reader. Two of them were: Section S15 cites
+    reports/attention_standard_gated/multiseed_summary.json and Section S13
+    cites reports/graphec_featuregen_mechsplit.log, and both matched ignore
+    rules (``reports/attention_*/`` and ``*.log``), so neither would have
+    shipped. Nothing noticed, because every other check here asks whether a
+    number is right rather than whether its evidence is obtainable.
+
+    ``git ls-files`` is the authority, not ``git check-ignore``: the latter's
+    exit status reports that *some* pattern matched, and a negated pattern
+    counts as a match, so a deliberately un-ignored file reads as ignored.
+
+    ``data/`` is out of scope on purpose -- the large pickles and feature caches
+    are distributed by scripts/download_data.sh rather than committed, so
+    requiring them here would fail on every clone.
+    """
+    global checked
+    import subprocess
+
+    pat = re.compile(r"(?:reports|scripts)/[A-Za-z0-9_./-]+")
+    cited: dict[str, set[str]] = {}
+    for name, txt in texts.items():
+        for m in pat.findall(txt.replace("\\_", "_")):
+            p = m.rstrip("./,;)")
+            if p:
+                cited.setdefault(p, set()).add(name)
+    if not cited:
+        failures.append("no reports/ or scripts/ path cited by the paper at "
+                        "all; the extraction is probably broken")
+        return
+
+    try:
+        out = subprocess.run(["git", "ls-files", "--", *sorted(cited)],
+                             cwd=ROOT, capture_output=True, text=True,
+                             timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        if verbose:
+            print(f"  -- cited-path check skipped: git unavailable ({exc})")
+        return
+    if out.returncode != 0:
+        if verbose:
+            print("  -- cited-path check skipped: not a git work tree")
+        return
+    tracked = set(out.stdout.split())
+
+    for p in sorted(cited):
+        where = ", ".join(sorted(cited[p]))
+        checked += 1
+        on_disk = (ROOT / p).exists()
+        # A directory is satisfied by any tracked file beneath it.
+        is_tracked = p in tracked or any(t.startswith(p + "/") for t in tracked)
+        if not on_disk:
+            failures.append(
+                f"{where} cites {p}, which does not exist on disk")
+        elif not is_tracked:
+            failures.append(
+                f"{where} cites {p}, which exists but is not tracked by git, "
+                f"so a reader who clones the repository cannot reach it. "
+                f"Either commit it or stop citing it.")
+        elif verbose:
+            print(f"  ok  cited path {p} is tracked ({where})")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--verbose", action="store_true")
@@ -1002,6 +1074,14 @@ def main() -> int:
     check_discussion_margins(args.verbose)
     check_homology_table(supp, args.verbose)
     check_cofactor_coverage(supp, args.verbose)
+    check_cited_paths_are_tracked({
+        "results.tex": tex,
+        "supplementary.tex": supp,
+        "main.tex": ABSTRACT.read_text(),
+        "methods.tex": (ROOT / "paper/sections/methods.tex").read_text(),
+        "discussion.tex": DISCUSSION.read_text(),
+        "introduction.tex": (ROOT / "paper/sections/introduction.tex").read_text(),
+    }, args.verbose)
 
     check_docx_scripts(args.verbose)
 
