@@ -971,6 +971,212 @@ def check_cofactor_coverage(supp: str, verbose: bool) -> None:
         print(f"  ok  S3 full-dataset coverage = {frac:.1f}%")
 
 
+STRATIFICATION = ROOT / "reports/graphec_baseline/support_stratification.json"
+MAGNITUDE = ROOT / "reports/magnitude_ratio/summary.json"
+SCALAR_VS_FULL = ROOT / "reports/scalar_vs_full_forgeas/summary.json"
+ATTENTION_3SEED = ROOT / "reports/attention_standard_gated/multiseed_summary.json"
+REALIGNED = ROOT / "reports/convergent_controlled/withdrawn_pairs_realigned.json"
+DIFFUSION = ROOT / "reports/graphec_baseline/graphec_standard_diffusion.json"
+
+
+def _section(tex: str, label: str) -> str:
+    """Flattened body of the \\section carrying ``label``, to the next \\section.
+
+    Scoping matters more than it looks. A bare substring search over the whole
+    supplementary passes on coincidences: 0.944 is both S13's corrected
+    stratification value and EF+G+FA's AUROC two paragraphs earlier, so
+    corrupting one still finds the other.
+    """
+    anchor = "\\label{" + label + "}"
+    if anchor not in tex:
+        return ""
+    seg = tex[tex.index(anchor):]
+    j = seg.find("\\section{")
+    return _flat(seg[:j] if j > 0 else seg)
+
+
+def _subblock(section: str, marker: str) -> str:
+    """One ``\\textbf{...}`` sub-block of a flattened section body.
+
+    Section-level scoping is still too coarse for S13 and S17, which run several
+    unrelated numeric arguments under one \\section. 0.944 is both S13's
+    corrected stratification value *and* EF+G+FA's AUROC three sentences
+    earlier, so a section-wide search passes on the wrong one. These sections are
+    organised by bold sub-headings; this narrows to the paragraph that actually
+    makes the claim.
+    """
+    i = section.find(marker)
+    if i < 0:
+        return ""
+    rest = section[i + len(marker):]
+    j = rest.find("\\textbf{")
+    return rest[:j] if j > 0 else rest
+
+
+def _has_number(txt: str, num: str) -> bool:
+    """``num`` present as a whole number, so 1.6 does not match inside 1.66."""
+    return re.search(r"(?<![0-9.])" + re.escape(num) + r"(?![0-9])",
+                     txt) is not None
+
+
+def _require(where: str, txt: str, want: str, what: str, verbose: bool) -> None:
+    """Assert ``want`` appears in ``txt`` as a complete number.
+
+    Every caller below computes ``want`` from a committed artifact rather than
+    hardcoding it, so the check re-derives the claim instead of restating it.
+    """
+    global checked
+    checked += 1
+    if not txt:
+        failures.append(f"{where}: section body empty; cannot check {what}")
+    elif not _has_number(txt, want):
+        failures.append(f"{where}: {what} is {want!r} per the artifact; "
+                        f"not found in that section")
+    elif verbose:
+        print(f"  ok  {where} {what} = {want}")
+
+
+def check_prose_numbers(supp: str, methods: str, results: str, verbose: bool) -> None:
+    """Re-derive the prose numbers that only a human had ever compared.
+
+    Round 5 corrected six prose claims and wrote each measurement to reports/,
+    then transcribed the values into LaTeX by hand. The measurements are
+    committed but nothing re-derived the *prose* from them, so a digit
+    transposed between the JSON and the .tex would have survived every check in
+    this file. These close that gap for the numbers that have an artifact.
+    """
+    fsupp, fmeth, fres = _flat(supp), _flat(methods), _flat(results)
+    s_graphec = _section(supp, "sec:supp_graphec")     # S13
+    s_arch = _section(supp, "sec:supp_arch")           # S5
+    s_lessons = _section(supp, "sec:supp_lessons")     # S17
+    s_attn = _section(supp, "sec:supp_attention")      # S15
+    # Tighter still: these sections run several unrelated numeric arguments
+    # under one \\section, so scope to the sub-block that makes each claim.
+    b_strat = _subblock(s_graphec, "Where GraphEC's errors fall.")
+    b_layernorm = _subblock(s_lessons, "LayerNorm before fusion.")
+    b_scalar = _subblock(s_lessons, "Scalar ForgeAS outperforms")
+    b_arhead = _subblock(s_lessons, "AR head is essential")
+
+    # Section S13's GraphEC support stratification, at lambda = 1. The original
+    # numbers reproduced exactly from the *undiffused* predictions while the
+    # section reported lambda = 1 throughout.
+    if STRATIFICATION.exists():
+        s = json.loads(STRATIFICATION.read_text())["results"]["diffused (lambda=1)"]
+        for v in s["acc_L1"]:
+            _require("S13", b_strat, f"{v:.3f}", "stratified acc_L1", verbose)
+        for v in s["exact"]:
+            _require("S13", b_strat, f"{v:.3f}", "stratified exact-match", verbose)
+    else:
+        failures.append(f"{STRATIFICATION.relative_to(ROOT)} missing; "
+                        f"S13's stratification is unbacked")
+
+    # Section S5 / methods: the per-branch magnitudes that replaced "75:1".
+    if MAGNITUDE.exists():
+        m = json.loads(MAGNITUDE.read_text())["means"]
+        _require("S17", b_layernorm, f"{m['esm_l2']:.2f}", "ESM-2 mean L2 norm", verbose)
+        _require("S17", b_layernorm, f"{m['fg_sc_l2']:.3f}", "ForgeAS scalar L2 norm", verbose)
+        _require("S17", b_layernorm, f"{m['fg_sc_absmean']:.3f}", "ForgeAS scalar |mean|", verbose)
+        _require("S17", b_layernorm, f"{m['esm_absmean']:.3f}", "ESM-2 |mean|", verbose)
+        # The two ratios quoted in methods, rounded as the paper writes them.
+        _require("methods", fmeth, f"{m['esm_l2'] / m['fg_sc_l2']:.0f}",
+                 "ESM-2 : ForgeAS-scalar norm ratio", verbose)
+        _require("methods", fmeth, f"{m['fg_emb_l2'] / m['fg_sc_l2']:.0f}",
+                 "ForgeAS emb : scalar norm ratio", verbose)
+        # "75:1" must not come back anywhere.
+        global checked
+        checked += 1
+        if "75:1" in fsupp or "75:1" in fmeth or "75:1" in fres:
+            failures.append("the withdrawn '75:1' magnitude ratio is back in "
+                            "the paper; see reports/magnitude_ratio/")
+        elif verbose:
+            print("  ok  '75:1' absent")
+    else:
+        failures.append(f"{MAGNITUDE.relative_to(ROOT)} missing")
+
+    # Section S17: scalar-vs-full ForgeAS, budget-matched.
+    if SCALAR_VS_FULL.exists():
+        sv = json.loads(SCALAR_VS_FULL.read_text())
+        for r, d in sv["rows"].items():
+            _require("S17", b_scalar, f"{d['acc_L1']:.3f}", f"{r} acc_L1", verbose)
+        for pair in sv["matched_pairs"]:
+            _require("S17", b_scalar, f"{pair['delta_pp']:.1f}",
+                     f"matched delta for {'+'.join(pair['pair'])}", verbose)
+        # The unmatched +9.0 pp comparison must not be quoted as the result.
+        checked += 1
+        bad = f"{sv['paper_quoted']['delta_pp']:.1f}"
+        if _has_number(b_scalar, bad):
+            failures.append(
+                f"S17 quotes the unmatched {bad} pp scalar-vs-full margin; the "
+                f"budget-matched pairs are in reports/scalar_vs_full_forgeas/")
+        elif verbose:
+            print(f"  ok  S17 does not quote the unmatched {bad} pp")
+    else:
+        failures.append(f"{SCALAR_VS_FULL.relative_to(ROOT)} missing")
+
+    # Section S15's withdrawal table: 3-seed attention ranks and x-mean values.
+    if ATTENTION_3SEED.exists():
+        a = json.loads(ATTENTION_3SEED.read_text())["three_seed_mean"]
+        for pos, d in a.items():
+            _require("S15", s_attn, f"{d['rank']:.1f}", f"{pos} rank", verbose)
+            _require("S15", s_attn, f"{d['x_mean']:.2f}", f"{pos} weight/mean", verbose)
+    else:
+        failures.append(f"{ATTENTION_3SEED.relative_to(ROOT)} missing; "
+                        f"S15's withdrawal table is unbacked")
+
+    # Section S15's identity figure must match Table S12's sourced value.
+    if REALIGNED.exists():
+        pair = next((p for p in json.loads(REALIGNED.read_text())["pairs"]
+                     if {p["a"], p["b"]} == {"P05105", "P50717"}), None)
+        if pair is None:
+            failures.append("withdrawn_pairs_realigned.json has no "
+                            "P05105/P50717 pair")
+        else:
+            _require("S15", s_attn, f"{pair['realigned_identity_aligned'] * 100:.1f}",
+                     "P05105-P50717 identity", verbose)
+            _require("S15", s_attn, str(pair["aligned_columns"]),
+                     "aligned columns", verbose)
+            # The unaligned 69.1%/139 pair must not reappear.
+            checked += 1
+            if _has_number(s_attn, "69.1"):
+                failures.append("S15 is back to 69.1% identity; Table S12's "
+                                "sourced value is "
+                                f"{pair['realigned_identity_aligned'] * 100:.1f}%")
+            elif verbose:
+                print("  ok  '69.1' absent")
+
+    # The AR head's two values must both be present and labelled, since the
+    # single-seed and 3-seed figures differ and the paper quotes both.
+    s42_a = load("mechsplit", "ar_baseline")
+    if s42_a is not None:
+        b = load("mechsplit", "baseline_no_forgeas")
+        seed42 = (s42_a[0]["acc_L1"] - b[0]["acc_L1"]) * 100
+        three = (truth("mechsplit", "ar_baseline", "acc_L1")[0]
+                 - truth("mechsplit", "baseline_no_forgeas", "acc_L1")[0]) * 100
+        _require("S17", b_arhead, f"{seed42:.1f}", "AR head delta (seed 42)", verbose)
+        _require("S17", b_arhead, f"{three:.1f}", "AR head delta (3-seed)", verbose)
+
+    # i1: the largest standard deviation over the whole sweep, not just the
+    # cells Tables 1 and 2 print.
+    worst = (0.0, "", "")
+    for split, rows in (("standard", STANDARD_ROWS), ("mechsplit", MECHSPLIT_ROWS)):
+        for row in set(list(rows.values()) + ["gated_baseline"]):
+            for key in ("accuracy", "macro_f1_sklearn", "acc_L1", "acc_L2",
+                        "f1_L1_sklearn", "f1_L2_sklearn"):
+                t = truth(split, row, key)
+                if t and t[1] > worst[0]:
+                    worst = (t[1], f"{split}/{row}", key)
+    if worst[1]:
+        _require("methods", fmeth, f"{worst[0]:.3f}",
+                 f"largest sweep SD ({worst[1]} {worst[2]})", verbose)
+
+    # i5: lambda = 1 maximises accuracy but not AUROC; both values are quoted.
+    if DIFFUSION.exists():
+        by = json.loads(DIFFUSION.read_text())["by_lambda"]
+        for lam in ("0.5", "1"):
+            _require("results", fres, f"{by[lam]['auroc_macro_ovr']:.4f}",
+                     f"GraphEC AUROC at lambda={lam}", verbose)
+
+
 def check_cited_paths_are_tracked(texts: dict[str, str], verbose: bool) -> None:
     """Every reports/ or scripts/ path the paper cites must be in the repository.
 
@@ -1074,6 +1280,8 @@ def main() -> int:
     check_discussion_margins(args.verbose)
     check_homology_table(supp, args.verbose)
     check_cofactor_coverage(supp, args.verbose)
+    check_prose_numbers(supp, (ROOT / "paper/sections/methods.tex").read_text(),
+                        tex, args.verbose)
     check_cited_paths_are_tracked({
         "results.tex": tex,
         "supplementary.tex": supp,
