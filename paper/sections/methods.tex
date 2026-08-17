@@ -83,16 +83,22 @@ equalise the heterogeneous modality magnitudes.
 
 \textbf{Structure stream.} Backbone coordinates are obtained from
 AlphaFold DB~\cite{jumper2021alphafold,varadi2022alphafolddb}, which covers
-99.6\% of our 75{,}028-protein standard (CLEAN) dataset (the 337~training
-proteins without AlphaFold structures are excluded from training; all
-test proteins have structures). For proteins absent from AlphaFold DB,
-ESMFold~\cite{lin2023evolutionary} can be used as a drop-in
-replacement---it predicts structures from sequence alone without MSA
-and produces coordinates in the same format. We validated this by
-generating ESMFold structures for all 541~test proteins during the
-GraphEC comparison (Section~\ref{sec:main_results}) and confirmed
-that GearNet performs comparably on ESMFold-predicted and
-AlphaFold-predicted structures.
+98.2\% of our 75{,}028-protein standard (CLEAN) dataset (73{,}646 proteins).
+The remaining 1{,}382 are predicted with ESMFold~\cite{lin2023evolutionary},
+which infers structures from sequence alone without an MSA and emits
+coordinates in the same format; after this backfill 99.6\% of the dataset
+carries a structure, and the 337~training proteins still lacking a complete
+feature set are dropped at load time.
+Structure provenance is \emph{not} uniform across the test partitions. All
+541~standard-split test proteins have coordinates, but 154 of them---the
+entire 149-protein Price set and 5~NEW-392 proteins---are ESMFold predictions
+rather than AlphaFold models, so 28.5\% of the standard test set is evaluated
+on predicted structure. Those same 149~Price proteins also carry an
+identically-zero cofactor descriptor (Section~\ref{sec:supp_alphafill}), which
+means a quarter of that test set exercises two of the four modalities in a
+degraded state. We report the standard split partitioned by provenance in
+Supplementary Section~\ref{sec:supp_provenance}; the pooled Table~1 numbers
+average over both regimes.
 Backbone coordinates $\mathbf{X} \in \mathbb{R}^{L \times 5 \times 3}$
 (five backbone atoms per residue) are flattened to $\mathbb{R}^{L \times 15}$,
 linearly projected to $d$, and passed through a
@@ -119,7 +125,8 @@ $\mathbf{F}^{\text{sc}} \in \mathbb{R}^{L \times 2}$ (calibrated catalytic
 probability and uncertainty) and the 128-d embedding
 $\mathbf{F}^{\text{emb}} \in \mathbb{R}^{L \times 128}$. Each is projected
 by a \emph{separate} linear map and the two are summed before LayerNorm,
-avoiding the ${\sim}$75:1 magnitude ratio that a single shared projection
+avoiding the ${\sim}$19:1 magnitude ratio between the unit-normalised 128-d
+embedding and the two scalars that a single shared projection
 would impose:
 \begin{equation}
   \mathbf{H}_a = \text{LN}\bigl(\mathbf{F}^{\text{sc}}\mathbf{W}_{\text{sc}}^\top + \mathbf{F}^{\text{emb}}\mathbf{W}_{\text{emb}}^\top\bigr) \in \mathbb{R}^{L \times d}
@@ -183,7 +190,7 @@ dimensions. A geometric GNN (3-layer GATConv) operates on the protein
 graph with 28-dimensional edge features (16~RBF distance bins +
 4~quaternion local-frame orientations + 8~sequence-separation bins).
 Dual cross-attention layers fuse the sequence and structure
-representations. Four prediction heads are trained jointly:
+representations. Three prediction heads are trained jointly:
 \begin{align}
   \mathcal{L}_{\text{cat}} &= \text{BCE}(\hat{y}_i, y_i)
     & \text{(catalytic residue)} \label{eq:bce} \\
@@ -193,8 +200,9 @@ representations. Four prediction heads are trained jointly:
   \mathcal{L}_{\text{mlm}} &= -\sum_j \log p(x_j \mid \mathbf{x}_{\setminus j})
     & \text{(MLM reg.)} \label{eq:mlm}
 \end{align}
-The fourth head uses MC-dropout ($p{=}0.1$, 20 forward passes) for
-per-residue uncertainty $\sigma_i$.
+Per-residue uncertainty $\sigma_i$ is not a fourth trained head: it is
+obtained at extraction time by MC-dropout ($p{=}0.1$, 20 forward passes) over
+the network above.
 
 \textbf{Output features.} For each residue $i$:
 \begin{equation}
@@ -268,8 +276,10 @@ precision causes silent NaN with focal loss on $>$1{,}000 classes.
 Optimisation uses AdamW ($\beta_1 {=} 0.9$, $\beta_2 {=} 0.999$,
 weight decay ${=} 1{\times}10^{-4}$) with a cosine learning-rate schedule
 (peak LR ${=} 1{\times}10^{-4}$, 500-step linear warmup, up to 30 epochs---
-50 for the autoregressive and gated-fusion configurations---with early
-stopping (patience 5, or 8 for the 50-epoch runs). Batch size is 16 with
+50 for the configurations carrying the autoregressive head---with early
+stopping (patience 5, or 8 for the 50-epoch runs). The gated-fusion rows
+without the AR head train under the 30-epoch, patience-5 budget; see the
+caveat in Table~\ref{tab:ablation}. Batch size is 16 with
 gradient accumulation over 4 steps (effective batch size 64) on 1$\times$
 NVIDIA A100 40GB. The canonical run and ForgeAS pretraining use
 seed~42; all main-table results are averaged over seeds 42, 43, and 44
@@ -278,7 +288,8 @@ seed~42; all main-table results are averaged over seeds 42, 43, and 44
 Several non-obvious design choices were critical for performance;
 we document them in Supplementary Section~\ref{sec:supp_lessons} for
 reproducibility, including why LayerNorm before fusion is essential
-(75:1 magnitude ratio between modalities), why scalar ForgeAS
+(ESM-2 residue vectors carry ${\sim}$10$\times$ the norm of the ForgeAS
+embedding branch and ${\sim}$184$\times$ that of its scalars), why scalar ForgeAS
 outperforms full embeddings on MechSplit (the 128-d active-site embeddings
 overfit to training classes), and why mixed-precision training must be
 avoided with focal loss on $>$1{,}000 classes.
@@ -302,14 +313,25 @@ All main-table results are reported as mean$\pm$std over three seeds
 (42, 43, 44); the full ablation sweep (single-seed, seed 42) across all
 rows is in Supplementary Tables~\ref{tab:supp_sweep_standard}
 and~\ref{tab:supp_sweep_mechsplit}.
-Standard deviations are ${\leq}0.06$ across all metrics and configurations
-(largest: $0.057$ on f1$_{\text{L1}}$ for EF\,+\,G\,+\,FA on MechSplit). We
+Standard deviations are ${\leq}0.06$ across every cell reported in
+Tables~\ref{tab:standard} and~\ref{tab:mechsplit}
+(largest: $0.057$ on f1$_{\text{L1}}$ for EF\,+\,G\,+\,FA on MechSplit);
+over the full sweep the largest is $0.068$, on f1$_{\text{L2}}$ for the
+standard-split gated baseline. We
 focus on consistent patterns across multiple ablation rows and both
 evaluation splits rather than individual point estimates.
 
 \textbf{How the reported configurations were chosen, and what that costs.}
 The ablation sweep evaluated 17 configurations on the standard split and 19 on
-MechSplit, and the variants we report in Tables~\ref{tab:standard}
+MechSplit. Two of the 19 standard-split run directories are excluded from that
+count: \texttt{edl\_baseline}, which records \texttt{skipped: true} with zero
+evaluated samples, and \texttt{diffusion\_forgeas}, a post-hoc label-diffusion
+pass over another row's predictions rather than a distinct trained
+configuration. The latter is omitted from Supplementary
+Table~\ref{tab:supp_sweep_standard} but appears in
+Table~\ref{tab:supp_sweep_mechsplit} as ``diffusion $+$ FA''; the two tables
+therefore count differently. Its accuracy (0.482) does not change any bolded
+entry. The variants we report in Tables~\ref{tab:standard}
 and~\ref{tab:mechsplit} are those that performed best \emph{on the test set};
 the best configuration differs between the two benchmarks. The baselines had no
 comparable freedom --- CLEAN was retrained once per split with its published

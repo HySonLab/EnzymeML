@@ -127,27 +127,33 @@ partitions:
   \centering
   \caption{\textbf{AlphaFill cofactor coverage by dataset partition.}
   Fraction of proteins with at least one transplanted cofactor descriptor,
-  measured directly from the processed data.}
+  measured directly from the processed data. Coverage is uniform across every
+  partition \emph{except} the standard split's 541-protein test set, where it
+  is little better than a coin flip: all 149~Price proteins carry an
+  identically-zero descriptor, as do 112 of the 392~NEW-392 proteins.}
   \label{tab:supp_alphafill}
   \begin{tabular}{lc}
     \toprule
     Partition & Coverage (\%) \\
     \midrule
-    Full dataset             & 91.5 \\
-    MechSplit training split & 92.9 \\
-    Standard training split  & 91.8 \\
-    Test proteins            & 92.4 \\
-    \midrule
-    Overall                  & ${\sim}$92 \\
+    Full dataset                    & 91.5 \\
+    MechSplit training split        & 92.9 \\
+    Standard training split         & 91.8 \\
+    MechSplit test split (6{,}309)  & 92.4 \\
+    \textbf{Standard test split (541)} & \textbf{51.8} \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-For the ${\sim}$8\% of proteins without AlphaFill cofactors, we use a
+For proteins without AlphaFill cofactors we use a
 learned ``no-cofactor'' embedding, which prevents the model from treating
 cofactor absence as a negative signal. Modality dropout ($p = 0.15$) is
 applied separately to the ForgeAS active-site branch
-(Section~\ref{sec:supp_lessons}).
+(Section~\ref{sec:supp_lessons}). That fallback carries ${\sim}$8\% of the
+training data but 48.2\% of the standard test set, so the standard-split
+results in main-text Table~1 lean on it far more heavily than the
+training-side coverage suggests; Section~\ref{sec:supp_provenance} partitions
+those results accordingly.
 
 % =====================================================================
 \section{Cofactor descriptor details}
@@ -220,7 +226,7 @@ blocks. There is no max-pooling and no multi-hot encoding at any level.
   \end{tabular}
 \end{table}
 
-\textbf{Activation functions:} GELU throughout; a softmax over branches
+\textbf{Activation functions:} ReLU throughout; a softmax over branches
 gates the fusion module, and a sigmoid activates the ForgeAS catalytic
 probability head.
 
@@ -275,11 +281,39 @@ repository at \texttt{reports/per\_ec\_breakdown/}.
 \label{sec:supp_convergence}
 % =====================================================================
 
-Baseline configurations train for up to 30 epochs (early stopping,
-patience 5); the autoregressive and gated-fusion variants train for up to
-50 epochs (patience 8) to allow the AR head to converge. Validation loss
+Configurations carrying the autoregressive head train for up to 50 epochs
+(early stopping, patience 8) to allow the AR head to converge; this holds for
+all 22 AR runs. The non-AR rows are \emph{not} uniform: of the 18 non-AR runs,
+11 were configured at 30 epochs (patience 5), six at 50 (patience 5) --- all
+six standard-split seed-43 and seed-44 runs --- and one, the MechSplit
+seed-42 concat baseline, at 60 (patience 5). Every configured ceiling and the
+last epoch each run actually reached are tabulated in
+\texttt{reports/epoch\_budget/}. Validation loss
 plateaus are consistent across runs, confirming training stability. Training and validation curves
 are available in the code repository.
+
+One consequence is that the standard-split rows in main-text Table~1 average
+across two budgets: each non-AR row ran at
+30/5 for seed~42 and 50/5 for seeds~43 and~44, and one of those
+(\texttt{baseline\_no\_forgeas}, seed~43) reached its 50-epoch ceiling, so the
+additional budget was used rather than merely offered. We report the rows as
+run; the affected comparisons are the non-AR standard-split rows, and the
+MechSplit ablation deltas in main-text Table~3 are unaffected because
+they are computed from MechSplit runs only.
+
+\textbf{The budget is not matched across the \mbox{$+$AR}-versus-baseline
+pair} in main-text Table~3. On MechSplit the AR rows ran 50, 38 and
+37~epochs across seeds 42--44---the seed-42 run reaching the 50-epoch
+ceiling---whereas the concat baseline stopped at 35, 24 and 22~epochs under a
+60-epoch ceiling at seed~42 and a 30-epoch ceiling at seeds~43 and~44. The AR
+rows therefore received, and used, training budget the baseline did not, so the
+AR contribution in
+main-text Table~3 confounds the head with the schedule and should be
+read as an upper bound on the head's own effect. Of the other three row pairs
+in that table, two are budget-matched: $+$AR$+$FA versus $+$AR at 50/8, and
+$+$G$+$FA versus $+$G at 30/5. The third, $+$G versus baseline, is
+\emph{not} matched at seed~42, where the baseline ran under a 60-epoch ceiling
+against $+$G's 30; it is matched at 30/5 for seeds~43 and~44.
 
 % =====================================================================
 \section{Train--test homology in each split}
@@ -337,6 +371,83 @@ as an isolated test of mechanism generalisation, and we do not attribute the
 drop to mechanism novelty alone. Disentangling the three would require a
 homology-matched control split at fixed training-set size, which we leave to
 future work.
+
+% =====================================================================
+\section{The standard test set is not homogeneous}
+\label{sec:supp_provenance}
+% =====================================================================
+
+The 541-protein standard test set is the union of two sources that differ in
+precisely the inputs EnzymeForge consumes. Of the 392 NEW-392 proteins, 387
+carry AlphaFold models and 280 carry a non-zero AlphaFill cofactor descriptor.
+Of the 149 Price proteins, \emph{none} carries either: all 149 are ESMFold
+predictions with an identically-zero cofactor block. A quarter of the test set
+therefore exercises two of the four modalities in a degraded state, and
+main-text Table~1 averages over both regimes. Table~\ref{tab:supp_provenance}
+separates them, rescoring the saved per-protein predictions with the same
+metric implementation used in the main text
+(\texttt{scripts/analysis\_test\_subset\_sensitivity.py} $\rightarrow$
+\texttt{reports/test\_subset\_sensitivity/}).
+
+\begin{table}[!ht]
+  \centering
+  \caption{\textbf{Standard split partitioned by input provenance.}
+  EnzymeForge rows are mean$\pm$std over seeds 42/43/44; CLEAN is a single run.
+  Macro F1 averages over $y_{\text{true}} \cup y_{\text{pred}}$, as in
+  main-text Table~1. The pooled column reproduces
+  main-text Table~1 exactly.}
+  \label{tab:supp_provenance}
+  \footnotesize
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{llcccc}
+    \toprule
+    Subset & Model & Acc & mF1 & acc$_{\text{L1}}$ & f1$_{\text{L1}}$ \\
+    \midrule
+    \multirow{5}{*}{\shortstack[l]{NEW-392\\(AlphaFold\\$+$ cofactors)}}
+      & CLEAN            & .526 & .388 & .957 & .935 \\
+      & EF baseline      & .538$\pm$.009 & .372$\pm$.007 & .959$\pm$.016 & .942$\pm$.033 \\
+      & EF $+$ G $+$ FA  & .563$\pm$.017 & .397$\pm$.010 & .968$\pm$.014 & .969$\pm$.009 \\
+      & EF $+$ G $+$ AR  & .563$\pm$.010 & \textbf{.403}$\pm$.013 & .972$\pm$.004 & .967$\pm$.017 \\
+      & EF $+$ G $+$ AR $+$ FA & \textbf{.565}$\pm$.008 & .402$\pm$.006 & \textbf{.979}$\pm$.006 & \textbf{.980}$\pm$.008 \\
+    \midrule
+    \multirow{5}{*}{\shortstack[l]{Price-149\\(ESMFold\\$+$ zero cof.)}}
+      & CLEAN            & \textbf{.396} & \textbf{.197} & .933 & .937 \\
+      & EF baseline      & .275$\pm$.024 & .142$\pm$.018 & .852$\pm$.018 & .839$\pm$.015 \\
+      & EF $+$ G $+$ FA  & .345$\pm$.046 & .180$\pm$.016 & .895$\pm$.032 & .828$\pm$.111 \\
+      & EF $+$ G $+$ AR  & .349$\pm$.036 & .183$\pm$.009 & .946$\pm$.012 & .949$\pm$.015 \\
+      & EF $+$ G $+$ AR $+$ FA & .369$\pm$.034 & .186$\pm$.017 & \textbf{.955}$\pm$.010 & \textbf{.952}$\pm$.018 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\noindent
+\textbf{The pooled parity with CLEAN is an average of a win and a loss.} On
+NEW-392 the full model leads CLEAN on all four metrics ($+$3.9\,pp accuracy,
+$+$1.4\,pp macro F1, $+$2.2\,pp acc$_{\text{L1}}$, $+$4.5\,pp
+f1$_{\text{L1}}$). On Price-149 it \emph{trails} CLEAN on both flat metrics
+($-$2.7\,pp accuracy, $-$1.1\,pp macro F1) while retaining its hierarchical
+lead ($+$2.2 and $+$1.4\,pp). The $+$2.1\,pp pooled accuracy margin reported in
+main-text Table~1 is the weighted mean of these two, which is a further
+reason---beyond the significance tests in
+Section~\ref{sec:supp_significance}---not to read it as an in-distribution
+advantage.
+
+\noindent
+\textbf{What this does and does not establish.} Price-149 differs from NEW-392
+in more than input provenance: it is a different data source, drawn from
+experimentally characterised enzymes, and is intrinsically harder. CLEAN, which
+uses sequence alone and is indifferent to both structure and cofactors, still
+drops 13.0\,pp in accuracy between the two subsets, so a large part of the gap
+is task difficulty rather than degraded inputs. What the partition does show is
+a \emph{differential}: every EnzymeForge variant loses substantially more than
+CLEAN over the same shift---$-$26.3\,pp for the baseline, $-$21.8 and
+$-$21.4\,pp for the gated variants, and $-$19.6\,pp for the full model, i.e.\
+between 1.51 and 2.03 times CLEAN's drop. That ordering is consistent with the
+multimodal streams contributing where they are populated and costing accuracy
+where they are not, and it is the reason the AR head---whose benefit is
+hierarchical and modality-independent---narrows the gap most. We cannot
+separate the two explanations with the present test sets; doing so requires a
+provenance-matched split, which we leave to future work.
 
 % =====================================================================
 \section{Full ablation sweep}
@@ -571,9 +682,14 @@ this test set is not matched to it. Its accuracy tracks that support almost
 monotonically: stratifying the 541 test proteins by how often their true EC
 occurs in GraphEC's 74{,}487-protein training file gives
 acc$_{\text{L1}}$\,=\,0.524 for the 21 proteins whose EC is absent
-altogether, 0.579 for the 197 seen one to four times, 0.852 for the 216 seen
-five to nineteen times, and 0.897 for the 107 seen at least twenty times
-(exact-match accuracy 0.000, 0.076, 0.431 and 0.607 respectively). Two
+altogether, 0.645 for the 197 seen one to four times, 0.907 for the 216 seen
+five to nineteen times, and 0.944 for the 107 seen at least twenty times
+(exact-match accuracy 0.000, 0.102, 0.468 and 0.720 respectively; all at
+$\lambda = 1$, matching the rest of this section, from
+\texttt{reports/graphec\_baseline/support\_stratification.json}). Diffusion
+lifts every bucket that has any training support at all but leaves the
+absent-EC bucket unchanged at 0.524, which is the coverage limit this
+paragraph describes. Two
 fifths of the test set therefore falls in classes GraphEC saw at most four
 times. No test protein appears in its training file, so this is coverage,
 not leakage. A discriminative 5{,}106-way classifier cannot learn a class
@@ -786,49 +902,52 @@ qualify, so the threshold carries little information on its own. Reproduced by
 \texttt{reports/convergent\_controlled/summary.json}.
 
 % =====================================================================
-\section{Attention pooling on catalytic residues}
+\section{Attention pooling does not preferentially weight catalytic residues}
 \label{sec:supp_attention}
 % =====================================================================
 
-To assess whether EnzymeForge attends to catalytically relevant residues,
-we extracted per-residue attention pooling weights from the gated +
-ForgeAS model for two lysozymes, P05105 and P50717 (both EC~3.2.1.17).
-Figure~\ref{fig:supp_attn} shows the attention profile along each
-sequence, with known M-CSA catalytic residue positions marked.
+An earlier version of this manuscript reported that attention pooling
+concentrates on catalytically relevant residues, illustrated with per-residue
+weights for two lysozymes, P05105 and P50717 (both EC~3.2.1.17), whose M-CSA
+catalytic positions were said to coincide with attention peaks. That claim has
+been withdrawn: it does not survive either a provenance check or a multi-seed
+re-measurement.
 
-In P05105, attention peaks at positions 50 and 68 (Glu35 and Asp52, the
-canonical catalytic dyad); in P50717 it peaks near the corresponding
-catalytic glutamate. The attention-pooling mechanism therefore focuses on
-function-relevant residues, providing an interpretable basis for
-EnzymeForge's predictions. We note that these two proteins are homologues
-(69.1\% Smith--Waterman identity over 139 aligned residues, both c-type
-lysozymes); an earlier version of this manuscript described them as a
-convergent c-type/g-type pair at $<$6\% identity, which was incorrect
-(Section~\ref{sec:supp_convergent}). This figure should therefore be read
-as an interpretability illustration on a single enzyme family, not as
-evidence of transfer across unrelated folds.
+The figure was generated from a MechSplit checkpoint that predicts
+EC~3.2.1.132 for both proteins --- correct to the third level, wrong at the
+fourth --- so the illustration rested on two mispredictions. Re-extracting on
+the standard-split gated\,+\,ForgeAS model named in the original text, which
+predicts EC~3.2.1.17 correctly for both, removes the effect. Over seeds
+42--44, ranking all residues by attention weight and normalising by each
+protein's mean weight, the annotated catalytic residues are not peaks:
 
-\begin{figure}[!ht]
-  \centering
-  \begin{subfigure}[b]{\linewidth}
-    \centering
-    \includegraphics[width=\linewidth]{attn_P05105.pdf}
-    \caption{P05105 (c-type lysozyme, 139~aa). Catalytic
-    residues at positions 50 and 68 (arrows) coincide with attention
-    peaks.}
-  \end{subfigure}
-  \vspace{0.3cm}
-  \begin{subfigure}[b]{\linewidth}
-    \centering
-    \includegraphics[width=\linewidth]{attn_P50717.pdf}
-    \caption{P50717 (c-type lysozyme, 142~aa; 69.1\% identity to
-    P05105). Attention concentrates on the catalytic glutamate region.}
-  \end{subfigure}
-  \caption{\textbf{Attention pooling weights for two lysozymes
-  (EC~3.2.1.17).} Per-residue attention weights from the gated + ForgeAS
-  model. Known catalytic residues are marked.}
-  \label{fig:supp_attn}
-\end{figure}
+\begin{center}
+\small
+\begin{tabular}{llrr}
+\toprule
+Protein & Residue & Rank & Weight\,/\,mean \\
+\midrule
+P05105 (139~aa) & 50 & $79.7 \pm 5.7$  & $0.20 \pm 0.07$ \\
+P05105 (139~aa) & 68 & $40.7 \pm 8.5$  & $1.02 \pm 0.39$ \\
+P50717 (142~aa) & 52 & $65.7 \pm 4.6$  & $0.39 \pm 0.10$ \\
+P50717 (142~aa) & 70 & $39.0 \pm 13.9$ & $1.24 \pm 0.71$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Two of the four residues carry well below average attention, and the other two
+are indistinguishable from the protein mean --- both intervals span 1.0. The
+single seed that made the effect look real (seed~42, at $1.47\times$ and
+$2.03\times$) is not reproduced by seeds~43 and~44 ($0.88$ and $0.73$;
+$1.02$ and $0.66$). We therefore make no interpretability claim for the
+attention-pooling weights. The two proteins are also homologues (68.6\%
+Smith--Waterman identity over 137 aligned columns, both c-type lysozymes), not
+the convergent c-type/g-type pair an earlier version described
+(Section~\ref{sec:supp_convergent}), so they could not have supported a
+cross-fold transfer claim either.
+
+Reproduced by \texttt{scripts/analysis\_attention.py} $\rightarrow$
+\texttt{reports/attention\_standard\_gated/multiseed\_summary.json}.
 
 % =====================================================================
 \section{Per-EC-L1 heatmap}
@@ -857,11 +976,19 @@ building multimodal protein models.
 
 \textbf{LayerNorm before fusion.}
 The four modality branches produce representations with heterogeneous
-scales: ForgeAS outputs calibrated probabilities in $[0, 1]$ while
-ESM-2 embeddings have magnitudes ${\sim}0.1$. Without per-branch
-LayerNorm before concatenation, we observed a 75:1 magnitude ratio that
-caused the fusion MLP to ignore the smaller-magnitude branches entirely.
-Adding LayerNorm resolved this and improved macro F1 by $+$3\,pp.
+scales. On the shipped features, ESM-2 residue vectors have mean $L_2$ norm
+9.83 while the ForgeAS 128-d embedding is exactly unit-normalised per residue
+and the two ForgeAS scalars (catalytic probability and uncertainty) have mean
+$L_2$ norm 0.053 --- so ForgeAS is the \emph{smaller}-magnitude branch, by
+about 10:1 against ESM-2 for the embedding and 184:1 for the scalars. The
+$[0, 1]$ range of a calibrated probability is a range, not a typical value:
+most residues are non-catalytic, so the scalars average 0.034 per element
+against ESM-2's 0.154. Without per-branch
+LayerNorm before concatenation, this spread caused the fusion MLP to ignore
+the smaller-magnitude branches entirely.
+Adding LayerNorm resolved this and improved macro F1 by $+$3\,pp. Measured
+per-branch magnitudes over 200 sampled proteins are in
+\texttt{reports/magnitude\_ratio/}.
 
 \textbf{Modality dropout on the active-site branch ($p{=}0.15$).}
 During training we randomly zero the ForgeAS active-site branch per sample
@@ -874,8 +1001,15 @@ absence as a negative signal (``no cofactor means hydrolase'').
 
 \textbf{Scalar ForgeAS outperforms full embeddings on MechSplit.}
 On MechSplit, ForgeAS scalar features (probability $+$ uncertainty,
-2 dimensions) outperform the full 130-d features
-(acc$_{\text{L1}}$ 0.484 vs.\ 0.394). We attribute this to the 128-d
+2 dimensions) outperform the full 130-d features at both settings of the
+autoregressive head, though by less than a naive comparison suggests: with the
+AR head on, acc$_{\text{L1}}$ 0.484 versus 0.467 ($+$1.6\,pp); with it off,
+0.437 versus 0.394 ($+$4.3\,pp). Both pairs are also matched on training budget
+(50/8 and 30/5 respectively). Comparing 0.484 against 0.394 across the two
+settings, as an earlier version of this section did, bundles the scalar-versus-full
+contrast with the AR head's own $+$5.8\,pp and overstates it two- to
+five-fold (\texttt{reports/scalar\_vs\_full\_forgeas/}). We attribute the
+remaining effect to the 128-d
 active-site embeddings overfitting to training EC classes: they
 cluster same-EC proteins tightly, but when test ECs are absent from
 training, the clusters provide no useful signal. The scalar probability
@@ -885,7 +1019,9 @@ EC-specific similarity.
 
 \textbf{AR head is essential for MechSplit.}
 The autoregressive EC head provides the single largest improvement on
-MechSplit ($+$7.3\,pp at L1) because it enables hierarchical fallback:
+MechSplit ($+$7.3\,pp at L1 for the seed-42 sweep run; $+$5.8\,pp as the
+3-seed mean over seeds 42--44, which is the figure quoted in the main text)
+because it enables hierarchical fallback:
 even if the model cannot predict the exact 4-digit EC, it can still
 correctly predict that a protein is an oxidoreductase (L1) or a
 dehydrogenase (L2). The flat classifier treats all 5{,}106 classes as
@@ -895,6 +1031,6 @@ independent and cannot recover from a wrong full-EC prediction.
 Mixed-precision training (AMP) causes silent NaN in focal loss when the
 number of classes exceeds ${\sim}$1{,}000. The $(1 - p)^\gamma$ term
 underflows in float16 for rare classes with $p \approx 1$. We use
-float32 throughout and clamp logits to $[-50, 50]$ before softmax.
+float32 throughout and clamp logits to $[-30, 30]$ before softmax.
 
 \end{document}

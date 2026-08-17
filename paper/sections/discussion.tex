@@ -18,9 +18,11 @@ splits: relative to the no-ForgeAS baseline it adds $+$4.2\,pp
 acc$_{\text{L1}}$ and $+$3.9\,pp acc$_{\text{L2}}$ on MechSplit
 (Table~\ref{tab:ablation}) and $+$3.5\,pp accuracy, $+$3.0\,pp
 acc$_{\text{L2}}$ on the standard split, both 3-seed means over seeds 42--44.
-These margins are between 1.1 and 2.3 pooled standard deviations, so we read
-them as consistent trends rather than established effects; per-run values for
-every configuration are in \texttt{reports/ground\_truth/}. Gated fusion is
+These margins are between 1.35 and 1.66 pooled standard deviations
+($\sqrt{(s_1^2 + s_2^2)/2}$ over the two rows' 3-seed standard deviations), so
+we read them as consistent trends rather than established effects; per-run
+values for every configuration are in \texttt{reports/ground\_truth/} and the
+margin-to-noise ratios in \texttt{reports/pooled\_sd\_margins/}. Gated fusion is
 nonetheless not part of the best-performing MechSplit configuration.
 
 % --- Paragraph 2: Implications for the field ---
@@ -41,11 +43,18 @@ MechSplit-like conditions.
 
 % --- Paragraph 3: Limitations ---
 Several limitations should be noted.
-(i)~AlphaFill coverage is approximately 92\% of our dataset; for the
-remaining ${\sim}$8\%, we rely on a learned ``no-cofactor'' embedding and modality
-dropout ($p = 0.15$) to prevent the model from over-relying on cofactor
-presence. Future versions could incorporate predicted cofactor binding from
-docking or molecular dynamics.
+(i)~AlphaFill coverage is approximately 92\% of our dataset overall, but it is
+not uniform where it matters most: only 51.8\% of the 541 standard-split test
+proteins carry a cofactor descriptor, and all 149 Price proteins carry none.
+Those same 149 are evaluated on ESMFold rather than AlphaFold structures. Our
+standard-split results therefore rest on a test set a quarter of which
+exercises two of the four modalities in a degraded state, and the learned
+``no-cofactor'' embedding plus modality dropout ($p = 0.15$) carry
+correspondingly more weight there than the training-side coverage implies
+(Supplementary Sections~\ref{sec:supp_alphafill}
+and~\ref{sec:supp_provenance}). Future versions could incorporate predicted
+cofactor binding from docking or molecular dynamics, and evaluate on test sets
+with matched structural provenance.
 (ii)~MechSplit is built from M-CSA, which covers 1{,}003 entries across
 874~EC classes, expanded to 34{,}644 CLEAN entries whose mechanism-disjoint
 partition yields 293~test EC classes.

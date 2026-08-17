@@ -3,6 +3,16 @@
 For each protein, reads <id>_attention.json (pool_attn: per-residue attention
 weights; catalytic_positions: M-CSA catalytic residue indices) and plots the
 attention profile with catalytic residues marked. One vector PDF per protein.
+
+WITHDRAWN --- this script's output is no longer used by the paper. Figure S2 and
+Supplementary Section S15 were withdrawn: the attention-pooling interpretability
+claim does not hold. Note in particular that SRC_DIR below points at
+reports/attention_analysis_mechsplit/, whose checkpoint predicts EC 3.2.1.132
+for both proteins rather than the correct 3.2.1.17, and that the apparent
+catalytic peak came from seed 42 alone. See
+reports/attention_standard_gated/multiseed_summary.json for the 3-seed
+measurement on a correctly-predicting checkpoint. Do not regenerate these
+figures for the paper without re-reading that section.
 """
 from __future__ import annotations
 

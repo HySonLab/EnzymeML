@@ -100,9 +100,11 @@ print("main: tables 1-3 refreshed; Fig 2/3 embedded (Fig 1 preserved).")
 # ════════════════════════════════════════════════════════════════════
 s = docx.Document("EnzymeForge_Supplementary_revised.docx")
 fill_placeholder(s.tables[3],  "figures/detailed_architecture_for_docx.png", 17)  # S1
-fill_placeholder(s.tables[8],  "figures/attn_P05105.png", 11)                     # S2a
-fill_placeholder(s.tables[9],  "figures/attn_P50717.png", 11)                     # S2b
 fill_placeholder(s.tables[10], "figures/mechsplit_l1_heatmap.png", 13)            # S3
+# S2a/S2b (figures/attn_P05105.png, figures/attn_P50717.png, "Attention pooling
+# weights for two lysozymes") are NOT embedded: the attention-pooling
+# interpretability claim has been withdrawn and Figure S2 was removed from
+# supplementary.tex. Do not reinstate them.
 # S4 (figures/scatter_3_2_1_17.png, "Convergent evolution in lysozyme") is
 # NOT embedded: the convergent-evolution claim has been withdrawn and the
 # figure was removed from supplementary.tex. Do not reinstate it.

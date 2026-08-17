@@ -15,7 +15,10 @@ cd "$(dirname "$0")/.."
 
 # Plot figures: rasterize the vector PDFs at 300 dpi (trim is safe for these —
 # they are saved with a tight bbox and a white margin).
-for f in clean_collapse improvement_waterfall attn_P05105 attn_P50717 \
+# attn_P05105 / attn_P50717 are NOT rasterized: the attention-pooling
+# interpretability claim has been withdrawn and Figure S2 was removed from
+# supplementary.tex. Do not reinstate them.
+for f in clean_collapse improvement_waterfall \
          mechsplit_l1_heatmap scatter_3_2_1_17; do
   pdftoppm -png -r 300 -singlefile "figures/${f}.pdf" /tmp/_fig_raw
   convert /tmp/_fig_raw.png -trim +repage "figures/${f}.png"

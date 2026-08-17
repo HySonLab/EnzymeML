@@ -49,7 +49,7 @@ test share EC labels. We note that MechSplit removes train--test homology
 along with mechanism overlap---10.0\% of its test proteins have a full-length
 training homolog, against 83.2\% on the standard split---so this drop measures
 out-of-distribution difficulty broadly rather than mechanism novelty in
-isolation (Supplementary Section~S6).
+isolation (Supplementary Section~\ref{sec:supp_seqid}).
 
 \begin{figure}[htbp]
   \centering
@@ -150,6 +150,20 @@ defensible reading of Table~\ref{tab:standard} is that EF matches CLEAN on the
 standard split, and that EF's advantage appears under distribution shift
 (Table~\ref{tab:mechsplit}).
 
+That pooled parity also conceals a split within the test set. Its two sources
+differ in exactly the inputs EF consumes: all 149~Price proteins carry ESMFold
+structures and an identically-zero cofactor descriptor, whereas 387 of the
+392~NEW-392 proteins carry AlphaFold models and 280 carry measured cofactors.
+Scored separately, EF\,+\,G\,+\,AR\,+\,FA leads CLEAN on all four metrics on
+NEW-392 ($+$3.9\,pp accuracy) and trails it on the flat metrics on Price-149
+($-$2.7\,pp accuracy), while keeping its hierarchical lead on both. Every EF
+variant loses between 1.51 and 2.03 times more accuracy than sequence-only
+CLEAN across that shift, the widest being the baseline.
+Because Price-149 is also intrinsically harder, this does not isolate
+the effect of the degraded modalities, but it does show that the single pooled
+margin averages two different regimes (Supplementary
+Section~\ref{sec:supp_provenance}).
+
 On macro F1 the two are likewise close: the best EF variant reaches 0.331
 (EF\,+\,G\,+\,AR) against CLEAN's 0.332. AUROC is
 likewise even, and GraphEC in fact attains the highest value (0.950), above
@@ -190,7 +204,9 @@ retrained on identical data, is the more informative one.
   recovered by re-evaluating the saved checkpoints, which reproduce their
   logged accuracy and macro F1 exactly. Each method is run through its own
   complete inference pipeline: CLEAN with MaxSep and its GMM, GraphEC with its
-  label diffusion ($\lambda = 1$, the setting most favourable to it).
+  label diffusion ($\lambda = 1$, which maximises its accuracy, macro F1 and
+  acc$_{\text{L1}}$; its AUROC is marginally higher at $\lambda = 0.5$,
+  $0.9504$ against $0.9502$).
   $^\ast$Our GraphEC reproduction substantially underperforms the published
   model and we cannot account for the difference; these values are a lower
   bound on GraphEC and should not be read as its capability
@@ -241,7 +257,8 @@ mechanism-disjoint split without EC leakage. Our attempt to retrain it instead
 did not produce a usable comparison: in that run GraphEC's structural features
 were generated for only 627 of 28{,}335 training and 168 of 6{,}309 test
 proteins (2.3\% overall), so the resulting model is undertrained rather than
-merely evaluated on a subset. We report it in Supplementary Section~S11 for
+merely evaluated on a subset. We report it in Supplementary
+Section~\ref{sec:supp_graphec} for
 completeness and draw no comparative conclusion from it.
 
 \begin{table}[htbp]
@@ -300,8 +317,14 @@ ForgeAS feature on hierarchical accuracy is within seed-to-seed noise.
 \begin{table}[htbp]
   \centering
   \caption{\textbf{Component isolation on MechSplit.} Each row pair
-  varies exactly one factor. $\Delta$ reports change in hierarchical
-  accuracy (pp), computed from 3-seed (42, 43, 44) mean accuracies.}
+  varies one architectural factor. $\Delta$ reports change in hierarchical
+  accuracy (pp), computed from 3-seed (42, 43, 44) mean accuracies.
+  The $+$AR-versus-baseline pair is \emph{not} matched on training budget: the
+  AR rows train for up to 50 epochs (patience 8) and used 37--50 of them,
+  whereas the baseline trains for up to 30 (patience 5) and early-stopped at
+  5--24. Its $\Delta$ is therefore an upper bound on the head's own
+  contribution. The other three pairs are budget-matched
+  (Supplementary Section~\ref{sec:supp_convergence}).}
   \label{tab:ablation}
   \small
   \begin{tabular}{llrrr}
