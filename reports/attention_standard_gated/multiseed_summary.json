@@ -1,0 +1,88 @@
+{
+  "model": "gated_forgeas, standard split, seeds 42/43/44",
+  "all_predict": "3.2.1.17 (correct) for both proteins",
+  "per_seed": {
+    "P05105_pos50": [
+      {
+        "rank": 86,
+        "x_mean": 0.137
+      },
+      {
+        "rank": 75,
+        "x_mean": 0.278
+      },
+      {
+        "rank": 78,
+        "x_mean": 0.185
+      }
+    ],
+    "P05105_pos68": [
+      {
+        "rank": 31,
+        "x_mean": 1.468
+      },
+      {
+        "rank": 47,
+        "x_mean": 0.876
+      },
+      {
+        "rank": 44,
+        "x_mean": 0.727
+      }
+    ],
+    "P50717_pos52": [
+      {
+        "rank": 71,
+        "x_mean": 0.282
+      },
+      {
+        "rank": 63,
+        "x_mean": 0.484
+      },
+      {
+        "rank": 63,
+        "x_mean": 0.394
+      }
+    ],
+    "P50717_pos70": [
+      {
+        "rank": 23,
+        "x_mean": 2.03
+      },
+      {
+        "rank": 47,
+        "x_mean": 1.024
+      },
+      {
+        "rank": 47,
+        "x_mean": 0.664
+      }
+    ]
+  },
+  "three_seed_mean": {
+    "P05105_pos50": {
+      "rank": 79.7,
+      "rank_sd": 5.7,
+      "x_mean": 0.2,
+      "x_mean_sd": 0.072
+    },
+    "P05105_pos68": {
+      "rank": 40.7,
+      "rank_sd": 8.5,
+      "x_mean": 1.024,
+      "x_mean_sd": 0.392
+    },
+    "P50717_pos52": {
+      "rank": 65.7,
+      "rank_sd": 4.6,
+      "x_mean": 0.387,
+      "x_mean_sd": 0.101
+    },
+    "P50717_pos70": {
+      "rank": 39,
+      "rank_sd": 13.9,
+      "x_mean": 1.239,
+      "x_mean_sd": 0.708
+    }
+  }
+}

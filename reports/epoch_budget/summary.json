@@ -1,0 +1,402 @@
+{
+  "description": "Configured epoch ceiling / patience and last epoch actually trained, per paper row x seed x split. last_epoch = max(epoch) in epoch_history.json; note epoch_history.json is a truncated tail, so len() is NOT the epoch count.",
+  "generated_by": "ad hoc enumeration, round 5 Phase 1 (M1/M2)",
+  "runs": {
+    "standard": {
+      "baseline_no_forgeas": {
+        "has_ar_head": false,
+        "seeds": {
+          "42": {
+            "config_epochs": 30,
+            "config_patience": 5,
+            "last_epoch": 29,
+            "epoch_history_len": 29,
+            "hit_ceiling": false,
+            "dir": "reports/ablation_sweep_standard/baseline_no_forgeas"
+          },
+          "43": {
+            "config_epochs": 50,
+            "config_patience": 5,
+            "last_epoch": 50,
+            "epoch_history_len": 8,
+            "hit_ceiling": true,
+            "dir": "reports/reviewer_experiments/multiseed_standard/baseline_no_forgeas_seed43/baseline_no_forgeas"
+          },
+          "44": {
+            "config_epochs": 50,
+            "config_patience": 5,
+            "last_epoch": 34,
+            "epoch_history_len": 6,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed_standard/baseline_no_forgeas_seed44/baseline_no_forgeas"
+          }
+        }
+      },
+      "gated_baseline": {
+        "has_ar_head": false,
+        "seeds": {
+          "42": {
+            "config_epochs": 30,
+            "config_patience": 5,
+            "last_epoch": 26,
+            "epoch_history_len": 7,
+            "hit_ceiling": false,
+            "dir": "reports/ablation_sweep_standard/gated_baseline"
+          },
+          "43": {
+            "config_epochs": 50,
+            "config_patience": 5,
+            "last_epoch": 44,
+            "epoch_history_len": 41,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed_standard/gated_baseline_seed43/gated_baseline"
+          },
+          "44": {
+            "config_epochs": 50,
+            "config_patience": 5,
+            "last_epoch": 35,
+            "epoch_history_len": 29,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed_standard/gated_baseline_seed44/gated_baseline"
+          }
+        }
+      },
+      "gated_forgeas": {
+        "has_ar_head": false,
+        "seeds": {
+          "42": {
+            "config_epochs": 30,
+            "config_patience": 5,
+            "last_epoch": 30,
+            "epoch_history_len": 10,
+            "hit_ceiling": true,
+            "dir": "reports/ablation_sweep_standard/gated_forgeas"
+          },
+          "43": {
+            "config_epochs": 50,
+            "config_patience": 5,
+            "last_epoch": 40,
+            "epoch_history_len": 6,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed_standard/gated_forgeas_seed43/gated_forgeas"
+          },
+          "44": {
+            "config_epochs": 50,
+            "config_patience": 5,
+            "last_epoch": 32,
+            "epoch_history_len": 7,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed_standard/gated_forgeas_seed44/gated_forgeas"
+          }
+        }
+      },
+      "ar_baseline": {
+        "has_ar_head": true,
+        "seeds": {
+          "42": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 50,
+            "epoch_history_len": 1,
+            "hit_ceiling": true,
+            "dir": "reports/ablation_sweep_standard/ar_baseline"
+          },
+          "43": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 48,
+            "epoch_history_len": 2,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed_standard/ar_baseline_seed43/ar_baseline"
+          },
+          "44": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 50,
+            "epoch_history_len": 16,
+            "hit_ceiling": true,
+            "dir": "reports/reviewer_experiments/multiseed_standard/ar_baseline_seed44/ar_baseline"
+          }
+        }
+      },
+      "ar_scalar_forgeas": {
+        "has_ar_head": true,
+        "seeds": {
+          "42": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 50,
+            "epoch_history_len": 19,
+            "hit_ceiling": true,
+            "dir": "reports/ablation_sweep_standard/ar_scalar_forgeas"
+          },
+          "43": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 50,
+            "epoch_history_len": 8,
+            "hit_ceiling": true,
+            "dir": "reports/reviewer_experiments/multiseed_standard/ar_scalar_forgeas_seed43/ar_scalar_forgeas"
+          },
+          "44": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 50,
+            "epoch_history_len": 10,
+            "hit_ceiling": true,
+            "dir": "reports/reviewer_experiments/multiseed_standard/ar_scalar_forgeas_seed44/ar_scalar_forgeas"
+          }
+        }
+      },
+      "gated_ar_baseline": {
+        "has_ar_head": true,
+        "seeds": {
+          "42": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 50,
+            "epoch_history_len": 2,
+            "hit_ceiling": true,
+            "dir": "reports/ablation_sweep_standard/gated_ar_baseline"
+          },
+          "43": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 50,
+            "epoch_history_len": 11,
+            "hit_ceiling": true,
+            "dir": "reports/reviewer_experiments/multiseed_standard/gated_ar_baseline_seed43/gated_ar_baseline"
+          },
+          "44": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 50,
+            "epoch_history_len": 9,
+            "hit_ceiling": true,
+            "dir": "reports/reviewer_experiments/multiseed_standard/gated_ar_baseline_seed44/gated_ar_baseline"
+          }
+        }
+      },
+      "gated_ar_forgeas": {
+        "has_ar_head": true,
+        "seeds": {
+          "42": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 50,
+            "epoch_history_len": 24,
+            "hit_ceiling": true,
+            "dir": "reports/ablation_sweep_standard/gated_ar_forgeas"
+          },
+          "43": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 50,
+            "epoch_history_len": 6,
+            "hit_ceiling": true,
+            "dir": "reports/reviewer_experiments/multiseed_standard/gated_ar_forgeas_seed43/gated_ar_forgeas"
+          },
+          "44": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 48,
+            "epoch_history_len": 5,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed_standard/gated_ar_forgeas_seed44/gated_ar_forgeas"
+          }
+        }
+      }
+    },
+    "mechsplit": {
+      "baseline_no_forgeas": {
+        "has_ar_head": false,
+        "seeds": {
+          "42": {
+            "config_epochs": 60,
+            "config_patience": 5,
+            "last_epoch": 35,
+            "epoch_history_len": 5,
+            "hit_ceiling": false,
+            "dir": "reports/ablation_sweep_mechsplit/baseline_no_forgeas"
+          },
+          "43": {
+            "config_epochs": 30,
+            "config_patience": 5,
+            "last_epoch": 24,
+            "epoch_history_len": 24,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed/baseline_no_forgeas_seed43/baseline_no_forgeas"
+          },
+          "44": {
+            "config_epochs": 30,
+            "config_patience": 5,
+            "last_epoch": 22,
+            "epoch_history_len": 22,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed/baseline_no_forgeas_seed44/baseline_no_forgeas"
+          }
+        }
+      },
+      "gated_baseline": {
+        "has_ar_head": false,
+        "seeds": {
+          "42": {
+            "config_epochs": 30,
+            "config_patience": 5,
+            "last_epoch": 23,
+            "epoch_history_len": 7,
+            "hit_ceiling": false,
+            "dir": "reports/ablation_sweep_mechsplit/gated_baseline"
+          },
+          "43": {
+            "config_epochs": 30,
+            "config_patience": 5,
+            "last_epoch": 30,
+            "epoch_history_len": 30,
+            "hit_ceiling": true,
+            "dir": "reports/reviewer_experiments/multiseed/gated_baseline_seed43/gated_baseline"
+          },
+          "44": {
+            "config_epochs": 30,
+            "config_patience": 5,
+            "last_epoch": 29,
+            "epoch_history_len": 29,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed/gated_baseline_seed44/gated_baseline"
+          }
+        }
+      },
+      "gated_forgeas": {
+        "has_ar_head": false,
+        "seeds": {
+          "42": {
+            "config_epochs": 30,
+            "config_patience": 5,
+            "last_epoch": 25,
+            "epoch_history_len": 25,
+            "hit_ceiling": false,
+            "dir": "reports/ablation_sweep_mechsplit/gated_forgeas"
+          },
+          "43": {
+            "config_epochs": 30,
+            "config_patience": 5,
+            "last_epoch": 18,
+            "epoch_history_len": 18,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed/gated_forgeas_seed43/gated_forgeas"
+          },
+          "44": {
+            "config_epochs": 30,
+            "config_patience": 5,
+            "last_epoch": 28,
+            "epoch_history_len": 28,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed/gated_forgeas_seed44/gated_forgeas"
+          }
+        }
+      },
+      "ar_baseline": {
+        "has_ar_head": true,
+        "seeds": {
+          "42": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 50,
+            "epoch_history_len": 50,
+            "hit_ceiling": true,
+            "dir": "reports/ablation_sweep_mechsplit/ar_baseline"
+          },
+          "43": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 38,
+            "epoch_history_len": 38,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed/ar_baseline_seed43/ar_baseline"
+          },
+          "44": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 37,
+            "epoch_history_len": 37,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed/ar_baseline_seed44/ar_baseline"
+          }
+        }
+      },
+      "ar_scalar_forgeas": {
+        "has_ar_head": true,
+        "seeds": {
+          "42": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 50,
+            "epoch_history_len": 25,
+            "hit_ceiling": true,
+            "dir": "reports/ablation_sweep_mechsplit/ar_scalar_forgeas"
+          },
+          "43": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 48,
+            "epoch_history_len": 18,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed/ar_scalar_forgeas_seed43/ar_scalar_forgeas"
+          },
+          "44": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 41,
+            "epoch_history_len": 41,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed/ar_scalar_forgeas_seed44/ar_scalar_forgeas"
+          }
+        }
+      },
+      "gated_ar_baseline": {
+        "has_ar_head": true,
+        "seeds": {
+          "42": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 43,
+            "epoch_history_len": 43,
+            "hit_ceiling": false,
+            "dir": "reports/ablation_sweep_mechsplit/gated_ar_baseline"
+          },
+          "43": null,
+          "44": null
+        }
+      },
+      "gated_ar_forgeas": {
+        "has_ar_head": true,
+        "seeds": {
+          "42": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 50,
+            "epoch_history_len": 37,
+            "hit_ceiling": true,
+            "dir": "reports/ablation_sweep_mechsplit/gated_ar_forgeas"
+          },
+          "43": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 35,
+            "epoch_history_len": 6,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed/gated_ar_forgeas_seed43/gated_ar_forgeas"
+          },
+          "44": {
+            "config_epochs": 50,
+            "config_patience": 8,
+            "last_epoch": 41,
+            "epoch_history_len": 41,
+            "hit_ceiling": false,
+            "dir": "reports/reviewer_experiments/multiseed/gated_ar_forgeas_seed44/gated_ar_forgeas"
+          }
+        }
+      }
+    }
+  }
+}

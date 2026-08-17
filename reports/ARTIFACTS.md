@@ -75,6 +75,44 @@ benchmark — do not use it for paper comparisons.
   `reviewer_experiments/control_ablation/summary.json`; per-seed metrics under
   `reviewer_experiments/leakage_ms/{noleak,randctrl}_seed{43,44}/`.
 
+## Round-5 measurements (2026-08-17)
+
+Each of these was emitted because a paper claim asserted a number that nothing
+re-derived. All are cited from the section they support and all are guarded by
+`scripts/verify_paper_tables.py` except where noted.
+
+- **Epoch budget per run** (§S8): `epoch_budget/{summary.json,README.md}` —
+  configured ceiling/patience and last epoch actually reached, for every paper
+  row × seed × split. Corrects the claim that all non-AR rows trained at 30/5
+  (six ran at 50/5, one at 60/5) and the "5 epochs" figure for the MechSplit
+  concat baseline, which trained **35**. `epoch_history.json` is a truncated
+  tail — use `max(entry["epoch"])`, never `len()`.
+- **GraphEC support stratification** (§S13):
+  `graphec_baseline/support_stratification.json` — the per-bucket acc_L1 both
+  undiffused and at λ=1. The paper's original 0.524/0.579/0.852/0.897
+  reproduces exactly from the *undiffused* predictions; §S13 reports λ=1
+  throughout, so the correct row is 0.524/0.645/0.907/**0.944**.
+- **Per-branch magnitudes** (§S5, methods): `magnitude_ratio/summary.json` —
+  mean L2 norm and mean |element| per modality branch over 200 sampled
+  proteins. The former "75:1" matches no natural definition; ESM-2 carries
+  ~10× the ForgeAS embedding branch and ~184× its scalars, and ForgeAS is the
+  *smaller* branch, not the larger. Not table-guarded (sampled measurement).
+- **Margin-to-noise ratios** (discussion): `pooled_sd_margins/summary.json` —
+  the four gated-fusion margins under six candidate denominators. The claimed
+  1.1–2.3 interval reproduces under none; the definition the text names gives
+  **1.35–1.66**.
+- **Scalar vs full ForgeAS** (§S17): `scalar_vs_full_forgeas/summary.json` —
+  the budget-matched pairs (+1.6 pp with the AR head on, +4.3 pp off), against
+  the +9.0 pp the paper previously quoted across an unmatched pair.
+- **Attention re-measurement** (§S15):
+  `attention_standard_gated{,_seed43,_seed44}/` — 3-seed attention ranks on the
+  standard-split gated+ForgeAS checkpoint, which predicts EC 3.2.1.17
+  correctly. No annotated catalytic residue exceeds the protein mean beyond
+  noise, so the interpretability claim and Figure S2 were **withdrawn**. The
+  shipped figure had come from a MechSplit checkpoint predicting 3.2.1.132, and
+  the apparent peak came from seed 42 alone. PNGs in these directories are
+  gitignored; the JSONs are not.
+
 ## Dataset
 
 - **M-CSA v5.0 entries (1,003)**: `data/processed/mechsplit/mcsa_entries.json`.

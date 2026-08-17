@@ -1,0 +1,143 @@
+{
+  "comparison": "gated_baseline - baseline_no_forgeas",
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "note": "discussion.tex:21 claims the four margins span 1.1 to 2.3 pooled SD. The four point margins reproduce exactly; no tested denominator reproduces the interval.",
+  "paper_range": [
+    1.1,
+    2.3
+  ],
+  "claims": [
+    {
+      "split": "mechsplit",
+      "metric": "acc_L1",
+      "quoted_pp": 4.2,
+      "measured_pp": 4.163,
+      "sd_gated": 3.642,
+      "sd_baseline": 1.275,
+      "per_seed_deltas": [
+        4.486,
+        8.448,
+        -0.444
+      ],
+      "multiples": {
+        "pooled_sqrt_mean_of_vars": 1.526,
+        "sd_of_difference": 1.079,
+        "max_sd": 1.143,
+        "mean_sd": 1.693,
+        "paired_sd_of_deltas": 0.935,
+        "pooled_standard_error_n3": 2.643
+      }
+    },
+    {
+      "split": "mechsplit",
+      "metric": "acc_L2",
+      "quoted_pp": 3.9,
+      "measured_pp": 3.862,
+      "sd_gated": 3.26,
+      "sd_baseline": 2.38,
+      "per_seed_deltas": [
+        -1.791,
+        6.927,
+        6.451
+      ],
+      "multiples": {
+        "pooled_sqrt_mean_of_vars": 1.353,
+        "sd_of_difference": 0.957,
+        "max_sd": 1.185,
+        "mean_sd": 1.37,
+        "paired_sd_of_deltas": 0.788,
+        "pooled_standard_error_n3": 2.344
+      }
+    },
+    {
+      "split": "standard",
+      "metric": "accuracy",
+      "quoted_pp": 3.5,
+      "measured_pp": 3.512,
+      "sd_gated": 2.76,
+      "sd_baseline": 1.154,
+      "per_seed_deltas": [
+        2.773,
+        0.185,
+        7.579
+      ],
+      "multiples": {
+        "pooled_sqrt_mean_of_vars": 1.66,
+        "sd_of_difference": 1.174,
+        "max_sd": 1.272,
+        "mean_sd": 1.794,
+        "paired_sd_of_deltas": 0.936,
+        "pooled_standard_error_n3": 2.875
+      }
+    },
+    {
+      "split": "standard",
+      "metric": "acc_L2",
+      "quoted_pp": 3.0,
+      "measured_pp": 3.019,
+      "sd_gated": 1.897,
+      "sd_baseline": 1.861,
+      "per_seed_deltas": [
+        3.142,
+        2.773,
+        3.142
+      ],
+      "multiples": {
+        "pooled_sqrt_mean_of_vars": 1.607,
+        "sd_of_difference": 1.136,
+        "max_sd": 1.591,
+        "mean_sd": 1.607,
+        "paired_sd_of_deltas": 14.145,
+        "pooled_standard_error_n3": 2.783
+      }
+    }
+  ],
+  "by_definition": {
+    "pooled_sqrt_mean_of_vars": {
+      "range": [
+        1.353,
+        1.66
+      ],
+      "reproduces_paper_range": false
+    },
+    "sd_of_difference": {
+      "range": [
+        0.957,
+        1.174
+      ],
+      "reproduces_paper_range": false
+    },
+    "max_sd": {
+      "range": [
+        1.143,
+        1.591
+      ],
+      "reproduces_paper_range": false
+    },
+    "mean_sd": {
+      "range": [
+        1.37,
+        1.794
+      ],
+      "reproduces_paper_range": false
+    },
+    "paired_sd_of_deltas": {
+      "range": [
+        0.788,
+        14.145
+      ],
+      "reproduces_paper_range": false
+    },
+    "pooled_standard_error_n3": {
+      "range": [
+        2.344,
+        2.875
+      ],
+      "reproduces_paper_range": false
+    }
+  }
+}

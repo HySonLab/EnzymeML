@@ -24,6 +24,9 @@ enzymeforge/runs/
 new_enzyme_function_prediction/runs/
 new_enzyme_function_prediction/logs/
 *.log
+# Exception: Supplementary Section S13 cites this log as the source of
+# GraphEC's 2.3% MechSplit feature-generation coverage, so it has to ship.
+!reports/graphec_featuregen_mechsplit.log
 
 # Scratch / temp files
 *.bak
@@ -60,6 +63,11 @@ package.json
 package-lock.json
 skills-lock.json
 
+# ARIS (Auto-claude-code-research-in-sleep) install artifacts — machine-local
+# symlinks/manifests pointing into the user's own clone of the ARIS repo
+.aris/
+.github/agents/
+
 # Vendored external repos
 baselines/GraphEC/
 AutoResearchClaw/
@@ -82,6 +90,12 @@ reports/ablation_sweep_mechsplit/
 
 # Analysis outputs (regenerable)
 reports/attention_*/
+# Exception: Supplementary Section S15 cites the 3-seed attention
+# re-measurement as the evidence for withdrawing the interpretability claim, so
+# those JSONs have to ship. Git cannot re-include a file whose parent directory
+# is excluded, so the directories are un-ignored and their PNGs re-ignored.
+!reports/attention_standard_gated*/
+reports/attention_standard_gated*/*.png
 reports/convergent_evolution/
 reports/per_ec_breakdown/
 reports/figures/

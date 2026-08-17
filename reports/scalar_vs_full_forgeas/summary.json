@@ -1,0 +1,43 @@
+{
+  "source": "reports/ablation_sweep_mechsplit/<row>/metrics.json -> eval.mechsplit (seed 42)",
+  "rows": {
+    "ar_scalar_forgeas": {
+      "acc_L1": 0.4838
+    },
+    "ar_forgeas": {
+      "acc_L1": 0.4674
+    },
+    "forgeas_scalar_only": {
+      "acc_L1": 0.437
+    },
+    "forgeas_full_frozen": {
+      "acc_L1": 0.3942
+    }
+  },
+  "paper_quoted": {
+    "pair": [
+      "ar_scalar_forgeas",
+      "forgeas_full_frozen"
+    ],
+    "delta_pp": 8.96,
+    "problem": "confounds the AR head with the scalar-vs-full ForgeAS contrast"
+  },
+  "matched_pairs": [
+    {
+      "pair": [
+        "ar_scalar_forgeas",
+        "ar_forgeas"
+      ],
+      "ar_head": true,
+      "delta_pp": 1.63
+    },
+    {
+      "pair": [
+        "forgeas_scalar_only",
+        "forgeas_full_frozen"
+      ],
+      "ar_head": false,
+      "delta_pp": 4.28
+    }
+  ]
+}
