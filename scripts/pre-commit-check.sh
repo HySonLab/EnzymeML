@@ -63,7 +63,9 @@ fi
 #    its artifact -- or from the same number in another section -- with nothing
 #    to notice. This is the mechanical guard that breaks that cycle, so it is
 #    an error and not a warning.
-PAPER_FILES=$(echo "$STAGED" | grep -E '^paper/(main|supplementary)\.tex$|^paper/sections/.*\.tex$|^paper/scripts/(make_docx|update_revised_docx)\.py$' || true)
+#    The verifier itself is in the trigger list: a change that breaks it would
+#    otherwise land unchecked and every later commit would pass vacuously.
+PAPER_FILES=$(echo "$STAGED" | grep -E '^paper/(main|supplementary)\.tex$|^paper/sections/.*\.tex$|^paper/scripts/(make_docx|update_revised_docx)\.py$|^scripts/verify_paper_tables\.py$' || true)
 if [ -n "$PAPER_FILES" ]; then
     if [ -d reports/ground_truth ]; then
         echo "Paper source staged; re-deriving guarded numbers..."
