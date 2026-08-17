@@ -41,6 +41,22 @@ What it checks
   contains the MechSplit split, which it did not while four sections quoted
   numbers from it.
 
+* Table S10 (tab:supp_provenance) all 40 cells, against
+  reports/test_subset_sensitivity/. This is the largest numeric block round 3
+  added and its pooled column is asserted to reproduce main-text Table 1
+  exactly, so drift here silently contradicts Table 1.
+* Section S8's epoch-budget claims, against each run's own config.json and
+  epoch_history.json. The paper asserted a single 30/5 budget for all non-AR
+  rows while six runs were at 50/5 and one at 60/5, and reported a run that
+  trained 35 epochs as stopping at 5 -- that came from len(epoch_history.json),
+  which is a truncated tail, not the epoch count.
+* discussion.tex's gated-fusion margins and their pooled-SD interval. The file
+  was not opened by this script at all until round 5, which is why a
+  non-reproducing interval survived four audit rounds.
+* Table S9 (tab:supp_homology) against reports/split_homology/
+* Table S3's full-dataset cofactor coverage against all_cofactors.pkl, when
+  that pickle is present locally
+
 Exit code 0 if everything matches, 1 otherwise.
 
 Usage:
@@ -658,6 +674,297 @@ def check_docx_scripts(verbose: bool) -> None:
                 print(f"  ok  {rel}/{disp} macro_f1 = {exp_bare}")
 
 
+# ---------------------------------------------------------------------------
+# Round-5 additions. Everything above was table-shaped and read only
+# results.tex, supplementary.tex and main.tex; round 4 found six mismatches in
+# exactly the regions none of it touched -- discussion.tex (never opened at
+# all), the epoch-budget prose, the provenance table and the coverage numbers.
+# The checks below close those gaps. Each one is here because a specific claim
+# was wrong and nothing caught it.
+# ---------------------------------------------------------------------------
+
+DISCUSSION = ROOT / "paper/sections/discussion.tex"
+SUBSETS = ROOT / "reports/test_subset_sensitivity/summary.json"
+HOMOLOGY = ROOT / "reports/split_homology/split_homology.json"
+COFACTORS = ROOT / "data/enzymeforge/processed/all_cofactors.pkl"
+
+# Rows of Table S10, in source order, as (subset key, display label, gt row).
+# CLEAN is single-run; EF rows are 3-seed mean+-std.
+PROVENANCE_ROWS = [
+    ("NEW-392 (AlphaFold + cofactors)", "CLEAN", None),
+    ("NEW-392 (AlphaFold + cofactors)", "EF baseline", "EF baseline"),
+    ("NEW-392 (AlphaFold + cofactors)", "EF $+$ G $+$ FA", "EF + G + FA"),
+    ("NEW-392 (AlphaFold + cofactors)", "EF $+$ G $+$ AR", "EF + G + AR"),
+    ("NEW-392 (AlphaFold + cofactors)", "EF $+$ G $+$ AR $+$ FA", "EF + G + AR + FA"),
+    ("Price-149 (ESMFold + zero cofactors)", "CLEAN", None),
+    ("Price-149 (ESMFold + zero cofactors)", "EF baseline", "EF baseline"),
+    ("Price-149 (ESMFold + zero cofactors)", "EF $+$ G $+$ FA", "EF + G + FA"),
+    ("Price-149 (ESMFold + zero cofactors)", "EF $+$ G $+$ AR", "EF + G + AR"),
+    ("Price-149 (ESMFold + zero cofactors)", "EF $+$ G $+$ AR $+$ FA", "EF + G + AR + FA"),
+]
+PROVENANCE_COLS = ["accuracy", "macro_f1", "acc_L1", "f1_L1"]
+
+
+def check_provenance_table(supp: str, verbose: bool) -> None:
+    """Table S10's 40 cells against reports/test_subset_sensitivity/.
+
+    This is the largest numeric block round 3 added and round 4 verified by
+    hand; nothing re-derived it. It is also the table whose pooled column is
+    asserted to reproduce main-text Table 1 exactly, so drift here silently
+    contradicts Table 1.
+    """
+    global checked
+    if not SUBSETS.exists():
+        failures.append(f"{SUBSETS.relative_to(ROOT)} missing; Table S10 unbacked")
+        return
+    res = json.loads(SUBSETS.read_text())["results"]
+    seg = tabular(supp, "tab:supp_provenance")
+
+    # The two subset blocks are separated by \midrule, and each block's first
+    # data row is preceded by a \multirow spanning cell on its own line. Every
+    # data row therefore *starts* with '&', which shifts the fields by one --
+    # cells() assumes the row label occupies the first column, so it cannot be
+    # reused here.
+    blocks = [b for b in seg.split("\\midrule")[1:]]
+    if len(blocks) < 2:
+        failures.append("Table S10: expected two \\midrule-separated subset blocks")
+        return
+
+    def parse(block: str) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {}
+        for ln in block.splitlines():
+            if "&" not in ln or "\\\\" not in ln:
+                continue
+            body = ln.strip()
+            body = body[1:] if body.startswith("&") else body
+            fields = [f.replace("\\textbf{", "").replace("\\\\", "")
+                       .replace("}", "").strip() for f in body.split("&")]
+            if len(fields) < 5:
+                continue
+            out[fields[0].strip()] = [f.split("$")[0].strip() for f in fields[1:5]]
+        return out
+
+    parsed = [parse(blocks[0]), parse(blocks[1])]
+    order = ["NEW-392 (AlphaFold + cofactors)",
+             "Price-149 (ESMFold + zero cofactors)"]
+    for subset, disp, gt_row in PROVENANCE_ROWS:
+        key = disp if gt_row is None else gt_row
+        if key not in res or subset not in res[key]:
+            failures.append(f"Table S10: no artifact entry for {key!r} / {subset!r}")
+            continue
+        got = parsed[order.index(subset)].get(disp)
+        if got is None:
+            failures.append(f"Table S10: row {disp!r} not found in the "
+                            f"{subset} block")
+            continue
+        for col, want_key in enumerate(PROVENANCE_COLS):
+            v = res[key][subset][want_key]
+            v = v["mean"] if isinstance(v, dict) else v
+            checked += 1
+            if got[col] != fmt3(v):
+                failures.append(
+                    f"Table S10 {disp!r} ({subset}) {want_key}: paper has "
+                    f"{got[col]!r}, artifact gives {fmt3(v)!r}")
+            elif verbose:
+                print(f"  ok  S10 {disp}/{subset} {want_key} = {fmt3(v)}")
+
+
+def check_epoch_budget(supp: str, verbose: bool) -> None:
+    """Section S8's epoch claims against every run's own config.json.
+
+    Round 4's M1 and M2: the paper said all non-AR rows train at 30 epochs /
+    patience 5. Six standard-split runs were configured at 50/5 and the
+    MechSplit seed-42 baseline at 60/5. It also reported that baseline as
+    stopping at 5 epochs, which came from taking len(epoch_history.json)
+    instead of max(entry["epoch"]) -- the file is a truncated tail, and the run
+    trained 35 epochs. Both are mechanical to check, so they are checked here.
+    """
+    global checked
+    rows = ["baseline_no_forgeas", "gated_baseline", "gated_forgeas",
+            "ar_baseline", "ar_scalar_forgeas", "gated_ar_baseline",
+            "gated_ar_forgeas"]
+
+    def run_dir(split: str, row: str, seed: int) -> Path:
+        if seed == 42:
+            return ROOT / f"reports/ablation_sweep_{split}/{row}"
+        sub = "multiseed_standard" if split == "standard" else "multiseed"
+        return ROOT / f"reports/reviewer_experiments/{sub}/{row}_seed{seed}/{row}"
+
+    ar_cfgs, nonar_cfgs = [], []
+    for split in ("standard", "mechsplit"):
+        for row in rows:
+            for seed in SEEDS:
+                cfg = run_dir(split, row, seed) / "config.json"
+                if not cfg.exists():
+                    continue
+                c = json.loads(cfg.read_text())
+                pair = (int(c["epochs"]), int(c["patience"]))
+                # NB: not `cond and ar_cfgs or nonar_cfgs` -- an empty list is
+                # falsy, so that idiom sends everything to nonar_cfgs until
+                # ar_cfgs is non-empty, which it never becomes.
+                if "ar" in row.split("_"):
+                    ar_cfgs.append(pair)
+                else:
+                    nonar_cfgs.append(pair)
+    if not ar_cfgs or not nonar_cfgs:
+        failures.append("S8: no run config.json found; epoch claims unbacked")
+        return
+
+    flat = _flat(supp)
+    # Every AR run must really be at 50/8, which is what S8 asserts.
+    checked += 1
+    bad_ar = sorted({p for p in ar_cfgs if p != (50, 8)})
+    if bad_ar:
+        failures.append(f"S8 claims all AR runs are 50/8; found {bad_ar}")
+    elif verbose:
+        print(f"  ok  S8 all {len(ar_cfgs)} AR runs at 50/8")
+
+    # The non-AR ceilings are NOT uniform, and S8 must say so with the real
+    # counts rather than asserting a single budget.
+    from collections import Counter
+    tally = Counter(nonar_cfgs)
+    checked += 1
+    if len(tally) > 1:
+        for (ep, pat), n in sorted(tally.items()):
+            if f"{n}" not in flat or str(ep) not in flat:
+                failures.append(
+                    f"S8 does not disclose that {n} non-AR run(s) were "
+                    f"configured at {ep} epochs / patience {pat}")
+        if verbose:
+            print(f"  ok  S8 discloses non-AR ceilings {dict(tally)}")
+
+    # The MechSplit concat baseline's last epoch, read the right way.
+    last = []
+    for seed in SEEDS:
+        eh = run_dir("mechsplit", "baseline_no_forgeas", seed) / "epoch_history.json"
+        if not eh.exists():
+            continue
+        eps = [e["epoch"] for e in json.loads(eh.read_text())
+               if isinstance(e, dict) and "epoch" in e]
+        last.append(max(eps) if eps else None)
+    if len(last) == len(SEEDS) and all(last):
+        checked += 1
+        want = ", ".join(str(x) for x in last[:-1]) + f" and {last[-1]}~epochs"
+        if want not in flat:
+            failures.append(
+                f"S8: MechSplit concat baseline stopped at {last} "
+                f"(max epoch in epoch_history.json); paper does not say "
+                f"{want!r}. Do not use len(epoch_history) -- it is a tail.")
+        elif verbose:
+            print(f"  ok  S8 concat-baseline last epochs = {last}")
+
+
+def check_discussion_margins(verbose: bool) -> None:
+    """discussion.tex's gated-fusion margins and their pooled-SD interval.
+
+    The file was never opened by this script. Round 4's M8: it claimed the four
+    margins span 1.1 to 2.3 pooled standard deviations; measured under the
+    definition the sentence itself names they span 1.35 to 1.66.
+    """
+    global checked
+    if not DISCUSSION.exists():
+        failures.append("paper/sections/discussion.tex missing")
+        return
+    txt = _flat(DISCUSSION.read_text())
+    pairs = [("mechsplit", "acc_L1"), ("mechsplit", "acc_L2"),
+             ("standard", "accuracy"), ("standard", "acc_L2")]
+    mults = []
+    for split, key in pairs:
+        a = truth(split, "gated_baseline", key)
+        b = truth(split, "baseline_no_forgeas", key)
+        if a is None or b is None:
+            failures.append(f"discussion: no ground truth for {split}/{key}")
+            return
+        d = (a[0] - b[0]) * 100
+        pooled = ((a[1] ** 2 + b[1] ** 2) / 2) ** 0.5 * 100
+        checked += 1
+        if f"{d:.1f}" not in txt.replace("$+$", "").replace("\\,pp", ""):
+            failures.append(
+                f"discussion.tex: {split} {key} margin is {d:+.1f} pp; "
+                f"not quoted")
+        elif verbose:
+            print(f"  ok  discussion {split}/{key} margin = {d:+.1f} pp")
+        if pooled > 0:
+            mults.append(d / pooled)
+    if mults:
+        checked += 1
+        lo, hi = f"{min(mults):.2f}", f"{max(mults):.2f}"
+        if lo not in txt or hi not in txt:
+            failures.append(
+                f"discussion.tex: the four margins span {lo} to {hi} pooled "
+                f"standard deviations (sqrt((s1^2+s2^2)/2)); the text does not "
+                f"quote that interval")
+        elif verbose:
+            print(f"  ok  discussion pooled-SD interval = {lo} to {hi}")
+
+
+def check_homology_table(supp: str, verbose: bool) -> None:
+    """Table S9 against reports/split_homology/."""
+    global checked
+    if not HOMOLOGY.exists():
+        failures.append(f"{HOMOLOGY.relative_to(ROOT)} missing; Table S9 unbacked")
+        return
+    h = json.loads(HOMOLOGY.read_text())["regimes"]
+    seg = tabular(supp, "tab:supp_homology")
+    flat = _flat(seg)
+    for regime, rkey in (("full-length", "full_length"), ("local", "local")):
+        if rkey not in h:
+            failures.append(f"Table S9: artifact has no {rkey!r} regime")
+            continue
+        for split in ("standard", "mechsplit"):
+            s = h[rkey]["splits"].get(split)
+            if s is None:
+                failures.append(f"Table S9: artifact has no {split} under {rkey}")
+                continue
+            for label, key in (("has hit", "frac_test_with_hit"),
+                               (">=30% id", "frac_test_identity_ge_30"),
+                               (">=50% id", "frac_test_identity_ge_50")):
+                checked += 1
+                want = f"{s[key] * 100:.1f}"
+                if want not in flat:
+                    failures.append(
+                        f"Table S9 {regime}/{split} {label}: artifact gives "
+                        f"{want}\\%, not present in the table")
+                elif verbose:
+                    print(f"  ok  S9 {regime}/{split} {label} = {want}%")
+
+
+def check_cofactor_coverage(supp: str, verbose: bool) -> None:
+    """Table S3's headline coverage against the processed descriptors.
+
+    Only the full-dataset figure is re-derived here: the per-partition rows
+    need the split pickles, which this script deliberately does not load.
+    """
+    global checked
+    if not COFACTORS.exists():
+        if verbose:
+            print("  -- S3 skipped: all_cofactors.pkl not present "
+                  "(distributed separately)")
+        return
+    import pickle
+    with COFACTORS.open("rb") as fh:
+        cof = pickle.load(fh)
+    if not isinstance(cof, dict) or not cof:
+        failures.append("all_cofactors.pkl is not a non-empty dict")
+        return
+
+    def nonzero(v) -> bool:
+        try:
+            return bool(np.asarray(v, dtype=float).any())
+        except (TypeError, ValueError):
+            return bool(v)
+
+    frac = sum(nonzero(v) for v in cof.values()) / len(cof) * 100
+    checked += 1
+    flat = _flat(tabular(supp, "tab:supp_alphafill"))
+    if f"{frac:.1f}" not in flat:
+        failures.append(
+            f"Table S3: full-dataset cofactor coverage measures {frac:.1f}\\% "
+            f"over {len(cof)} entries in all_cofactors.pkl; not in the table")
+    elif verbose:
+        print(f"  ok  S3 full-dataset coverage = {frac:.1f}%")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--verbose", action="store_true")
@@ -688,6 +995,13 @@ def main() -> int:
                      args.verbose)
     check_training_sizes((ROOT / "paper/sections/methods.tex").read_text(),
                          tex, args.verbose)
+
+    # Round-5 additions: the regions round 4 found defects in.
+    check_provenance_table(supp, args.verbose)
+    check_epoch_budget(supp, args.verbose)
+    check_discussion_margins(args.verbose)
+    check_homology_table(supp, args.verbose)
+    check_cofactor_coverage(supp, args.verbose)
 
     check_docx_scripts(args.verbose)
 

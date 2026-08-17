@@ -8,6 +8,7 @@
 #   3. seed_everything() present in modified train*.py files
 #   4. No numpy>=2 in modified pyproject.toml
 #   5. ruff check on staged .py files
+#   6. verify_paper_tables.py when any paper source is staged
 
 set -euo pipefail
 
@@ -53,6 +54,27 @@ if [ -n "$PY_FILES" ]; then
             echo "ERROR: ruff check failed on staged files"
             ERRORS=$((ERRORS + 1))
         fi
+    fi
+fi
+
+# 5. Re-derive every guarded paper number whenever paper source is staged.
+#    Rounds 1-4 of the paper/code audit each found defects in the previous
+#    round's fixes, because a corrected number in one section could drift from
+#    its artifact -- or from the same number in another section -- with nothing
+#    to notice. This is the mechanical guard that breaks that cycle, so it is
+#    an error and not a warning.
+PAPER_FILES=$(echo "$STAGED" | grep -E '^paper/(main|supplementary)\.tex$|^paper/sections/.*\.tex$|^paper/scripts/(make_docx|update_revised_docx)\.py$' || true)
+if [ -n "$PAPER_FILES" ]; then
+    if [ -d reports/ground_truth ]; then
+        echo "Paper source staged; re-deriving guarded numbers..."
+        if ! python scripts/verify_paper_tables.py; then
+            echo "ERROR: verify_paper_tables.py failed. The manuscript has"
+            echo "       drifted from reports/. Fix the paper (or recompute the"
+            echo "       artifact and say so in the commit message)."
+            ERRORS=$((ERRORS + 1))
+        fi
+    else
+        echo "WARNING: reports/ground_truth missing; paper numbers unverified"
     fi
 fi
 
