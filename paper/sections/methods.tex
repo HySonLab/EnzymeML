@@ -121,7 +121,7 @@ descriptor is projected by a single linear map and LayerNorm-normalised:
 \textbf{Active-site stream (ForgeAS).} The per-residue ForgeAS features
 $\mathbf{F}_{\text{AS}} \in \mathbb{R}^{L \times 130}$
 (Section~\ref{sec:forgeas}) are split into the two scalar channels
-$\mathbf{F}^{\text{sc}} \in \mathbb{R}^{L \times 2}$ (calibrated catalytic
+$\mathbf{F}^{\text{sc}} \in \mathbb{R}^{L \times 2}$ (raw catalytic
 probability and uncertainty) and the 128-d embedding
 $\mathbf{F}^{\text{emb}} \in \mathbb{R}^{L \times 128}$. Each is projected
 by a \emph{separate} linear map and the two are summed before LayerNorm,
@@ -132,7 +132,7 @@ would impose:
   \mathbf{H}_a = \text{LN}\bigl(\mathbf{F}^{\text{sc}}\mathbf{W}_{\text{sc}}^\top + \mathbf{F}^{\text{emb}}\mathbf{W}_{\text{emb}}^\top\bigr) \in \mathbb{R}^{L \times d}
   \label{eq:forgeas_proj}
 \end{equation}
-where $\mathbf{F}_{\text{AS}}$ comprises a calibrated catalytic
+where $\mathbf{F}_{\text{AS}}$ comprises a catalytic
 probability, an uncertainty estimate, and a 128-d active-site embedding
 per residue.
 
@@ -206,11 +206,11 @@ the network above.
 
 \textbf{Output features.} For each residue $i$:
 \begin{equation}
-  \mathbf{f}_i = [\hat{p}_i^{\text{cal}};\; \sigma_i;\; \mathbf{e}_i]
+  \mathbf{f}_i = [\hat{p}_i;\; \sigma_i;\; \mathbf{e}_i]
     \in \mathbb{R}^{130}
   \label{eq:forgeas_out}
 \end{equation}
-where $\hat{p}_i^{\text{cal}}$ is the isotonically-calibrated catalytic
+where $\hat{p}_i$ is the MC-dropout mean catalytic
 probability, $\sigma_i$ is the MC-dropout uncertainty, and
 $\mathbf{e}_i \in \mathbb{R}^{128}$ is the active-site embedding
 (unit-normalised).
@@ -218,8 +218,24 @@ $\mathbf{e}_i \in \mathbb{R}^{128}$ is the active-site embedding
 \textbf{Pretraining.} ForgeAS is pretrained on catalytic residue labels
 from M-CSA~\cite{ribeiro2018mechanism} (1{,}003 entries) and UniProt
 ACT\_SITE annotations, with a 30\% sequence identity leakage filter
-(MMseqs2~\cite{steinegger2017mmseqs2}, release 18.8cc5c) ensuring no
-test-set homologs appear in training. Because pretraining uses per-residue catalytic labels rather
+(MMseqs2~\cite{steinegger2017mmseqs2}, release 18.8cc5c) removing every
+detected test-set homolog from training. The filter removes detected hits
+only; remote homologs below its threshold survive by construction, so it
+reduces rather than eliminates the exposure.
+
+\textbf{The same filter also reduced the MechSplit downstream training set,
+and the standard split had no equivalent.} The mechanism-disjoint partition
+contains 28{,}335 training proteins, but the shipped MechSplit training ID list
+is the intersection of that partition with the 30\%-identity-filtered set,
+i.e.\ 25{,}923 proteins; the 2{,}412 difference is homology-filtered, not
+dropped at load time. The standard-split list is the full 74{,}487
+non-test CLEAN records with no identity filter applied. Every MechSplit number
+we report is therefore from models trained on 25{,}923 proteins under a
+30\%-identity constraint against their own test set, while every standard-split
+number is from models trained without one. The asymmetry makes MechSplit
+\emph{harder}, so it does not inflate the MechSplit results, but it means the
+two splits are not matched on training-set construction and the MechSplit
+figures should be read as a lower bound in that respect. Because pretraining uses per-residue catalytic labels rather
 than EC numbers, EC-label leakage is expected to be minimal; we confirmed
 this with a matched-control ablation. Retraining ForgeAS after removing the
 3{,}392 pretraining proteins (9.2\%) that share an EC class with the

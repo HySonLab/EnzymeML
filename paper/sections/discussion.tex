@@ -65,8 +65,10 @@ validated.
 SwissProt enzymes have multiple EC annotations, and extending to
 multi-label prediction would better reflect biological reality.
 (iv)~EnzymeForge adds ${\sim}$4.5M trainable parameters
-atop the frozen 650M-parameter ESM-2 encoder, requiring ${\sim}$8 hours of
-training and ${\sim}$3 hours of ForgeAS pretraining on a single A100 GPU.
+atop the frozen 650M-parameter ESM-2 encoder. ForgeAS pretraining took
+${\sim}$12 hours on a single GPU (10 epochs; the shipped training log spans
+11\,h\,46\,min of continuous compute); downstream training time was not
+measured under controlled conditions and we do not quote a figure for it.
 While modest by foundation-model standards, this may limit adoption in
 resource-constrained settings.
 
@@ -96,6 +98,6 @@ active-site-focused methods
 suggests that catalytic mechanism, rather than global fold, may be the
 more predictive feature for enzyme classification. MechSplit provides a
 direct test of this hypothesis; the modest but consistent gains from
-ForgeAS's calibrated catalytic-probability features offer preliminary
+ForgeAS's catalytic-probability features offer preliminary
 support, though the full active-site embedding is approximately neutral
 across seeds (Table~\ref{tab:ablation}).

@@ -83,10 +83,15 @@ the benchmark, and the shipped artifact's provenance records only M-CSA entry
 assignments. We describe it here because it is present in the released code, not
 because it shaped the results reported in this paper.
 
-\textbf{Split statistics.} Of the 28{,}335 training proteins, 25{,}923 have the
-complete feature set required by the model (ESM-2 embeddings, structure tensors
-and cofactor descriptors); the remaining 2{,}412 (8.5\%) are dropped at load
-time. Those 25{,}923 are then split 90/10 into 23{,}331 training and 2{,}592
+\textbf{Split statistics.} Of the 28{,}335 training proteins, 25{,}923 are
+retained: the shipped MechSplit training ID list is the intersection of the
+mechanism-disjoint partition with the 30\%-identity-filtered set described in
+the main text's pretraining paragraph, and the 2{,}412 difference (8.5\%) is
+removed by that homology filter at ID-list construction, \emph{not} dropped at
+load time for missing features --- every reported MechSplit run logs 100\%
+record survival on the 25{,}923. Note that
+\texttt{enzymeforge\_v2/ablation/make\_ids.py} writes the unfiltered 28{,}335
+and so does not reproduce the shipped list. Those 25{,}923 are then split 90/10 into 23{,}331 training and 2{,}592
 validation proteins, which is the configuration every reported MechSplit run
 was trained under (\texttt{num\_train\_records} in each \texttt{metrics.json}).
 The standard split is handled identically: 74{,}487 CLEAN training proteins
@@ -138,7 +143,7 @@ partitions:
     \midrule
     Full dataset                    & 91.5 \\
     MechSplit training split        & 92.9 \\
-    Standard training split         & 91.8 \\
+    Standard training split         & 91.4 \\
     MechSplit test split (6{,}309)  & 92.4 \\
     \textbf{Standard test split (541)} & \textbf{51.8} \\
     \bottomrule
@@ -213,7 +218,8 @@ blocks. There is no max-pooling and no multi-hot encoding at any level.
     GearNet (1 layer) $+$ struct.\ proj  & 465K   & 0 \\
     Cofactor MLP ($21\to256$)            & 6K     & 0 \\
     ForgeAS proj ($130\to256$)           & 34K    & 0 \\
-    BridgeNetQuad (concat / gated)       & 263K / 330K & 0 \\
+    BridgeNetQuad (3-branch concat)      & 263K   & 0 \\
+    BridgeNetQuad (4-branch gated)       & 330K   & 0 \\
     Cross-attention (4-head)             & 1.32M  & 0 \\
     Attention pooling                    & 264K   & 0 \\
     EC classifier ($256\to256\to5106$, flat)   & 1.38M  & 0 \\
@@ -272,9 +278,10 @@ Key hyperparameters and their provenance:
 % =====================================================================
 
 Per-EC-L1 F1 scores across ablation rows are visualised as a heatmap in
-Fig.~\ref{fig:supp_heatmap}. Extended per-L2 heatmaps for
-both standard and MechSplit evaluations are available in the code
-repository at \texttt{reports/per\_ec\_breakdown/}.
+Fig.~\ref{fig:supp_heatmap}. Per-class and per-L1/L2 aggregate metrics for both evaluations are available in
+the code repository at \texttt{reports/per\_ec\_breakdown/} as CSV and JSON;
+the rendered heatmap is at L1 only, and per-class coverage is 8 ablation rows on
+MechSplit against 2 on the standard split.
 
 % =====================================================================
 \section{Training convergence}
@@ -394,8 +401,10 @@ metric implementation used in the main text
   \caption{\textbf{Standard split partitioned by input provenance.}
   EnzymeForge rows are mean$\pm$std over seeds 42/43/44; CLEAN is a single run.
   Macro F1 averages over $y_{\text{true}} \cup y_{\text{pred}}$, as in
-  main-text Table~1. The pooled column reproduces
-  main-text Table~1 exactly.}
+  main-text Table~1. Only the two subsets are shown; their $n$-weighted mean
+  reproduces main-text Table~1's pooled 541-protein row exactly, and the pooled
+  values themselves are in
+  \texttt{reports/test\_subset\_sensitivity/summary.json}.}
   \label{tab:supp_provenance}
   \footnotesize
   \setlength{\tabcolsep}{3.5pt}
@@ -619,7 +628,9 @@ advantage over CLEAN.
 \noindent
 \textbf{Standard split, vs.\ GraphEC.} With label diffusion enabled, every
 EnzymeForge variant still separates from our GraphEC in every seed at both
-levels, by $+$9.1 to $+$17.4\,pp with corrected $p < 10^{-3}$ throughout. This
+levels, by $+$9.1 to $+$17.4\,pp with corrected $p \le 1.7\times10^{-3}$
+throughout (35 of the 36 comparisons are below $10^{-3}$; the exception is the
+smallest margin, EF baseline at seed~44). This
 should not be read as an architectural result, for two reasons. First,
 \emph{CLEAN separates from GraphEC by the same margin} ($+$12.4\,pp accuracy,
 $+$14.6\,pp acc$_{\text{L1}}$, likewise significant), so the gap does not
@@ -627,8 +638,10 @@ distinguish EnzymeForge from CLEAN. Second, and decisively, our GraphEC
 reproduction falls well short of the published model for reasons we could not
 identify (Section~\ref{sec:supp_graphec}), so these tests establish only that
 our reproduction is weaker --- a statement about our setup, not about GraphEC.
-The Table~1 comparison also gives EnzymeForge roughly twice GraphEC's training
-data; under matched training data the accuracy margin shrinks to $+$4.0\,pp and
+The Table~1 comparison also gives EnzymeForge roughly twice as many training
+proteins as GraphEC can generate structural features for (66{,}735 against
+34{,}467), although GraphEC's nominal training file is larger than ours
+(74{,}487); under matched training data the accuracy margin shrinks to $+$4.0\,pp and
 GraphEC leads on macro~F1. We base no claim on out-performing GraphEC.
 
 \noindent
@@ -957,7 +970,11 @@ Reproduced by \texttt{scripts/analysis\_attention.py} $\rightarrow$
 \begin{figure}[!ht]
   \centering
   \includegraphics[width=\linewidth]{mechsplit_l1_heatmap.pdf}
-  \caption{\textbf{Per-EC-L1 hierarchical F1 on MechSplit.} Rows are
+  \caption{\textbf{Per-EC-L1 macro F1 on MechSplit.} Cells are exact-match
+  (4-digit) macro F1 averaged over the classes sharing each top-level EC digit,
+  which is a different and much smaller quantity than the hierarchical
+  f1$_{\text{L1}}$ reported in main-text Tables 1--2 and
+  Table~\ref{tab:supp_sweep_mechsplit}. Rows are
   ablation variants; columns are EC top-level classes. Darker colours
   indicate higher F1. The AR + ForgeAS scalar model excels on
   cofactor-dependent classes (EC~1, 4); gated fusion provides the most
@@ -1025,7 +1042,11 @@ because it enables hierarchical fallback:
 even if the model cannot predict the exact 4-digit EC, it can still
 correctly predict that a protein is an oxidoreductase (L1) or a
 dehydrogenase (L2). The flat classifier treats all 5{,}106 classes as
-independent and cannot recover from a wrong full-EC prediction.
+independent and cannot recover from a wrong full-EC prediction. This pair is
+\emph{not} budget-matched --- the AR row ran under a 50-epoch, patience-8 ceiling
+against the baseline's 60 at seed~42 and 30 at seeds~43 and~44 (§S8) --- so both
+figures are upper bounds on the head's own contribution rather than clean
+attributions to the mechanism.
 
 \textbf{No AMP with focal loss.}
 Mixed-precision training (AMP) causes silent NaN in focal loss when the

@@ -16,7 +16,7 @@
   p(l_k\mid l_{k-1},\mathbf{z})$ as a parent-conditioned cascade.
   \textbf{(c)} ForgeAS active-site predictor (pretrained separately): frozen
   ESM-2 and a geometric GNN are fused by dual cross-attention; four heads
-  yield the 130-d per-residue output $[\hat p^{\text{cal}};\sigma;\mathbf{e}]$.
+  yield the 130-d per-residue output $[\hat p;\sigma;\mathbf{e}]$.
   ForgeAS features are cached offline, so ESM-2 does not run at inference.}
   \label{fig:architecture}
 \end{figure}
@@ -77,7 +77,7 @@ classifier.
 the four branches ($\boldsymbol{\pi}\in\mathbb{R}^{L\times4}$,
 Eq.~\ref{eq:gated}) that reweights modalities per protein.
 \textbf{+\,FA} (ForgeAS) adds a fourth stream of per-residue catalytic
-features ([L,\,130]: calibrated catalytic probability + uncertainty +
+features ([L,\,130]: catalytic probability + uncertainty +
 128-d active-site embedding) via 4-way BridgeNetQuad; \textbf{FA(sc)} is the
 scalar-only variant (no embedding).
 \textbf{+\,AR} (autoregressive head) predicts EC levels sequentially
@@ -120,7 +120,7 @@ training sets are not equal, and not in EF's favour. CLEAN is retrained on
 every protein in the partition (74{,}487 on the standard split, 25{,}923 on
 MechSplit) because its recipe uses no validation set, whereas EF holds out
 10\% for early stopping and therefore trains on 66{,}735 and 23{,}331
-respectively --- 11.6\% and 11.1\% less data than the baseline it is compared
+respectively --- 10.4\% and 10.0\% less data than the baseline it is compared
 against. GraphEC is not matched at all: its released model was pretrained on a
 different corpus, so per-class support on this test set differs from both other
 methods (Supplementary Section~\ref{sec:supp_graphec}), and we treat it as a
@@ -178,9 +178,9 @@ GraphEC's margin should not be read as an architecture gap alone. Unlike
 CLEAN and EF, it is evaluated from pretrained checkpoints trained on a
 different corpus, so per-class support on this test set is not matched: its
 errors concentrate almost entirely in sparsely supported EC classes
-(acc$_{\text{L1}}$\,=\,0.579 for the 218 test proteins whose EC appears at
-most four times in GraphEC's training set, versus 0.897 for the 107 with at
-least twenty occurrences; Supplementary
+(acc$_{\text{L1}}$\,=\,0.645 for the 197 test proteins whose EC appears one to
+four times in GraphEC's training set, versus 0.944 for the 107 with at
+least twenty occurrences, both at $\lambda = 1$; Supplementary
 Section~\ref{sec:supp_graphec}). Retraining EF on the reduced set
 for which GraphEC-style inputs can be generated shrinks the gap to
 $+$4.0\,pp accuracy and $+$2.5\,pp acc$_{\text{L1}}$, so most of the
@@ -321,9 +321,10 @@ ForgeAS feature on hierarchical accuracy is within seed-to-seed noise.
   accuracy (pp), computed from 3-seed (42, 43, 44) mean accuracies.
   The $+$AR-versus-baseline pair is \emph{not} matched on training budget: the
   AR rows train for up to 50 epochs (patience 8) and used 37--50 of them,
-  whereas the baseline trains for up to 30 (patience 5) and early-stopped at
-  5--24. Its $\Delta$ is therefore an upper bound on the head's own
-  contribution. The other three pairs are budget-matched
+  whereas the baseline ran under a 60-epoch ceiling at seed~42 and 30 at
+  seeds~43 and~44, stopping at 35, 24 and 22. Its $\Delta$ is therefore an
+  upper bound on the head's own contribution. Of the other three pairs, two are
+  budget-matched and $+$G-versus-baseline is not matched at seed~42
   (Supplementary Section~\ref{sec:supp_convergence}).}
   \label{tab:ablation}
   \small
@@ -380,7 +381,7 @@ pairs below 5\% identity (AUROC 0.639), so it is not purely a homology
 artefact. It is nonetheless too weak to act on: 29\% of \emph{different}-EC
 pairs also exceed cosine 0.98, so we make no claim that ForgeAS similarity
 identifies convergent catalysis. We attribute the ablation gains reported
-above to the calibrated catalytic-probability channel rather than to the 128-d
+above to the catalytic-probability channel rather than to the 128-d
 embedding, consistent with the near-neutral effect of the full ForgeAS feature
 under gated fusion---the embedding carrying weak pairwise signal and the
 classifier gaining nothing from it are compatible findings.
