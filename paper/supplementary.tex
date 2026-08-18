@@ -150,9 +150,9 @@ partitions:
   \end{tabular}
 \end{table}
 
-For proteins without AlphaFill cofactors we use a
-learned ``no-cofactor'' embedding, which prevents the model from treating
-cofactor absence as a negative signal. Modality dropout ($p = 0.15$) is
+Proteins without AlphaFill cofactors carry an identically-zero descriptor, so
+the branch emits a constant; the released model has no dedicated no-cofactor
+parameter. Modality dropout ($p = 0.15$) is
 applied separately to the ForgeAS active-site branch
 (Section~\ref{sec:supp_lessons}). That fallback carries ${\sim}$8\% of the
 training data but 48.2\% of the standard test set, so the standard-split
@@ -1013,8 +1013,8 @@ with probability 0.15. Because ForgeAS is a frozen feature extractor, this
 forces the fusion module to make predictions without the ForgeAS stream and
 prevents over-reliance on a single modality. The ${\sim}$8\% of proteins
 that lack an AlphaFill cofactor are handled separately by a learned
-``no-cofactor'' embedding, which prevents the model from treating cofactor
-absence as a negative signal (``no cofactor means hydrolase'').
+zero descriptor, so the cofactor branch contributes a constant for them rather
+than a learned absence token (``no cofactor means hydrolase'').
 
 \textbf{Scalar ForgeAS outperforms full embeddings on MechSplit.}
 On MechSplit, ForgeAS scalar features (probability $+$ uncertainty,

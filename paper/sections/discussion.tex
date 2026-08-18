@@ -49,7 +49,7 @@ proteins carry a cofactor descriptor, and all 149 Price proteins carry none.
 Those same 149 are evaluated on ESMFold rather than AlphaFold structures. Our
 standard-split results therefore rest on a test set a quarter of which
 exercises two of the four modalities in a degraded state, and the learned
-``no-cofactor'' embedding plus modality dropout ($p = 0.15$) carry
+zero-descriptor fallback plus modality dropout ($p = 0.15$) carry
 correspondingly more weight there than the training-side coverage implies
 (Supplementary Sections~\ref{sec:supp_alphafill}
 and~\ref{sec:supp_provenance}). Future versions could incorporate predicted

@@ -7,7 +7,9 @@
 We constructed MechSplit in three steps.
 \textbf{(i)~Mechanism annotation.} Each enzyme in our dataset was mapped to a
 catalytic mechanism entry in M-CSA~\cite{ribeiro2018mechanism} (version
-5.0, 1{,}003 entries) via its EC number and active-site residue pattern.
+5.0, 1{,}003 entries) via its EC number. The mapping artifact records an
+EC-number match for every link and no residue-level criterion, so active-site
+residues are carried as payload rather than used for matching.
 \textbf{(ii)~Splitting.} We assigned each M-CSA mechanism entry in its entirety
 to either the training or the test partition (the shipped artifact records
 1{,}002 assigned entries: 802 train, 200 test), so that
@@ -43,8 +45,11 @@ curated set keeps its distance value with a zero type block. Multiple
 cofactors are thus resolved per residue by proximity, so different regions of
 one enzyme carry different cofactor types; descriptors are not pooled across
 cofactors (Supplementary Section~\ref{sec:supp_cofactor_desc}).
-Enzymes with no AlphaFill cofactor (${\sim}$8\% of the dataset) received
-a learned ``no-cofactor'' embedding. Separately, modality dropout
+Enzymes with no AlphaFill cofactor (${\sim}$8\% of the dataset) receive an
+identically-zero 21-d descriptor, so the cofactor branch emits the constant
+$\text{LN}(\mathbf{b}_c)$ for them. The released model contains no dedicated
+no-cofactor parameter: the branch is a single linear map plus LayerNorm
+(Eq.~\ref{eq:cof}). Separately, modality dropout
 ($p = 0.15$) was applied to the ForgeAS active-site branch during training
 to prevent the model from over-relying on that stream.
 
@@ -52,8 +57,10 @@ to prevent the model from over-relying on that stream.
 \subsection{Model architecture}
 % =====================================================================
 
-EnzymeForge comprises four feature streams fused by a gated fusion
-bridge (BridgeNetQuad; Fig.~\ref{fig:architecture}). Both the sequence stream and the
+EnzymeForge comprises four feature streams fused by BridgeNetQuad
+(Fig.~\ref{fig:architecture}), in either a concatenation or a gated variant.
+The two are ablated separately, and the best MechSplit configuration uses the
+\emph{concat} variant, not the gated one. Both the sequence stream and the
 active-site stream (ForgeAS) use a frozen \textbf{ESM-2 650M}~\cite{lin2023evolutionary}
 backbone, but in complementary roles.
 The sequence stream provides the primary residue-level representation for EC
@@ -84,11 +91,12 @@ equalise the heterogeneous modality magnitudes.
 \textbf{Structure stream.} Backbone coordinates are obtained from
 AlphaFold DB~\cite{jumper2021alphafold,varadi2022alphafolddb}, which covers
 98.2\% of our 75{,}028-protein standard (CLEAN) dataset (73{,}646 proteins).
-The remaining 1{,}382 are predicted with ESMFold~\cite{lin2023evolutionary},
+The remaining 1{,}382 were submitted to ESMFold~\cite{lin2023evolutionary},
 which infers structures from sequence alone without an MSA and emits
-coordinates in the same format; after this backfill 99.6\% of the dataset
-carries a structure, and the 337~training proteins still lacking a complete
-feature set are dropped at load time.
+coordinates in the same format; 1{,}045 of them succeeded. After this backfill
+99.6\% of the dataset carries a structure (74{,}691 of 75{,}028), and the
+337~training proteins still lacking a complete feature set are dropped at load
+time.
 Structure provenance is \emph{not} uniform across the test partitions. All
 541~standard-split test proteins have coordinates, but 154 of them---the
 entire 149-protein Price set and 5~NEW-392 proteins---are ESMFold predictions
@@ -134,7 +142,12 @@ would impose:
 \end{equation}
 where $\mathbf{F}_{\text{AS}}$ comprises a catalytic
 probability, an uncertainty estimate, and a 128-d active-site embedding
-per residue.
+per residue. In the scalar-only variant FA(sc) --- which is the best MechSplit
+configuration --- the embedding is not supplied at all:
+$\mathbf{W}_{\text{emb}}$ has zero input width, so $\mathbf{H}_a$ reduces to
+$\text{LN}(\mathbf{F}^{\text{sc}}\mathbf{W}_{\text{sc}}^\top + \mathbf{b})$ over
+the two scalars. Eq.~\ref{eq:forgeas_proj} as written describes the full 130-d
+variant.
 
 % =====================================================================
 \subsection{BridgeNetQuad: gated fusion}
@@ -195,11 +208,17 @@ representations. Three prediction heads are trained jointly:
   \mathcal{L}_{\text{cat}} &= \text{BCE}(\hat{y}_i, y_i)
     & \text{(catalytic residue)} \label{eq:bce} \\
   \mathcal{L}_{\text{trip}} &= \max(0,\;
-    \|\mathbf{e}_a - \mathbf{e}_p\| - \|\mathbf{e}_a - \mathbf{e}_n\| + m)
+    d_c(\mathbf{e}_a, \mathbf{e}_p) - d_c(\mathbf{e}_a, \mathbf{e}_n) + m)
     & \text{(EC triplet)} \label{eq:triplet} \\
-  \mathcal{L}_{\text{mlm}} &= -\sum_j \log p(x_j \mid \mathbf{x}_{\setminus j})
-    & \text{(MLM reg.)} \label{eq:mlm}
+  \mathcal{L}_{\text{mlm}} &= -\frac{1}{|\mathcal{M}|}\sum_{j \in \mathcal{M}} \log p(x_j \mid \mathbf{x})
+    & \text{(residue reg.)} \label{eq:mlm}
 \end{align}
+Here $d_c(\mathbf{u},\mathbf{v}) = 1 - \mathbf{u}^\top\mathbf{v}$ is the cosine
+distance on the L2-normalised embeddings, $m = 0.2$, anchors are grouped by EC
+at three digits, and the positive and negative are the in-batch hardest of
+each; $\mathcal{M}$ is a random 15\% subset of residue positions, and the
+residue regulariser conditions on the full uncorrupted sequence rather than a
+masked copy. The three terms are weighted 1.0 / 0.5 / 0.1.
 Per-residue uncertainty $\sigma_i$ is not a fourth trained head: it is
 obtained at extraction time by MC-dropout ($p{=}0.1$, 20 forward passes) over
 the network above.
@@ -266,8 +285,9 @@ training and greedy argmax at inference. A parallel \emph{global} flow
 predicts all four levels \emph{independently} from $\mathbf{z}$ via
 separate heads. The local flow yields the hierarchy-constrained
 prediction used for metrics, while the global flow supplies an
-always-finite auxiliary loss that guards against cascade error
-propagation. This hierarchical factorisation enables meaningful
+always-finite loss term that guards against cascade error propagation. The two
+are combined as $(1-w)\mathcal{L}_{\text{local}} + w\mathcal{L}_{\text{global}}$
+with $w = 0.6$, so the non-cascaded flow carries the majority of the gradient. This hierarchical factorisation enables meaningful
 coarse-level predictions even when the exact 4-digit EC number is unseen
 in training, which is critical for MechSplit.
 
@@ -297,7 +317,7 @@ stopping (patience 5, or 8 for the 50-epoch runs). The gated-fusion rows
 without the AR head train under the 30-epoch, patience-5 budget; see the
 caveat in Table~\ref{tab:ablation}. Batch size is 16 with
 gradient accumulation over 4 steps (effective batch size 64) on 1$\times$
-NVIDIA A100 40GB. The canonical run and ForgeAS pretraining use
+NVIDIA A100. The canonical run and ForgeAS pretraining use
 seed~42; all main-table results are averaged over seeds 42, 43, and 44
 (see Reproducibility below).
 

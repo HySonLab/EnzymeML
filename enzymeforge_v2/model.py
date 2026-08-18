@@ -137,8 +137,15 @@ class EnzymeForgeV2Predictor(nn.Module):
         )
 
         # Active-site projection: split scalar channels (prob + uncertainty)
-        # from the 128-d embedding to avoid 75:1 magnitude ratio in a shared
-        # linear.  The two sub-projections are summed after projection.
+        # from the 128-d embedding to avoid the magnitude imbalance a shared
+        # linear would impose.  Measured on the shipped caches the embedding
+        # carries ~19x the per-residue L2 norm of the two scalars (the
+        # embedding is unit-norm, the scalars average 0.053); see
+        # reports/magnitude_ratio/.  The "75:1" this comment used to quote
+        # matches no measurement.
+        # NB when active_site_dim == 2 (the FA(sc) rows) _as_embed_dim is 0, so
+        # active_site_embed_proj is a zero-input Linear contributing only its
+        # bias.  That is deliberate, not a bug.
         if use_active_site:
             self._as_scalar_dim = 2  # col 0: catalytic prob, col 1: MC uncertainty
             self._as_embed_dim = active_site_dim - 2  # cols 2:130, unit-norm 128-d

@@ -117,8 +117,10 @@
     and ForgeAS) \emph{matches} retrained CLEAN rather than surpassing it:
     0.511 accuracy, acc$_{\text{L1}}$\,=\,0.972 and
     f1$_{\text{L1}}$\,=\,0.974 against CLEAN's 0.490, 0.950 and 0.950, and
-    macro F1 0.329 against 0.332, with no difference reaching significance on
-    the 541 shared test proteins (smallest Holm-corrected $p = 0.11$). We
+    macro F1 0.329 against 0.332. Neither the accuracy nor the
+    acc$_{\text{L1}}$ difference reaches significance on the 541 shared test
+    proteins (smallest Holm-corrected $p = 0.11$); f1$_{\text{L1}}$ and macro F1
+    are not amenable to the paired per-sample test and were not tested. We
     therefore claim no in-distribution advantage. All methods are scored with
     a single metric implementation, and we report the best-performing
     configuration per benchmark.
