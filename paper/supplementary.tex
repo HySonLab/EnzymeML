@@ -106,17 +106,32 @@ hierarchy for mechanistically novel enzymes. See
 Section~\ref{sec:supp_seqid} for what else differs between the two splits.
 
 % =====================================================================
-\section{Frequency vs.\ degradation control}
+\section{Frequency vs.\ degradation control (withdrawn)}
 \label{sec:supp_freq}
 % =====================================================================
 
-To confirm that MechSplit performance drops are not driven by class
-rarity, we computed the Spearman correlation between per-class F1 drop
-(standard $\to$ MechSplit) and training class frequency. For the
-EnzymeForge baseline, $\rho = -0.12$ ($p = 0.18$), indicating no
-significant correlation. Degradation under MechSplit is therefore not
-explained by reduced class support; for the factors that do covary with the
-split, see Section~\ref{sec:supp_seqid}.
+An earlier version of this manuscript reported a Spearman correlation of
+$\rho = -0.12$ ($p = 0.18$) between per-class F1 drop (standard $\to$ MechSplit)
+and training class frequency for the EnzymeForge baseline, and concluded that
+degradation under MechSplit is not explained by reduced class support. That
+control has been withdrawn: it was computed by a procedure we did not preserve,
+no artifact records it, and it does not reproduce.
+
+Recomputing it from the shipped per-class metrics gives the opposite result. Over
+the 63 EC classes that appear in both the standard and MechSplit per-class files,
+the F1 drop correlates \emph{positively} and significantly with training class
+frequency ($\rho = +0.46$, $p = 2\times10^{-4}$ against the standard training
+partition; $\rho = +0.23$, $p = 0.07$ against the MechSplit training partition;
+\texttt{reports/frequency\_control/summary.json}). We also note that the
+reported $p = 0.18$ at $|\rho| = 0.12$ implies roughly 125 classes, and no class
+set derivable from the shipped artifacts has that size.
+
+We therefore make no claim that class rarity is ruled out as a contributor to the
+MechSplit drop. The 63-class overlap is small and our reconstruction of
+``training class frequency'' may not match the original intent, so we do not
+assert the positive correlation as a finding either --- only that the original
+control cannot be substantiated. For the factor that demonstrably covaries with
+the split, see Section~\ref{sec:supp_seqid}.
 
 % =====================================================================
 \section{AlphaFill cofactor coverage analysis}

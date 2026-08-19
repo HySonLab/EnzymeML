@@ -1,0 +1,29 @@
+{
+  "question": "Spearman correlation between per-class F1 drop (standard -> MechSplit) and training class frequency, EnzymeForge baseline (baseline_no_forgeas).",
+  "sources": [
+    "reports/per_ec_breakdown/standard/baseline_no_forgeas_per_class.csv",
+    "reports/per_ec_breakdown/mechsplit/baseline_no_forgeas_per_class.csv",
+    "data/enzymeforge/processed/clean_records.pkl",
+    "data/enzymeforge/processed/mechsplit.pkl"
+  ],
+  "n_classes_shared_between_shipped_files": 63,
+  "results": {
+    "standard_train_frequency": {
+      "n": 63,
+      "spearman_rho": 0.4556,
+      "p_value": 0.000176
+    },
+    "mechsplit_train_frequency": {
+      "n": 63,
+      "spearman_rho": 0.2313,
+      "p_value": 0.068143
+    }
+  },
+  "paper_claim_S2": {
+    "spearman_rho": -0.12,
+    "p_value": 0.18,
+    "implied_n": "~125 (a two-tailed Spearman p of 0.18 at |rho|=0.12 needs n~125)",
+    "reproduces": false,
+    "note": "No script or artifact for this claim existed. The implied sample size does not match any class set derivable from the shipped per-class files (63 shared), and the closest computable definition gives a strong POSITIVE correlation, i.e. degradation does covary with training class frequency. The claim and the conclusion it supported are withdrawn in the manuscript."
+  }
+}
