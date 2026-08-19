@@ -1177,6 +1177,104 @@ def check_prose_numbers(supp: str, methods: str, results: str, verbose: bool) ->
                      f"GraphEC AUROC at lambda={lam}", verbose)
 
 
+ESMFOLD_DIR = ROOT / "data/generated/esmfold_pdbs"
+FREQ_CONTROL = ROOT / "reports/frequency_control/summary.json"
+CLEAN_RECORDS = ROOT / "data/enzymeforge/processed/clean_records.pkl"
+MECHSPLIT_PKL = ROOT / "data/enzymeforge/processed/mechsplit.pkl"
+MS_TRAIN_IDS = ROOT / "enzymeforge_v2/ablation/ids/train_mechsplit.txt"
+
+
+def check_round5b_numbers(methods: str, supp: str, verbose: bool) -> None:
+    """Guard the claims round 5 and 5b added.
+
+    Every defect round 5 found in the supplementary had a corrected counterpart
+    that this script already guarded; the ones it missed were restatements in a
+    file no check read. Round 5b then corrected a batch of code-vs-claim numbers
+    and left them unguarded in turn, which is the same shape of gap. These close
+    it for the numbers that have an artifact or a code constant behind them.
+    """
+    global checked
+    fmeth, fsupp = _flat(methods), _flat(supp)
+    s_arch = _section(supp, "sec:supp_arch")
+    s_freq = _section(supp, "sec:supp_freq")
+    s_mech = _section(supp, "sec:supp_mechsplit")
+    s_alpha = _section(supp, "sec:supp_alphafill")
+
+    # The AR head's local/global loss weighting. The paper called the global flow
+    # "auxiliary" while it carries the majority of the gradient.
+    cfg = ROOT / "reports/ablation_sweep_mechsplit/ar_scalar_forgeas/config.json"
+    if cfg.exists():
+        w = json.loads(cfg.read_text()).get("ar_global_weight")
+        if w is not None:
+            _require("methods", fmeth, f"{float(w):.1f}", "AR global-flow weight", verbose)
+
+    # ESMFold backfill: how many predictions actually exist. The paper said the
+    # 1,382 structure-less proteins "are predicted with ESMFold"; 1,045 are.
+    if ESMFOLD_DIR.is_dir():
+        n_esm = sum(1 for _ in ESMFOLD_DIR.iterdir())
+        _require("methods", fmeth, f"{n_esm:,}".replace(",", "{,}"),
+                 "ESMFold structures produced", verbose)
+
+    # The MechSplit homology reduction, which S1 previously attributed to
+    # load-time feature completeness.
+    if MECHSPLIT_PKL.exists() and MS_TRAIN_IDS.exists():
+        import pickle
+        with MECHSPLIT_PKL.open("rb") as fh:
+            entries = {e for e in pickle.load(fh)["train_entries"] if isinstance(e, str)}
+        ids = set(MS_TRAIN_IDS.read_text().split())
+        for n, what in ((len(entries), "MechSplit partition size"),
+                        (len(ids), "MechSplit trained-on size"),
+                        (len(entries) - len(ids), "homology-filtered difference")):
+            _require("S1", s_mech, f"{n:,}".replace(",", "{,}"), what, verbose)
+
+    # Section S3's standard-training coverage row, which had used a different
+    # denominator from every other row in its own table.
+    if COFACTORS.exists() and CLEAN_RECORDS.exists():
+        import pickle
+        with COFACTORS.open("rb") as fh:
+            cof = pickle.load(fh)
+        with CLEAN_RECORDS.open("rb") as fh:
+            rec = pickle.load(fh)
+
+        def _nz(v) -> bool:
+            try:
+                return bool(np.asarray(v, dtype=float).any())
+            except (TypeError, ValueError):
+                return bool(v)
+
+        tr = [r["entry"] for r in rec if r.get("split") == "train"]
+        if tr:
+            frac = sum(_nz(cof[i]) for i in tr if i in cof) / len(tr) * 100
+            _require("S3", s_alpha, f"{frac:.1f}",
+                     "standard-train cofactor coverage (raw denominator)", verbose)
+
+    # Section S2 is a withdrawal; its two recomputed correlations must match the
+    # artifact, and the retracted -0.12 must stay labelled as retracted.
+    if FREQ_CONTROL.exists():
+        fc = json.loads(FREQ_CONTROL.read_text())["results"]
+        for key, tag in (("standard_train_frequency", "standard"),
+                         ("mechsplit_train_frequency", "MechSplit")):
+            if key in fc:
+                _require("S2", s_freq, f"{abs(fc[key]['spearman_rho']):.2f}",
+                         f"recomputed rho vs {tag} training frequency", verbose)
+        checked += 1
+        if "-0.12" in s_freq and "withdraw" not in s_freq.lower():
+            failures.append(
+                "S2 still quotes rho = -0.12 without marking it withdrawn; the "
+                "recomputation in reports/frequency_control/ has the opposite sign")
+        elif verbose:
+            print("  ok  S2's retracted rho is labelled as withdrawn")
+
+    # "GELU" and the 40GB A100 must not come back.
+    for bad, why in (("GELU", "the model is ReLU throughout"),
+                     ("A100 40GB", "the only device record in the repo says 80GB")):
+        checked += 1
+        if bad in fmeth or bad in fsupp:
+            failures.append(f"the withdrawn claim {bad!r} is back in the paper ({why})")
+        elif verbose:
+            print(f"  ok  {bad!r} absent")
+
+
 def check_cited_paths_are_tracked(texts: dict[str, str], verbose: bool) -> None:
     """Every reports/ or scripts/ path the paper cites must be in the repository.
 
@@ -1282,6 +1380,8 @@ def main() -> int:
     check_cofactor_coverage(supp, args.verbose)
     check_prose_numbers(supp, (ROOT / "paper/sections/methods.tex").read_text(),
                         tex, args.verbose)
+    check_round5b_numbers((ROOT / "paper/sections/methods.tex").read_text(),
+                          supp, args.verbose)
     check_cited_paths_are_tracked({
         "results.tex": tex,
         "supplementary.tex": supp,
