@@ -403,7 +403,10 @@ The 541-protein standard test set is the union of two sources that differ in
 precisely the inputs EnzymeForge consumes. Of the 392 NEW-392 proteins, 387
 carry AlphaFold models and 280 carry a non-zero AlphaFill cofactor descriptor.
 Of the 149 Price proteins, \emph{none} carries either: all 149 are ESMFold
-predictions with an identically-zero cofactor block. A quarter of the test set
+predictions with an identically-zero cofactor block. Structure provenance is
+re-derived per protein in
+\texttt{reports/graphec\_provenance/summary.json} by intersecting each subset
+with \texttt{data/generated/esmfold\_pdbs/}. A quarter of the test set
 therefore exercises two of the four modalities in a degraded state, and
 main-text Table~1 averages over both regimes. Table~\ref{tab:supp_provenance}
 separates them, rescoring the saved per-protein predictions with the same
@@ -719,7 +722,9 @@ lifts every bucket that has any training support at all but leaves the
 absent-EC bucket unchanged at 0.524, which is the coverage limit this
 paragraph describes. Two
 fifths of the test set therefore falls in classes GraphEC saw at most four
-times. No test protein appears in its training file, so this is coverage,
+times. No test protein appears in its training file --- the intersection of GraphEC's
+74{,}487 training accessions with our 541 standard test proteins is empty
+(\texttt{reports/graphec\_provenance/summary.json}) --- so this is coverage,
 not leakage. A discriminative 5{,}106-way classifier cannot learn a class
 from one or two examples, whereas CLEAN's contrastive retrieval degrades
 gracefully in that regime --- one plausible contributor to CLEAN's
@@ -813,9 +818,14 @@ paper reports precision\,=\,0.887, recall\,=\,0.799 and F1\,=\,0.841 on
 NEW-392. Scoring our reproduction on NEW-392 with diffusion enabled
 \emph{and} with the protein-centric F1 convention that GraphEC and CLEAN both
 report --- per-protein precision and recall over predicted label sets, averaged
-across proteins --- we obtain F1\,=\,0.489 (precision 0.430, recall 0.568).
-Diffusion contributes roughly 6\,pp of the difference and the metric convention
-roughly 20\,pp, leaving about 35\,pp unexplained. GraphEC's active-site
+across proteins, in the CAFA $F_{\max}$ form where precision is averaged over
+proteins carrying at least one prediction --- we obtain
+F1\,=\,0.481 (precision 0.422, recall 0.561) at a score threshold of 0.281
+(\texttt{reports/graphec\_provenance/new392\_protein\_centric\_diffused.json}).
+On the same predictions, diffusion accounts for roughly 6\,pp of the gap
+(top-1 accuracy 0.388 to 0.449 on NEW-392) and the change of metric convention
+for a further ${\sim}$6\,pp; the remaining ${\sim}$36\,pp we cannot account for,
+and we do not attempt to attribute it. GraphEC's active-site
 predictions were present and loaded for these runs, so that input is not the
 cause. We could not identify it.
 
@@ -1018,7 +1028,10 @@ most residues are non-catalytic, so the scalars average 0.034 per element
 against ESM-2's 0.154. Without per-branch
 LayerNorm before concatenation, this spread caused the fusion MLP to ignore
 the smaller-magnitude branches entirely.
-Adding LayerNorm resolved this and improved macro F1 by $+$3\,pp. Measured
+Adding LayerNorm resolved it. An earlier version of this section quoted a
+$+$3\,pp macro-F1 improvement for that change; we withdraw the figure, because no
+with/without-LayerNorm ablation was preserved and the released sweep exposes no
+flag that would reproduce one. Measured
 per-branch magnitudes over 200 sampled proteins are in
 \texttt{reports/magnitude\_ratio/}.
 
@@ -1064,9 +1077,12 @@ figures are upper bounds on the head's own contribution rather than clean
 attributions to the mechanism.
 
 \textbf{No AMP with focal loss.}
-Mixed-precision training (AMP) causes silent NaN in focal loss when the
-number of classes exceeds ${\sim}$1{,}000. The $(1 - p)^\gamma$ term
-underflows in float16 for rare classes with $p \approx 1$. We use
-float32 throughout and clamp logits to $[-30, 30]$ before softmax.
+We train in float32 throughout and clamp logits to $[-30, 30]$ before softmax;
+there is no \texttt{autocast} or \texttt{GradScaler} anywhere in the training
+code. The motivation was a suspected float16 underflow in the focal loss's
+$(1 - p)^\gamma$ term for rare classes with $p \approx 1$ at $>$1{,}000 classes.
+We state that as the reason the choice was made rather than as a measured
+result: no mixed-precision run was preserved, so we cannot demonstrate the
+failure it avoids.
 
 \end{document}

@@ -1,0 +1,32 @@
+{
+  "generated_by": "round 5c, closing the unverifiable-claim gap",
+  "subsets": {
+    "new392": {
+      "n": 392,
+      "esmfold": 5,
+      "alphafold": 387,
+      "neither": 0,
+      "both": 0
+    },
+    "price149": {
+      "n": 149,
+      "esmfold": 149,
+      "alphafold": 0,
+      "neither": 0,
+      "both": 0
+    }
+  },
+  "standard_test_total": {
+    "n": 541,
+    "esmfold": 154,
+    "alphafold": 387,
+    "pct_esmfold": 28.47
+  },
+  "graphec_train_test_overlap": {
+    "graphec_train_ids": 74487,
+    "standard_test_ids": 541,
+    "overlap": 0,
+    "claim": "S13: 'No test protein appears in its training file'",
+    "verdict": "verified \u2014 overlap is exactly 0"
+  }
+}

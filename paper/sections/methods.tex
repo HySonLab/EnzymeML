@@ -6,8 +6,9 @@
 
 We constructed MechSplit in three steps.
 \textbf{(i)~Mechanism annotation.} Each enzyme in our dataset was mapped to a
-catalytic mechanism entry in M-CSA~\cite{ribeiro2018mechanism} (version
-5.0, 1{,}003 entries) via its EC number. The mapping artifact records an
+catalytic mechanism entry in M-CSA~\cite{ribeiro2018mechanism} (1{,}003 entries,
+retrieved 2026-04-02; the download does not record a database version, so we
+cite the access date rather than a release number) via its EC number. The mapping artifact records an
 EC-number match for every link and no residue-level criterion, so active-site
 residues are carried as payload rather than used for matching.
 \textbf{(ii)~Splitting.} We assigned each M-CSA mechanism entry in its entirety
@@ -307,7 +308,7 @@ balancing weight applied identically to all classes. Label smoothing of $0.1$
 is applied to the flat 5{,}106-way classification targets only; the
 autoregressive head's per-level losses, the sigmoid-BCE variant and the
 evidential variant do not receive it. We use float32 throughout---mixed
-precision causes silent NaN with focal loss on $>$1{,}000 classes.
+precision training is avoided with focal loss on $>$1{,}000 classes.
 
 Optimisation uses AdamW ($\beta_1 {=} 0.9$, $\beta_2 {=} 0.999$,
 weight decay ${=} 1{\times}10^{-4}$) with a cosine learning-rate schedule
