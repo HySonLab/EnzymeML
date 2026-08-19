@@ -58,8 +58,11 @@ t1 = d.tables[1]
 #     is tie-corrected macro one-vs-rest, applied identically to every method.
 #     These supersede the pre-correction values (EF mF1 .453/.488/.492/.496,
 #     AR-row AUROC .942/.944) — do not restore those.
+#     GraphEC's row is the FULL pipeline at label-diffusion lambda=1
+#     (.366/.264/.950/.804/.839). The undiffused .320/.213/.941/.749/.797
+#     it used to carry is superseded — do not restore that either.
 update_row(t1, "CLEAN",            ["0.490", "0.332", "—",              "0.950", "0.950"])
-update_row(t1, "GraphEC (5-fold)", ["0.320", "0.213", "0.941",          "0.749", "0.797"])
+update_row(t1, "GraphEC (5-fold)", ["0.366", "0.264", "0.950",          "0.804", "0.839"])
 update_row(t1, "EF baseline",      [f"0.466{PM}0.012", f"0.297{PM}0.011", f"0.942{PM}0.006", f"0.930{PM}0.010", f"0.921{PM}0.020"])
 update_row(t1, "EF + G + FA",      [f"0.503{PM}0.024", f"0.328{PM}0.014", f"0.944{PM}0.005", f"0.948{PM}0.019", f"0.927{PM}0.040"])
 update_row(t1, "EF + G + AR",      [f"0.504{PM}0.015", f"0.331{PM}0.009", f"0.933{PM}0.002", f"0.965{PM}0.006", f"0.969{PM}0.012"])

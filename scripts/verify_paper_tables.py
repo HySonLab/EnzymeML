@@ -1184,6 +1184,47 @@ MECHSPLIT_PKL = ROOT / "data/enzymeforge/processed/mechsplit.pkl"
 MS_TRAIN_IDS = ROOT / "enzymeforge_v2/ablation/ids/train_mechsplit.txt"
 
 
+def check_docx_baseline_rows(verbose: bool) -> None:
+    """The DOCX generators' CLEAN and GraphEC rows, against the paper's own tables.
+
+    check_docx_scripts covers the EF rows' macro F1 only. That left the baseline
+    rows unguarded, and both generators drifted: each carried GraphEC's
+    *undiffused* standard-split row (.320/.213/.941/.749/.797) long after Table 1
+    moved to the diffused lambda = 1 values. Every EF claim in the paper is stated
+    as a margin over these rows, so a stale baseline row in a DOCX rebuild
+    misstates the result exactly as effectively as a stale EF one.
+
+    The two generators format numbers differently (".490" vs "0.490"), so values
+    are matched in both forms.
+    """
+    global checked
+    results = (ROOT / "paper/sections/results.tex").read_text()
+    for label in ("CLEAN", "GraphEC"):
+        seg = tabular(results, "tab:standard")
+        line = next((ln for ln in seg.splitlines()
+                     if ln.strip().startswith(label) and "\\\\" in ln), None)
+        if line is None:
+            continue
+        want = [c for c in cells(line) if c not in ("", "---")]
+        for rel in ("paper/scripts/make_docx.py",
+                    "paper/scripts/update_revised_docx.py"):
+            src = (ROOT / rel).read_text()
+            hit = next((ln for ln in src.splitlines()
+                        if f'"{label}"' in ln or f'"{label} (5-fold)' in ln), None)
+            if hit is None:
+                continue
+            for val in want:
+                checked += 1
+                forms = {val, "0" + val if val.startswith(".") else val}
+                if not any(f in hit for f in forms):
+                    failures.append(
+                        f"{rel}: the {label} row of Table 1 is missing "
+                        f"{val!r}, which paper/sections/results.tex prints. A "
+                        f"DOCX rebuild would emit a stale baseline row.")
+                elif verbose:
+                    print(f"  ok  {rel} {label} Table 1 has {val}")
+
+
 def check_round5b_numbers(methods: str, supp: str, verbose: bool) -> None:
     """Guard the claims round 5 and 5b added.
 
@@ -1392,6 +1433,7 @@ def main() -> int:
     }, args.verbose)
 
     check_docx_scripts(args.verbose)
+    check_docx_baseline_rows(args.verbose)
 
     print(f"\nchecked {checked} values against reports/ground_truth/")
     if failures:

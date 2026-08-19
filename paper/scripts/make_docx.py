@@ -204,7 +204,7 @@ add_fig(
 add_fig(
     "figures/clean_collapse.png",
     "Figure 2. CLEAN collapses under mechanism-aware evaluation. "
-    "acc_L1 drops from 0.955 to 0.411 on MechSplit.",
+    "Retrained CLEAN acc_L1 drops from 0.950 to 0.411 on MechSplit.",
     10,
 )
 
@@ -216,7 +216,7 @@ add_tbl(
     ["Model", "Acc", "mF1", "AUROC", "acc_L1", "f1_L1"],
     [
         ["CLEAN", ".490", ".332", "\u2014", ".950", ".950"],
-        ["GraphEC (5-fold)", ".320", ".213", ".941", ".749", ".797"],
+        ["GraphEC (5-fold)*", ".366", ".264", ".950", ".804", ".839"],
         ["", "", "", "", "", ""],
         ["EF baseline", ".466\u00b1.012", ".297\u00b1.011", ".942\u00b1.006", ".930\u00b1.010", ".921\u00b1.020"],
         ["EF + G + FA", ".503\u00b1.024", ".328\u00b1.014", ".944\u00b1.005", ".948\u00b1.019", ".927\u00b1.040"],
@@ -225,6 +225,8 @@ add_tbl(
     ],
     "Table 1. Standard split (541 test, 5,106 EC). G=gated, FA=ForgeAS, AR=autoregressive. "
     "EF rows are mean\u00b1std over 3 seeds (42, 43, 44); CLEAN and GraphEC are single runs. "
+    "*GraphEC is run through its full pipeline including label diffusion at lambda=1; "
+    "our reproduction underperforms the published model and is a lower bound. "
     "All methods use one metric implementation: macro F1 averaged over "
     "y_true \u222a y_pred (scikit-learn default), and tie-corrected macro "
     "one-vs-rest AUROC.",
