@@ -17,9 +17,12 @@ clusters same-EC sequences in embedding space and assigns labels via
 nearest-prototype retrieval. Multimodal models such as
 ProTrek~\cite{su2024protrek} and structure-aware GNNs like
 GearNet~\cite{zhang2023protein} further incorporate three-dimensional
-information. Under standard splits, CLEAN reports 95.5\% L1
-accuracy~\cite{yu2023enzyme}---a level that might seem to leave little room
-for improvement.
+information. Under a standard split, our own retrained
+CLEAN~\cite{yu2023enzyme} reaches 0.950 L1 accuracy
+(Table~\ref{tab:standard})---a level that might seem to leave little room
+for improvement. The released CLEAN checkpoint scores higher still on
+mechanism-disjoint test proteins, 0.955, but only because it was trained on
+their EC classes; that gap is the subject of this paper.
 
 % --- Paragraph 3: Benchmark leakage problem ---
 However, these performance figures may be optimistic. Standard random or

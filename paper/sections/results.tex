@@ -63,8 +63,10 @@ comparing CLEAN~\cite{yu2023enzyme}---the current state of the art---under
 standard and mechanism-aware evaluation. On the standard split, where most
 test EC classes also appear in training, our retrained CLEAN achieves
 acc$_{\text{L1}}$\,=\,0.950 (Table~\ref{tab:standard}), suggesting near-perfect
-coarse-level prediction (consistent with the 95.5\% originally
-reported~\cite{yu2023enzyme}).
+coarse-level prediction. CLEAN's own paper reports precision, recall, F1 and AUC
+rather than per-level hierarchical accuracy, so there is no published L1 figure
+to compare this against; 0.950 is our measurement of a CLEAN retrained on this
+split's training partition.
 
 MechSplit reduces this confound by partitioning enzymes by catalytic
 mechanism: 256 of 293 test EC classes are entirely unseen in training,

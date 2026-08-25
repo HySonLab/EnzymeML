@@ -782,9 +782,10 @@ not on the same footing as Table~1. Per-row results are in
 training set).
 
 \textbf{NEW-392 subset (matching GraphEC paper's test set).}
-The GraphEC paper reports precision\,=\,0.887, recall\,=\,0.799,
-F1\,=\,0.841, and AUC\,=\,0.891 on the NEW-392 test set using a
-threshold-based multi-label evaluation protocol. To enable cross-referencing,
+The GraphEC paper reports AUC\,=\,0.891, recall\,=\,0.799 and
+F1\,=\,0.591 on the NEW-392 test set using a
+threshold-based multi-label evaluation protocol; it does not report a
+NEW-392 precision among those figures. To enable cross-referencing,
 Table~\ref{tab:supp_new392} evaluates all methods on the same NEW-392
 subset using our uniform evaluation protocol (argmax accuracy, macro~F1).
 
@@ -842,8 +843,8 @@ GraphEC. On the 541-protein standard split this raises GraphEC from
 0.320 to 0.366 accuracy, 0.213 to 0.264 macro~F1, and 0.749 to 0.804
 acc$_{\text{L1}}$.
 
-Diffusion, however, accounts for only a small part of the gap. The GraphEC
-paper reports precision\,=\,0.887, recall\,=\,0.799 and F1\,=\,0.841 on
+Diffusion accounts for part of the gap. The GraphEC
+paper reports AUC\,=\,0.891, recall\,=\,0.799 and F1\,=\,0.591 on
 NEW-392. Scoring our reproduction on NEW-392 with diffusion enabled
 \emph{and} with the protein-centric F1 convention that GraphEC and CLEAN both
 report --- per-protein precision and recall over predicted label sets, averaged
@@ -851,10 +852,12 @@ across proteins, in the CAFA $F_{\max}$ form where precision is averaged over
 proteins carrying at least one prediction --- we obtain
 F1\,=\,0.481 (precision 0.422, recall 0.561) at a score threshold of 0.281
 (\texttt{reports/graphec\_provenance/new392\_protein\_centric\_diffused.json}).
-On the same predictions, diffusion accounts for roughly 6\,pp of the gap
-(top-1 accuracy 0.388 to 0.449 on NEW-392) and the change of metric convention
-for a further ${\sim}$6\,pp; the remaining ${\sim}$36\,pp we cannot account for,
-and we do not attempt to attribute it. GraphEC's active-site
+Our 0.481 therefore sits about 11\,pp below the published 0.591 rather than
+the ${\sim}$36\,pp an earlier version of this section reported, which compared
+against a mis-transcribed F1 of 0.841. On the same predictions, diffusion is
+worth roughly 6\,pp (top-1 accuracy 0.388 to 0.449 on NEW-392) and the change
+of metric convention a further ${\sim}$3\,pp, so most of the shortfall is
+accounted for and we do not attribute the residue. GraphEC's active-site
 predictions were present and loaded for these runs, so that input is not the
 cause. We could not identify it.
 
