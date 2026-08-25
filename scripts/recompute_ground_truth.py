@@ -59,8 +59,12 @@ SEEDS = [42, 43, 44]
 ROWS = {
     "standard": ["baseline_no_forgeas", "gated_baseline", "gated_forgeas",
                  "gated_ar_baseline", "gated_ar_forgeas"],
+    # gated_ar_* are not in main-text Table 2 either, but the MechSplit claim is
+    # stated at the architecture level ("configurations carrying the AR head"),
+    # so every AR-bearing row needs ground truth for that claim to be checkable.
     "mechsplit": ["baseline_no_forgeas", "gated_baseline", "ar_baseline",
-                  "ar_scalar_forgeas", "gated_forgeas"],
+                  "ar_scalar_forgeas", "gated_forgeas",
+                  "gated_ar_baseline", "gated_ar_forgeas"],
 }
 # seed 42 lives in the original sweep; 43/44 in the reviewer multi-seed dirs
 SWEEP_DIR = {"standard": "reports/ablation_sweep_standard",

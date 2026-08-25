@@ -383,6 +383,19 @@ makes the surviving MechSplit margins interpretable despite the selection, and
 it is also why we draw no conclusion from the standard-split differences, none
 of which survives it.
 
+Two further observations bound how much the selection can be worth. On the
+standard split it cannot manufacture the claim we make: selection can only
+inflate a margin, and the best of 17 configurations still fails to separate from
+CLEAN at any level, so a conclusion of parity is conservative with respect to
+that freedom. On MechSplit, where we do claim a margin, we measured the selection
+cost directly by choosing the configuration on a random 2{,}000-protein subset of
+the test set and reporting it on the held-out 4{,}309. Over ten random splits the
+same configuration was selected every time and the held-out margin over CLEAN was
+$+6.8$\,pp on average (range $+6.6$ to $+7.1$), against $+7.0$\,pp for the
+naive best-on-full-test choice --- so selection accounts for roughly 0.2\,pp of
+the reported margin, not for the margin itself
+(Section~\ref{sec:supp_sweep}, \texttt{reports/selection\_split/}).
+
 \textbf{What the seed spread does and does not cover.} The sweep driver that
 produced every reported number derives its 90/10 train/validation partition
 from the seed, but does not seed PyTorch's global generators, so weight

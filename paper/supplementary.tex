@@ -481,6 +481,35 @@ provenance-matched split, which we leave to future work.
 \label{sec:supp_sweep}
 % =====================================================================
 
+\textbf{How much of the MechSplit margin is selection?} The reported MechSplit
+variant is the best of 19 on the test set, and the baselines had no comparable
+freedom (main text, ``How the reported configurations were chosen''). To bound
+what that is worth we re-ran the choice under a selection/test protocol: pick the
+configuration using only a random 2{,}000-protein subset of the 6{,}309 test
+proteins, then report it on the held-out 4{,}309. This needs no retraining --- the
+per-protein predictions are saved under
+\texttt{reports/ground\_truth/mechsplit/} --- and it was repeated over ten random
+splits.
+
+\texttt{AR}\,$+$\,\texttt{FA(sc)} with concat fusion was selected in
+\textbf{10 of 10} splits, and its held-out acc$_{\text{L1}}$ margin over
+retrained CLEAN was $+6.8$\,pp on average, ranging $+6.6$ to $+7.1$. The naive
+best-on-full-test margin is $+7.0$\,pp, so the selection is worth about
+0.2\,pp. We therefore report the full-test number and treat the selection as a
+bounded rather than an unquantified concern
+(\texttt{reports/selection\_split/mechsplit\_selection\_protocol.json}).
+
+The margin is also not an artefact of one configuration. Of the four
+AR-bearing rows, the three with complete 3-seed ground truth all exceed CLEAN's
+0.411 acc$_{\text{L1}}$: \texttt{AR} at 0.453 ($+$4.2\,pp),
+\texttt{AR}\,$+$\,\texttt{FA(sc)} at 0.481 ($+$7.0\,pp) and
+\texttt{G}\,$+$\,\texttt{AR}\,$+$\,\texttt{FA} at 0.432 ($+$2.1\,pp). The
+fourth, \texttt{G}\,$+$\,\texttt{AR}, has only its seed-42 run and trails CLEAN
+by 0.3\,pp there, so we do not claim the property holds for every AR-bearing
+configuration --- the two concat-fusion AR rows are the ones that carry it, which
+is consistent with gated fusion not appearing in the best MechSplit
+configuration.
+
 Tables~\ref{tab:supp_sweep_standard} and \ref{tab:supp_sweep_mechsplit}
 report the full ablation sweep across both evaluation splits (17~rows on
 standard, 19~rows on MechSplit). Rows are sorted by primary metric

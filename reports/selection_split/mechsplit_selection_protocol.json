@@ -1,0 +1,105 @@
+{
+  "protocol": "config selected on a random 2,000-protein subset of the MechSplit test set, evaluated on the held-out 4,309; repeated over 10 split seeds",
+  "metric": "acc_L1, 3-seed mean (seeds 42/43/44)",
+  "n_test": 6309,
+  "n_selection": 2000,
+  "n_heldout": 4309,
+  "configs": [
+    "baseline_no_forgeas",
+    "gated_baseline",
+    "gated_forgeas",
+    "ar_baseline",
+    "ar_scalar_forgeas",
+    "gated_ar_forgeas"
+  ],
+  "full_test_3seed": {
+    "baseline_no_forgeas": 0.3950441168700798,
+    "gated_baseline": 0.4366777619274053,
+    "gated_forgeas": 0.41173984255296664,
+    "ar_baseline": 0.452739472710942,
+    "ar_scalar_forgeas": 0.480636128282348,
+    "gated_ar_forgeas": 0.4321339884820627
+  },
+  "clean_full_test": 0.41100015850372484,
+  "per_split": [
+    {
+      "split_seed": 0,
+      "chosen": "ar_scalar_forgeas",
+      "ef_heldout": 0.48023516670534544,
+      "clean_heldout": 0.4114643768855883,
+      "delta_pp": 6.877078981975715
+    },
+    {
+      "split_seed": 1,
+      "chosen": "ar_scalar_forgeas",
+      "ef_heldout": 0.48085402645625436,
+      "clean_heldout": 0.4114643768855883,
+      "delta_pp": 6.938964957066607
+    },
+    {
+      "split_seed": 2,
+      "chosen": "ar_scalar_forgeas",
+      "ef_heldout": 0.4826332482401176,
+      "clean_heldout": 0.4170341146437689,
+      "delta_pp": 6.559913359634873
+    },
+    {
+      "split_seed": 3,
+      "chosen": "ar_scalar_forgeas",
+      "ef_heldout": 0.48038988164307267,
+      "clean_heldout": 0.4147133905778603,
+      "delta_pp": 6.567649106521239
+    },
+    {
+      "split_seed": 4,
+      "chosen": "ar_scalar_forgeas",
+      "ef_heldout": 0.47953894948557285,
+      "clean_heldout": 0.4098398700394523,
+      "delta_pp": 6.969907944612053
+    },
+    {
+      "split_seed": 5,
+      "chosen": "ar_scalar_forgeas",
+      "ef_heldout": 0.48541811711920785,
+      "clean_heldout": 0.4156416802042237,
+      "delta_pp": 6.977643691498415
+    },
+    {
+      "split_seed": 6,
+      "chosen": "ar_scalar_forgeas",
+      "ef_heldout": 0.47714086795080063,
+      "clean_heldout": 0.4082153631933163,
+      "delta_pp": 6.892550475748433
+    },
+    {
+      "split_seed": 7,
+      "chosen": "ar_scalar_forgeas",
+      "ef_heldout": 0.4773729403573915,
+      "clean_heldout": 0.40659085634718034,
+      "delta_pp": 7.078208401021113
+    },
+    {
+      "split_seed": 8,
+      "chosen": "ar_scalar_forgeas",
+      "ef_heldout": 0.4821691034269359,
+      "clean_heldout": 0.4149454629844512,
+      "delta_pp": 6.722364044248474
+    },
+    {
+      "split_seed": 9,
+      "chosen": "ar_scalar_forgeas",
+      "ef_heldout": 0.481550243676027,
+      "clean_heldout": 0.41262473891854257,
+      "delta_pp": 6.892550475748443
+    }
+  ],
+  "chosen_counts": {
+    "ar_scalar_forgeas": 10
+  },
+  "heldout_margin_pp": {
+    "mean": 6.8476831438075365,
+    "min": 6.559913359634873,
+    "max": 7.078208401021113
+  },
+  "naive_best_on_full_test": "ar_scalar_forgeas"
+}
