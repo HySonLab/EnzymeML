@@ -499,16 +499,22 @@ best-on-full-test margin is $+7.0$\,pp, so the selection is worth about
 bounded rather than an unquantified concern
 (\texttt{reports/selection\_split/mechsplit\_selection\_protocol.json}).
 
-The margin is also not an artefact of one configuration. Of the four
-AR-bearing rows, the three with complete 3-seed ground truth all exceed CLEAN's
-0.411 acc$_{\text{L1}}$: \texttt{AR} at 0.453 ($+$4.2\,pp),
-\texttt{AR}\,$+$\,\texttt{FA(sc)} at 0.481 ($+$7.0\,pp) and
-\texttt{G}\,$+$\,\texttt{AR}\,$+$\,\texttt{FA} at 0.432 ($+$2.1\,pp). The
-fourth, \texttt{G}\,$+$\,\texttt{AR}, has only its seed-42 run and trails CLEAN
-by 0.3\,pp there, so we do not claim the property holds for every AR-bearing
-configuration --- the two concat-fusion AR rows are the ones that carry it, which
-is consistent with gated fusion not appearing in the best MechSplit
-configuration.
+The margin is also not an artefact of one configuration, though it is not a
+property of the AR head alone either. All four AR-bearing rows now have 3-seed
+ground truth. Three exceed CLEAN's 0.411 acc$_{\text{L1}}$ by a margin worth
+reporting: \texttt{AR}\,$+$\,\texttt{FA(sc)} at $0.481\pm0.022$
+($+$7.0\,pp), \texttt{AR} at $0.453\pm0.029$ ($+$4.2\,pp) and
+\texttt{G}\,$+$\,\texttt{AR}\,$+$\,\texttt{FA} at $0.432\pm0.010$
+($+$2.1\,pp). The fourth, \texttt{G}\,$+$\,\texttt{AR}, sits at
+$0.412\pm0.020$ --- $+$0.07\,pp over CLEAN, or 0.04 standard deviations, which is
+parity rather than a win.
+
+The AR head therefore does not carry the MechSplit result by itself: it needs
+either concat fusion or the ForgeAS stream alongside it, and gated fusion without
+ForgeAS neutralises its benefit entirely. That is the same direction as gated
+fusion being absent from the best MechSplit configuration, and it is why we state
+the claim for the configurations that show it rather than for the AR head as a
+component.
 
 Tables~\ref{tab:supp_sweep_standard} and \ref{tab:supp_sweep_mechsplit}
 report the full ablation sweep across both evaluation splits (17~rows on
