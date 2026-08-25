@@ -61,9 +61,17 @@ stream, providing local geometric context at moderate computational cost.
 Several recent studies demonstrate that local catalytic features---active-site
 residues, bound cofactors, and reaction chemistry---carry stronger
 EC-discriminative signal than global fold descriptors.
-EnzymeForge is, to our knowledge, the first method to explicitly integrate
-\emph{cofactor} information into EC prediction, using ligand descriptors
-derived from AlphaFill~\cite{hekkelman2023alphafill}.
+EnzymeForge takes \emph{cofactor} geometry as an explicit per-residue input to
+EC prediction, using ligand descriptors derived from
+AlphaFill~\cite{hekkelman2023alphafill}. Ligand information is not new to
+function prediction --- COFACTOR~\cite{zhang2017cofactor} assigns EC numbers by
+threading a query against a template library and matching ligand-binding sites,
+and sequence-based predictors have been shown post hoc to attend to
+cofactor-binding regions --- but in those methods the ligand signal enters as a
+template-matching channel or an emergent property rather than as a descriptor the
+model consumes. We are not aware of a prior EC predictor that ingests
+transplanted-cofactor distances and identities as a per-residue feature vector,
+which is what the cofactor stream here does.
 Concurrent work validates this hypothesis from the active-site direction:
 EasIFA~\cite{wang2024easifa} uses cross-attention to combine PLM embeddings
 with structural features, incorporating reaction-level supervision to focus
