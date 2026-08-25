@@ -720,6 +720,11 @@ def _build_cli() -> argparse.ArgumentParser:
                         default=Path("data/generated/esm2_650m_pt"))
 
     parser.add_argument("--epochs", type=int, default=30)
+    # Row v2_config_overrides win over these CLI values (see _apply_overrides),
+    # so --patience only takes effect on rows that do not pin it themselves.
+    # It exists so a budget-matched control -- e.g. the concat baseline at the
+    # AR rows' 50 epochs / patience 8 -- can be requested without editing rows.py.
+    parser.add_argument("--patience", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--gradient-accumulation-steps", type=int, default=4)
     parser.add_argument("--lr", type=float, default=1e-4)
@@ -766,7 +771,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         dry_run=args.dry_run,
     )
 
-    base_training_config = V2TrainingConfig(
+    _tc_kwargs = dict(
         lr=args.lr,
         epochs=args.epochs,
         batch_size=args.batch_size,
@@ -774,6 +779,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         device=args.device,
         seed=args.seed,
     )
+    if args.patience is not None:
+        _tc_kwargs["patience"] = args.patience
+    base_training_config = V2TrainingConfig(**_tc_kwargs)
 
     rows_to_run: list[AblationRow]
     if args.row:
