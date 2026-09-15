@@ -137,6 +137,11 @@ ABLATION = [
 ]
 
 failures: list[str] = []
+# Checks whose EVIDENCE is untracked and so absent from a fresh clone.
+# These are reported and counted, but they do not fail the run: a clone that
+# has not downloaded the run artifacts must still be able to verify the 440+
+# numbers that ARE reachable. A skip means "not checked here", never "passed".
+skipped: list[str] = []
 checked = 0
 
 
@@ -566,7 +571,12 @@ def check_training_sizes(methods: str, results: str, verbose: bool) -> None:
         n_ef = json.loads(path.read_text())["num_train_records"]
         log, csv_name = CLEAN_TRAIN_LOGS[split]
         if not log.exists():
-            failures.append(f"{log.relative_to(ROOT)} missing")
+            # logs/ is untracked (see .gitignore), so this is absent from a
+            # fresh clone. Skip rather than fail; it is the CLEAN training
+            # count only, and the EF count beside it is still checked.
+            skipped.append(
+                f"CLEAN {split} training size: {log.relative_to(ROOT)} "
+                f"not present (untracked artifact)")
             continue
         m = re.search(rf"Wrote (\d+) entries to \S*{re.escape(csv_name)}",
                       log.read_text())
@@ -813,7 +823,12 @@ def check_epoch_budget(supp: str, verbose: bool) -> None:
                 else:
                     nonar_cfgs.append(pair)
     if not ar_cfgs or not nonar_cfgs:
-        failures.append("S8: no run config.json found; epoch claims unbacked")
+        # Only metrics.json is tracked under reports/ablation_sweep_*/; the
+        # per-run config.json that carries epochs/patience is not, so a fresh
+        # clone cannot back S8's epoch claims. Skip rather than fail.
+        skipped.append(
+            "S8 epoch budget: no run config.json present "
+            "(untracked artifact); epoch claims not checked here")
         return
 
     flat = _flat(supp)
@@ -1436,6 +1451,10 @@ def main() -> int:
     check_docx_baseline_rows(args.verbose)
 
     print(f"\nchecked {checked} values against reports/ground_truth/")
+    if skipped:
+        print(f"{len(skipped)} SKIPPED (evidence not in this checkout):")
+        for s_ in skipped:
+            print(f"  - {s_}")
     if failures:
         print(f"{len(failures)} MISMATCH(ES):")
         for f in failures:
