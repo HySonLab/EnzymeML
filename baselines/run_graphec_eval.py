@@ -131,7 +131,26 @@ def compute_metrics(
     # Accuracy
     accuracy = float((pred_classes == labels).mean())
 
-    # Macro F1 (same computation as EnzymeForge)
+    # Macro F1 averaged over classes present in `labels` only (targets-only).
+    #
+    # This is NOT the convention any published cell uses, and NOT what
+    # EnzymeForge is scored with any more: enzymeforge_v2/train.py averages
+    # over unique(targets UNION preds), which is sklearn's default. On the
+    # 541-protein standard split the gap is large -- 0.28473 here against
+    # 0.21250 union on the same predictions -- because 203 classes occur in
+    # y_true but 272 occur in the union, so false positives on absent
+    # classes are invisible to this average.
+    #
+    # Table 1's GraphEC macro F1 (.264) comes from
+    # scripts/run_graphec_label_diffusion.py, which reports the union value
+    # at lambda=1 into reports/graphec_baseline/graphec_standard_diffusion.json.
+    # Do not compare the number below against any EnzymeForge row.
+    #
+    # Left as-is deliberately: reports/graphec_baseline/
+    # graphec_standard_conventions.json records logged_macro_f1 = 0.28473 and
+    # reproduces_logged_macro_f1_as_ytrue_only = true, which is the evidence
+    # that the original baseline run used this convention. Changing the
+    # estimator here would falsify that record without recomputing anything.
     unique_labels = np.unique(labels)
     f1s = []
     for c in unique_labels:

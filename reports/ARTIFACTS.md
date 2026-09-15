@@ -55,7 +55,15 @@ benchmark — do not use it for paper comparisons.
 - **CLEAN**: `clean_baseline/clean_standard_trained_results.json` (standard,
   acc_L1 0.950), `clean_baseline/clean_mechsplit_trained_results.json`
   (MechSplit, acc_L1 0.411 / AUC 0.504).
-- **GraphEC (standard)**: `reproduction/table1_graphec.json` (541 test).
+- **GraphEC (standard)**: `graphec_baseline/graphec_standard_diffusion.json`,
+  key `by_lambda["1"]` (541 test). This is the artifact Table 1 cites
+  (`scripts/verify_paper_tables.py:307`): accuracy .366, macro F1 .264
+  (union), AUROC .950, acc_L1 .804, f1_L1 .839. GraphEC is reported through
+  its complete pipeline, i.e. with label diffusion at $\lambda$=1.
+  `reproduction/table1_graphec.json` is the SUPERSEDED pre-diffusion run,
+  scored with a targets-only macro F1 (accuracy .320, macro F1 .285); despite
+  its name it holds neither Table 1 figure. The name is kept because
+  `scripts/reproduce_tables.sh:88-90` regenerates it under that path.
 - **GraphEC (MechSplit subset)**: `graphec_mechsplit/graphec_mechsplit_retrained.json`
   (168 of 6,309).
 
