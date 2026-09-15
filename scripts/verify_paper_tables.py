@@ -74,6 +74,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import pickle
 import re
 import sys
 from pathlib import Path
@@ -82,6 +83,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 GT = ROOT / "reports/ground_truth"
+EC_MAPPING = ROOT / "data/enzymeforge/processed/ec_mapping.pkl"
 REEVAL = ROOT / "reports/reeval_conventions/summary.json"
 SEEDS = (42, 43, 44)
 
@@ -1451,6 +1453,191 @@ def check_superseded_docx(verbose: bool) -> None:
             print(f"  ok  superseded DOCX unchanged: {name}")
 
 
+
+FIGURE_DRAWIO = ROOT / "paper/figures/architecture_panels_latest.drawio"
+FORGEAS_MANIFEST = (
+    ROOT / "data/generated/forgeas_features/extraction_manifest.json")
+
+
+def _drawio_text() -> str:
+    """The figure's label text, HTML-unescaped and whitespace-normalised.
+
+    draw.io stores each label in a ``value="..."`` attribute with HTML markup
+    inside, so a naive substring search against the raw XML misses anything
+    that happens to straddle a ``<br>`` or a ``&nbsp;``.
+    """
+    import html
+    raw = FIGURE_DRAWIO.read_text(errors="replace")
+    parts = []
+    for v in re.findall(r'value="([^"]*)"', raw):
+        t = html.unescape(html.unescape(v))
+        t = re.sub(r"<[^>]+>", " ", t)
+        parts.append(t)
+    return re.sub(r"\s+", " ", " ".join(parts))
+
+
+def check_figure1_against_code(verbose: bool) -> None:
+    """Figure 1's dimensions, against the code that defines them.
+
+    Figure 1 is a hand-drawn draw.io diagram exported by hand, so nothing stops
+    it drifting from the model it depicts -- and it already had six errors
+    against the code once (commit d29544a). Every expected value below is read
+    from the running code or from the artifacts at check time, never written in
+    here, so changing a default in model.py or bridgenet_quad.py fails this
+    check rather than silently invalidating the figure.
+    """
+    global checked
+    if not FIGURE_DRAWIO.exists():
+        skipped.append(
+            "Figure 1 vs code: paper/figures/architecture_panels_latest.drawio "
+            "not present")
+        return
+    try:
+        import inspect
+        import sys
+
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+
+        import torch  # noqa: F401  (imported for its side effect on the model)
+
+        from enzymeforge.train.losses import autoregressive_ec_loss
+        from enzymeforge_v2 import model as v2_model
+        from enzymeforge_v2.ec_tree import build_ec_tree_from_mapping
+        from new_enzyme_function_prediction.features.forgeas import graph as fa_graph
+        from new_enzyme_function_prediction.features.forgeas import model as fa_model
+    except Exception as exc:  # pragma: no cover - environment-dependent
+        skipped.append(f"Figure 1 vs code: imports unavailable ({exc})")
+        return
+
+    text = _drawio_text()
+    expect: list[tuple[str, str]] = []   # (what, literal that must appear)
+
+    # --- dims read off a real module, not off a parsed literal -------------
+    net = v2_model.EnzymeForgeV2Predictor(
+        num_ec_classes=10, bridge_type="gated",
+        use_cofactor=True, use_active_site=True)
+    seq_in = net.embedding_proj.in_features        # 1280, ESM-2 650M
+    hidden = net.embedding_proj.out_features       # 256
+    struct_in = net.structure_proj.in_features     # 15 = 5 backbone atoms x 3
+    cof_in = net.cofactor_proj.in_features         # 21, AlphaFill descriptor
+    as_dim = (net.active_site_scalar_proj.in_features
+              + net.active_site_embed_proj.in_features)   # 2 + 128 = 130
+    gate_in = net.bridgenet.gate[0].in_features     # 1024 = hidden x branches
+    gate_mid = net.bridgenet.gate[0].out_features   # 256
+    gate_out = net.bridgenet.gate[2].out_features   # 4 branches
+    n_backbone = struct_in // 3
+
+    expect += [
+        ("sequence embedding dim", f"Embedding (B, L, {seq_in})"),
+        ("sequence hidden dim", f"x_seq (B, L, {hidden})"),
+        ("structure flattened dim", f"Structure (B, L, {struct_in})"),
+        ("structure source shape", f"reshaped from B, L, {n_backbone}, 3"),
+        ("cofactor dim", f"Cofactor (B, L, {cof_in})"),
+        ("ForgeAS feature dim", f"ForgeAS feature (B, L, {as_dim})"),
+        ("gate MLP widths",
+         f"Gate MLP Linear ({gate_in}, {gate_mid}) → ReLU → "
+         f"Linear ({gate_mid}, {gate_out})"),
+        ("fused width", f"x_concat (B, L, {gate_in})"),
+        ("gate softmax arity", f"α (B, L, {gate_out}) = softmax(gate)"),
+    ]
+
+    # --- ForgeAS graph constants ------------------------------------------
+    expect.append(("node feature dim",
+                   f"Node feat (B, L, {fa_graph.NODE_FEATURE_DIM})"))
+    expect.append(("GNN node projector",
+                   f"node_proj ({fa_graph.NODE_FEATURE_DIM}, {hidden})"))
+    expect.append(("RBF bins", f"{fa_graph.DEFAULT_RBF_BINS} RBF"))
+
+    # Edge width is assembled in ForgeASModel.__init__ from three defaults.
+    sig = inspect.signature(fa_model.ForgeASModel.__init__).parameters
+    edge_dim = sum(int(sig[p].default) for p in
+                   ("rbf_dim", "orient_dim", "seq_sep_embed_dim"))
+    expect.append(("edge feature dim", f"Edge feat (B, E, {edge_dim})"))
+
+    # --- AR head level sizes, from the EC tree the head is built with ------
+    mapping = pickle.loads(EC_MAPPING.read_bytes()) if EC_MAPPING.exists() else None
+    if mapping is None:
+        skipped.append("Figure 1 vs code: ec_mapping.pkl absent; AR level "
+                       "sizes not checked")
+    else:
+        idx_to_ec = {v: k for k, v in mapping["ec_to_idx"].items()}
+        _, level_sizes = build_ec_tree_from_mapping(idx_to_ec)
+        # Levels 2 and 3 are labelled with a leading "~" in the diagram, and
+        # legitimately so: the tree has 72 and 253 members, shown as ~70 and
+        # ~250. Accept the exact figure OR its round-to-nearest-10, and nothing
+        # else -- so a real change (72 -> 90) still fails, while an honest
+        # rounding does not. The exact value is printed either way.
+        for lvl, (prefix, n) in enumerate(
+                zip(("L1 digit ", "L1 digit ~", "L2 digit ~", "L3 digit ~"),
+                    level_sizes), start=1):
+            options = {f"{prefix}{n} classes",
+                       f"{prefix}{int(round(n, -1))} classes"}
+            checked += 1
+            hit = next((o for o in sorted(options) if o in text), None)
+            if hit is None:
+                failures.append(
+                    f"Figure 1: AR level {lvl} size -- the EC tree built from "
+                    f"ec_mapping.pkl has {n} classes at this level, so the "
+                    f"diagram should read one of {sorted(options)!r}; neither "
+                    f"appears.")
+            elif verbose:
+                exact = "exact" if str(n) in hit else f"rounded, exact is {n}"
+                print(f"  ok  Figure 1 AR level {lvl} size: {hit} ({exact})")
+
+    # --- dual-flow weighting, from the loss function's own default ---------
+    gw = inspect.signature(autoregressive_ec_loss).parameters["global_weight"].default
+    lw = round(1.0 - gw, 10)
+    expect.append(("dual-flow weights",
+                   f"focal loss = {lw:g} × local (masked) + {gw:g} × global"))
+
+    # --- the uncalibrated label must track the manifest --------------------
+    if not FORGEAS_MANIFEST.exists():
+        skipped.append("Figure 1 vs code: forgeas extraction_manifest.json "
+                       "absent; the uncalibrated label is not checked")
+    else:
+        fitted = json.loads(FORGEAS_MANIFEST.read_text()).get("calibrator_fitted")
+        checked += 1
+        if fitted is not False:
+            failures.append(
+                f"forgeas_features/extraction_manifest.json now reports "
+                f"calibrator_fitted={fitted!r}. Figure 1's column-0 label says "
+                f"the channel is uncalibrated, and paper/main.tex and "
+                f"supplementary.tex were edited to match. If a calibrator is "
+                f"now applied, all of those have to change together.")
+        elif verbose:
+            print("  ok  Figure 1: forgeas cache still calibrator_fitted=false")
+        expect.append(("column 0 uncalibrated label",
+                       "MC-mean catalytic probability (uncalibrated)"))
+
+    # --- the two headline numbers, from reports/ground_truth ---------------
+    for what, split, row, key, tmpl in (
+        ("standard headline accuracy", "standard", "gated_ar_forgeas",
+         "accuracy", "acc {v}"),
+        ("standard headline macro F1", "standard", "gated_ar_forgeas",
+         "macro_f1_sklearn", "mF1 {v}"),
+        ("mechsplit headline acc_L1", "mechsplit", "ar_scalar_forgeas",
+         "acc_L1", "acc_L1 {v}"),
+    ):
+        t = truth(split, row, key)
+        if t is None:
+            skipped.append(f"Figure 1 vs code: {what} -- "
+                           f"reports/ground_truth/{split}/{row}_seed*.json absent")
+            continue
+        expect.append((what, tmpl.format(v=f"{t[0]:.3f}")))
+
+    for what, literal in expect:
+        checked += 1
+        if re.sub(r"\s+", " ", literal) not in text:
+            failures.append(
+                f"Figure 1 ({FIGURE_DRAWIO.name}): {what} -- the code gives "
+                f"{literal!r}, which does not appear in the diagram. Either the "
+                f"code changed and the figure was not redrawn, or the label was "
+                f"reworded; re-export is a manual draw.io step.")
+        elif verbose:
+            print(f"  ok  Figure 1 {what}: {literal}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--verbose", action="store_true")
@@ -1501,6 +1688,7 @@ def main() -> int:
         "introduction.tex": (ROOT / "paper/sections/introduction.tex").read_text(),
     }, args.verbose)
 
+    check_figure1_against_code(args.verbose)
     check_superseded_docx(args.verbose)
     check_docx_scripts(args.verbose)
     check_docx_baseline_rows(args.verbose)
