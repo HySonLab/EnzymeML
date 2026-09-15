@@ -431,8 +431,21 @@ def gate_value_analysis():
 # TODO 7: ForgeAS ECE + reliability diagram
 # ═══════════════════════════════════════════════════════════════
 def forgeas_calibration():
-    """Compute ECE and reliability diagram for ForgeAS predictions."""
-    print("\n=== TODO 7: ForgeAS Calibration Analysis ===")
+    """Compute ECE and a reliability diagram for the SHIPPED ForgeAS scores.
+
+    The cache this reads, data/generated/forgeas_features, is uncalibrated:
+    its extraction_manifest.json records "calibrator": null and
+    "calibrator_fitted": false, so column 0 is the raw mean catalytic
+    probability over the MC-dropout passes, not an isotonic-calibrated one.
+    The ECE below therefore measures how far the RAW scores are from
+    calibrated -- it is not evidence that a calibrator was applied. Only
+    forgeas_features_noleak and forgeas_features_randctrl are calibrated, and
+    they feed the leakage-control rows only.
+    """
+    print("\n=== TODO 7: ForgeAS Score Calibration Analysis ===")
+    print("  NOTE: input is the UNCALIBRATED cache "
+          "(extraction_manifest.json: calibrator_fitted=false);")
+    print("        column 0 is the raw MC-dropout mean probability.")
 
     try:
         import torch
@@ -443,8 +456,8 @@ def forgeas_calibration():
         print(f"  Skipping: {e}")
         return None
 
-    # Load ForgeAS features for test proteins
-    # The calibrated probabilities are in the features (dim 0)
+    # Load ForgeAS features for test proteins.
+    # Column 0 is the raw MC-mean catalytic probability (see the docstring).
     feature_dir = PROJ / "data/generated/forgeas_features"
     if not feature_dir.exists():
         print(f"  Feature dir not found: {feature_dir}")
@@ -475,11 +488,11 @@ def forgeas_calibration():
         if not isinstance(feats, torch.Tensor):
             continue
 
-        # features are [L, dim] where dim 0 = calibrated probability
+        # features are [L, dim] where dim 0 = raw MC-mean probability
         if feats.dim() != 2 or feats.shape[1] < 2:
             continue
 
-        probs = feats[:, 0].numpy()  # calibrated catalytic probability
+        probs = feats[:, 0].numpy()  # raw MC-mean catalytic probability
         L = len(probs)
 
         # Build label vector from M-CSA
@@ -531,18 +544,19 @@ def forgeas_calibration():
     ax1.bar(bin_centers[valid], bin_acc[valid], width=1/n_bins * 0.8,
             alpha=0.7, color="#4C72B0", label="Observed frequency")
     ax1.plot([0, 1], [0, 1], "k--", alpha=0.5, label="Perfect calibration")
-    ax1.set_xlabel("Predicted probability")
+    ax1.set_xlabel("Raw MC-mean predicted probability (uncalibrated)")
     ax1.set_ylabel("Observed frequency")
-    ax1.set_title(f"ForgeAS Reliability Diagram (ECE = {ece:.3f})")
+    ax1.set_title("ForgeAS reliability, UNCALIBRATED scores "
+                  f"(ECE = {ece:.3f})")
     ax1.legend()
     ax1.set_xlim(0, 1)
     ax1.set_ylim(0, 1)
 
     # Right: histogram of predictions
     ax2.hist(probs, bins=50, color="#4C72B0", alpha=0.7, edgecolor="white")
-    ax2.set_xlabel("Predicted probability")
+    ax2.set_xlabel("Raw MC-mean predicted probability (uncalibrated)")
     ax2.set_ylabel("Count")
-    ax2.set_title("Distribution of predicted catalytic probabilities")
+    ax2.set_title("Distribution of raw MC-mean catalytic probabilities")
     ax2.set_yscale("log")
 
     plt.tight_layout()
@@ -552,6 +566,9 @@ def forgeas_calibration():
     print(f"  Saved figure to {fig_path}")
 
     results = {
+        "input_cache": "data/generated/forgeas_features",
+        "calibrator_fitted": False,
+        "score_semantics": "raw MC-dropout mean catalytic probability, uncalibrated",
         "ece_15bins": round(ece, 4),
         "n_residues": int(len(probs)),
         "n_catalytic": int(labels.sum()),
