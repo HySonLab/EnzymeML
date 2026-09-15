@@ -153,7 +153,7 @@ echo "--- Step 6: GraphEC (external baseline) ---"
 
 if [ ! -d "baselines/GraphEC" ]; then
     echo "  Cloning GraphEC..."
-    git clone https://github.com/lyjps/GraphEC.git baselines/GraphEC 2>/dev/null || \
+    git clone https://github.com/biomed-AI/GraphEC.git baselines/GraphEC 2>/dev/null || \
         echo "  WARNING: GraphEC clone failed. Download manually from the paper's repo."
 fi
 
