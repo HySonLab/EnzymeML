@@ -222,7 +222,11 @@ residue regulariser conditions on the full uncorrupted sequence rather than a
 masked copy. The three terms are weighted 1.0 / 0.5 / 0.1.
 Per-residue uncertainty $\sigma_i$ is not a fourth trained head: it is
 obtained at extraction time by MC-dropout ($p{=}0.1$, 20 forward passes) over
-the network above.
+the network above. That extraction pass is not seeded --- \texttt{extract.py}
+sets no RNG state and exposes no \texttt{-{}-seed} --- so re-running it draws
+different dropout masks and does not reproduce the released feature cache
+bit-for-bit; the cache is therefore distributed with the data release rather
+than regenerated from the checkpoint.
 
 \textbf{Output features.} For each residue $i$:
 \begin{equation}
