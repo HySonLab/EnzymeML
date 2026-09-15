@@ -1638,6 +1638,80 @@ def check_figure1_against_code(verbose: bool) -> None:
             print(f"  ok  Figure 1 {what}: {literal}")
 
 
+
+FIGURE1_MANIFEST = ROOT / "paper/figures/FIGURE1_MANIFEST.json"
+
+
+def _blob(path: Path) -> str:
+    """git's blob hash for a file, computed without shelling out to git."""
+    data = path.read_bytes()
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def check_figure1_exports_current(verbose: bool) -> None:
+    """Figure 1's exported PNG/PDF, against the source they were drawn from.
+
+    draw.io has no CLI here, so the exports are made by hand and the source can
+    be corrected with the shipped pixels left behind. Between 236775a and
+    4f0ae17 that is exactly what had happened: the 'probapility' typo was fixed
+    in the .drawio and the PDF in the paper still showed it. A stale export is
+    reported on every run rather than failing, because it cannot be repaired
+    from the command line -- but an UNDECLARED change to any of the three files
+    is a failure.
+    """
+    global checked
+    if not FIGURE1_MANIFEST.exists():
+        skipped.append("Figure 1 export pairing: "
+                       "paper/figures/FIGURE1_MANIFEST.json not present")
+        return
+    man = json.loads(FIGURE1_MANIFEST.read_text())
+    entries = [man["source"]] + list(man["exports"])
+
+    missing = False
+    for e in entries:
+        f = ROOT / e["path"]
+        if not f.exists():
+            skipped.append(f"Figure 1 export pairing: {e['path']} not present")
+            missing = True
+            continue
+        actual = _blob(f)
+        checked += 1
+        if actual != e["blob"]:
+            failures.append(
+                f"{e['path']} has changed but FIGURE1_MANIFEST.json was not "
+                f"updated.\n      on disk:  {actual}\n      recorded: {e['blob']}\n"
+                f"      If you edited the source, re-record it and leave "
+                f"exports_current false. If you re-exported, follow "
+                f"how_to_refresh in that manifest.")
+        elif verbose:
+            print(f"  ok  Figure 1 blob matches manifest: {e['path']}")
+    if missing:
+        return
+
+    current = bool(man["exports_current"])
+    in_sync = man["source"]["blob"] == man["exports_generated_from_source_blob"]
+    checked += 1
+    if current and not in_sync:
+        failures.append(
+            "FIGURE1_MANIFEST.json says exports_current true, but the source "
+            "blob does not match exports_generated_from_source_blob. One of "
+            "the two is wrong.")
+    elif in_sync and not current:
+        failures.append(
+            "FIGURE1_MANIFEST.json says exports_current false, but the source "
+            "blob matches exports_generated_from_source_blob -- the exports "
+            "look up to date and nobody said so. Set exports_current true.")
+    elif not in_sync:
+        skipped.append(
+            "Figure 1 exports are STALE and declared so: the PNG/PDF were "
+            f"drawn from source blob "
+            f"{man['exports_generated_from_source_blob'][:12]}, the source is "
+            f"now {man['source']['blob'][:12]}. "
+            f"{man.get('stale_reason', '')} Re-export is a manual draw.io step.")
+    elif verbose:
+        print("  ok  Figure 1 exports are current for the source blob")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--verbose", action="store_true")
@@ -1689,6 +1763,7 @@ def main() -> int:
     }, args.verbose)
 
     check_figure1_against_code(args.verbose)
+    check_figure1_exports_current(args.verbose)
     check_superseded_docx(args.verbose)
     check_docx_scripts(args.verbose)
     check_docx_baseline_rows(args.verbose)

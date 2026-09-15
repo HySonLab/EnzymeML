@@ -1,0 +1,35 @@
+{
+  "_what_this_is": "Pairs Figure 1's draw.io source to its exported PNG and PDF by git blob hash. draw.io has no CLI here: the exports are made by hand in the GUI (see paper/sections/results.tex:5-13), so the source can be corrected and the shipped pixels left behind with nothing to notice. That is precisely the state this repository was in between commits 236775a and 4f0ae17. scripts/verify_paper_tables.py::check_figure1_exports_current enforces it.",
+
+  "_guard_semantics": [
+    "Any file whose blob differs from the value recorded here FAILS: that is undeclared drift.",
+    "source.blob != exports_generated_from_source_blob means the exports are stale. That is REPORTED as a skip, not a failure, but only while exports_current is false -- an acknowledged gap, visible on every run.",
+    "exports_current true while the blobs disagree FAILS: the manifest would be contradicting itself.",
+    "exports_current false while the blobs agree FAILS: the exports were refreshed and nobody said so."
+  ],
+
+  "source": {
+    "path": "paper/figures/architecture_panels_latest.drawio",
+    "blob": "1f4b83f66147986c8284744b11790a41c65ce5ad"
+  },
+
+  "exports": [
+    {
+      "path": "paper/figures/architecture_panels_latest.pdf",
+      "blob": "936c74c206dde7db011230772943a7e39bc3db53",
+      "note": "the file \\includegraphics pulls in at results.tex:23"
+    },
+    {
+      "path": "paper/enzymeforge-architecture_panels_latest.png",
+      "blob": "435ad1186d09b7e713904d0af53b80968ce15ade",
+      "note": "draw.io keeps the editable mxfile inside this PNG's metadata"
+    }
+  ],
+
+  "exports_generated_from_source_blob": "97a5472610a7a9203357131db3a207ea2c04314f",
+  "exports_current": false,
+
+  "stale_reason": "Established from history, not assumed: the PNG and PDF were last committed at 90b3415, where the source blob was 97a5472. git log shows the source has been touched exactly once since -- 236775a (F4c), which fixed the 'probapility' typo on the column-0 label. The shipped pixels therefore still read 'MC-mean catalytic probapility (uncalibrated)'.",
+
+  "how_to_refresh": "Open the .drawio in draw.io, export PNG over paper/enzymeforge-architecture_panels_latest.png, convert to paper/figures/architecture_panels_latest.pdf, then set source.blob and all exports[].blob to `git hash-object <file>`, set exports_generated_from_source_blob equal to source.blob, and set exports_current to true -- in the same commit. Flatten the alpha before reviewing: the PNG is RGBA and the panel headers are dark on transparent, so they read as absent."
+}
