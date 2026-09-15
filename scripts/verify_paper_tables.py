@@ -959,9 +959,9 @@ def check_cofactor_coverage(supp: str, verbose: bool) -> None:
     """
     global checked
     if not COFACTORS.exists():
-        if verbose:
-            print("  -- S3 skipped: all_cofactors.pkl not present "
-                  "(distributed separately)")
+        skipped.append(
+            "Table S3 cofactor coverage: data/enzymeforge/processed/"
+            "all_cofactors.pkl not present (distributed separately)")
         return
     import pickle
     with COFACTORS.open("rb") as fh:
@@ -1371,12 +1371,13 @@ def check_cited_paths_are_tracked(texts: dict[str, str], verbose: bool) -> None:
                              cwd=ROOT, capture_output=True, text=True,
                              timeout=60)
     except (OSError, subprocess.SubprocessError) as exc:
-        if verbose:
-            print(f"  -- cited-path check skipped: git unavailable ({exc})")
+        skipped.append(
+            f"cited-path check ({len(cited)} paths): git unavailable ({exc})")
         return
     if out.returncode != 0:
-        if verbose:
-            print("  -- cited-path check skipped: not a git work tree")
+        skipped.append(
+            f"cited-path check ({len(cited)} paths): not a git work tree, so "
+            "whether the paper's cited artifacts ship cannot be checked here")
         return
     tracked = set(out.stdout.split())
 
