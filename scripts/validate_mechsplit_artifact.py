@@ -17,10 +17,14 @@ statistics it prints are the ones quoted in the paper.
 One definitional note, because it changes the answer: EC labels are
 *multi-label* (``ec_labels.pkl`` holds a multi-hot vector per protein, since one
 enzyme can carry several EC numbers). Counting only each protein's primary EC
-from ``clean_records.pkl`` gives 313 test ECs with *zero* recurring in train;
+from ``clean_records.pkl`` gives 222 test ECs of which 17 recur in train;
 counting every assigned EC gives 293 test ECs of which 37 recur. The paper
 quotes the multi-label numbers, which are the stricter and more honest ones --
 they admit more train/test EC contact, not less.
+
+The 313-with-zero-recurrence figure this note used to quote is neither: it
+comes from comparing whole multi-EC annotation strings as single opaque
+labels, so "2.7.7.18" and "2.7.7.18;3.6.1.41" count as different classes.
 
 Exit code 0 if every property holds, 1 otherwise.
 

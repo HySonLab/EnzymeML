@@ -72,8 +72,11 @@ the artifact has the properties the benchmark's claims rest on:
 sizes, the M-CSA entry bookkeeping, the absence of accession overlap, and the
 EC-overlap statistics quoted below directly from the shipped file. Those
 statistics are multi-label: counting only each protein's primary EC would
-report 313 test classes with none recurring in training, so the numbers we
-quote admit more train--test EC contact, not less.
+report 222 test classes of which 17 recur in training, so the numbers we
+quote admit more train--test EC contact, not less. (Comparing whole
+multi-EC annotation strings as single opaque labels instead reports 313
+classes with none recurring; that is an artifact of the string comparison,
+not an EC-level statistic.)
 
 The codebase additionally implements a Rhea/DRFP reaction-similarity tier
 (2048-bit differential reaction fingerprints under Tanimoto distance) intended
