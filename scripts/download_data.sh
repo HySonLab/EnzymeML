@@ -37,7 +37,27 @@ cd "$PROJECT_ROOT"
 # ─── Configuration ────────────────────────────────────────────────────────────
 # TODO: Replace these URLs with actual data release URLs
 DATA_RELEASE_URL="${ENZYMEFORGE_DATA_URL:-https://zenodo.org/records/XXXXXXX/files}"
-HF_REPO="${ENZYMEFORGE_HF_REPO:-hanlehngoc080601/EnzymeForge}"
+# Hugging Face mirror. Optional, and not referenced anywhere else in this
+# script today -- but it has NO default on purpose. The previous default was a
+# personal namespace derived from a maintainer's email address, so any future
+# code path that used it would have pushed to, or pulled from, an account that
+# is not the project's. Set it explicitly to use a mirror:
+#     export ENZYMEFORGE_HF_REPO=<org-or-user>/EnzymeForge
+HF_REPO="${ENZYMEFORGE_HF_REPO:-}"
+
+# Call this before any use of $HF_REPO. It fails loudly rather than letting the
+# script fall back to a guessed namespace. It is deliberately not called at
+# startup: nothing uses HF_REPO yet, and aborting every run over an unused
+# optional variable would be worse than the bug it guards against.
+require_hf_repo() {
+    if [ -z "$HF_REPO" ]; then
+        echo "ERROR: ENZYMEFORGE_HF_REPO is not set, and there is no default." >&2
+        echo "  This script will not guess a Hugging Face namespace." >&2
+        echo "  Set it explicitly, for example:" >&2
+        echo "      export ENZYMEFORGE_HF_REPO=<org-or-user>/EnzymeForge" >&2
+        exit 1
+    fi
+}
 
 DOWNLOAD_CHECKPOINTS=0
 MINIMAL=0
