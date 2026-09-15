@@ -47,7 +47,7 @@
 % ---- ForgeAS detail (feeds the active-site stream) ----
 \node[fa] (fa) at (5.0,-2.9)
   {\textbf{ForgeAS} \textit{(pretrained offline, cached)}\;\; \textbf{ESM-2 650M} \textit{(frozen)} $+$ 3-layer GATConv (28-d edges)\\
-   $+$ dual cross-attention $\Rightarrow [L{\times}130]$: calibrated prob.\ $\hat{p}_i$, uncertainty $\sigma_i$, 128-d embedding $\mathbf{e}_i$};
+   $+$ dual cross-attention $\Rightarrow [L{\times}130]$: MC-mean prob.\ $\hat{p}_i$, uncertainty $\sigma_i$, 128-d embedding $\mathbf{e}_i$};
 
 % ---- arrows ----
 \foreach \i in {1,2,3,4} { \draw[flow] (s\i.east) -- (fuse.west); }
