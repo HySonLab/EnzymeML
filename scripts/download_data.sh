@@ -5,8 +5,8 @@
 # This script downloads:
 #   1. Processed data (clean_records.pkl, mechsplit.pkl, ec_mapping.pkl, etc.)
 #   2. ForgeAS pretrained checkpoint and extracted features
-#   3. Precomputed structure/embedding files
-#   4. GraphEC pretrained models and features
+#   3. The ESM-2 650M per-residue embedding cache (esm2_650m_pt)
+#   4. GraphEC structures + normalisation bounds (ProtTrans/DSSP are derived locally)
 #   5. EnzymeForge sweep checkpoints (for evaluation-only reproduction)
 #
 # Usage:
@@ -16,7 +16,14 @@
 #
 # Prerequisites:
 #   - wget or curl
-#   - ~15GB free disk space (full), ~5GB (minimal)
+#   - Free disk space, measured from the artifacts themselves (uncompressed):
+#       --minimal        ~143.6 GiB   (no ForgeAS features, no checkpoints)
+#       default          ~157.5 GiB
+#       --checkpoints    ~159.8 GiB
+#     The old header claimed ~15 GiB / ~5 GiB; both were off by an order of
+#     magnitude. See audit4_20260915/release_sizing.md for the per-item table.
+#   - Roughly another 140 GiB of scratch for tarball staging, or set TMPDIR to a
+#     volume that has it: the large archives are written whole before extraction.
 #
 # Data release URL (update after uploading to Zenodo/HuggingFace):
 #   TODO: Replace with actual release URL before submission
@@ -89,12 +96,21 @@ echo ""
 echo "--- Step 2: ForgeAS pretrained model ---"
 mkdir -p data/generated/forgeas_training
 
-download "$DATA_RELEASE_URL/forgeas/best.pt" \
-         "data/generated/forgeas_training/best.pt"
+# The released weights are forgeas_pretrained.pt. There is no "best.pt": that
+# name was never produced by the pretraining script.
+mkdir -p enzymeforge/checkpoints/forgeas
+download "$DATA_RELEASE_URL/forgeas/forgeas_pretrained.pt" \
+         "enzymeforge/checkpoints/forgeas/forgeas_pretrained.pt"
 download "$DATA_RELEASE_URL/forgeas/manifest.json" \
          "data/generated/forgeas_training/manifest.json"
-download "$DATA_RELEASE_URL/forgeas/calibrator.pkl" \
-         "data/generated/forgeas_training/calibrator.pkl"
+
+# NO CALIBRATOR IS DISTRIBUTED, deliberately. The shipped feature cache is
+# uncalibrated -- data/generated/forgeas_features/extraction_manifest.json
+# records "calibrator": null and "calibrator_fitted": false, so column 0 of each
+# [L, 130] tensor is the raw MC-dropout mean catalytic probability. The only
+# fitted calibrators belong to the forgeas_noleak / forgeas_randctrl leakage
+# controls, which are not part of this release. Downloading a calibrator.pkl
+# here would imply the published features were calibrated; they were not.
 
 # ─── Step 3: ForgeAS extracted features (~11GB) ──────────────────────────────
 if [ "$MINIMAL" -eq 0 ]; then
@@ -117,35 +133,39 @@ else
     echo "--- Step 3: ForgeAS features SKIPPED (--minimal) ---"
     echo "  Run ForgeAS extraction to generate:"
     echo "  python -m new_enzyme_function_prediction.features.forgeas.extract \\"
-    echo "    --checkpoint data/generated/forgeas_training/best.pt \\"
+    echo "    --checkpoint enzymeforge/checkpoints/forgeas/forgeas_pretrained.pt \\"
     echo "    --output-dir data/generated/forgeas_features/"
 fi
 
 # ─── Step 4: Precomputed embeddings ──────────────────────────────────────────
 echo ""
-echo "--- Step 4: ProtTrans embeddings ---"
-mkdir -p data/enzymeforge/processed/embeddings_pt
+echo "--- Step 4: ESM-2 650M embedding cache (~137 GiB) ---"
+# This step used to fetch data/enzymeforge/processed/embeddings_pt, which is the
+# LEGACY ESM-C cache: [len(seq)+2, 1152] tensors, read only by the v1 YAML
+# configs under enzymeforge/configs/ and by enzymeforge/data/mechsplit_expand.py.
+# Every published result reads data/generated/esm2_650m_pt instead --
+# [len(seq), 1280] ESM-2 650M tensors -- per run_sweep.py:720 and train.py:1216,
+# and every released checkpoint has input_dim = 1280. Following the old step gave
+# you 124 GiB of embeddings no reported number uses, and every row then failed to
+# load. The ESM-C cache is not part of this release; see reports/RELEASE_NOTES.md.
+mkdir -p data/generated/esm2_650m_pt
 
-download "$DATA_RELEASE_URL/embeddings_pt.tar.gz" \
-         "/tmp/embeddings_pt.tar.gz"
+download "$DATA_RELEASE_URL/esm2_650m_pt.tar.gz" \
+         "${TMPDIR:-/tmp}/esm2_650m_pt.tar.gz"
 
-if [ -f "/tmp/embeddings_pt.tar.gz" ]; then
+if [ -f "${TMPDIR:-/tmp}/esm2_650m_pt.tar.gz" ]; then
     echo "  Extracting..."
-    tar -xzf "/tmp/embeddings_pt.tar.gz" -C data/enzymeforge/processed/embeddings_pt/
-    rm /tmp/embeddings_pt.tar.gz
+    tar -xzf "${TMPDIR:-/tmp}/esm2_650m_pt.tar.gz" -C data/generated/esm2_650m_pt/
+    rm "${TMPDIR:-/tmp}/esm2_650m_pt.tar.gz"
 fi
 
-# ─── Step 5: MechSplit split files ───────────────────────────────────────────
-echo ""
-echo "--- Step 5: MechSplit split IDs ---"
-mkdir -p enzymeforge_v2/ablation/ids
-
-download "$DATA_RELEASE_URL/splits/mechsplit.txt" \
-         "enzymeforge_v2/ablation/ids/mechsplit.txt"
-download "$DATA_RELEASE_URL/splits/mechsplit_train.txt" \
-         "enzymeforge_v2/ablation/ids/mechsplit_train.txt"
-download "$DATA_RELEASE_URL/splits/mechsplit_val.txt" \
-         "enzymeforge_v2/ablation/ids/mechsplit_val.txt"
+# ─── Step 5: MechSplit split files — REMOVED, nothing to download ────────────
+# All nine ID lists in enzymeforge_v2/ablation/ids/ are tracked in git, so a
+# clone already has them and this step could only do harm. It also had the names
+# wrong: it wrote mechsplit_train.txt, but the real file is train_mechsplit.txt,
+# and mechsplit_val.txt has never existed -- the 90/10 validation split is made
+# in memory at run time (enzymeforge_v2/ablation/run_sweep.py:418-432). Running
+# it dropped two wrongly-named files next to the correct ones.
 
 # ─── Step 6: GraphEC models and features ─────────────────────────────────────
 echo ""
@@ -157,16 +177,36 @@ if [ ! -d "baselines/GraphEC" ]; then
         echo "  WARNING: GraphEC clone failed. Download manually from the paper's repo."
 fi
 
-# Download our generated GraphEC features for the full 541 test set
+# Only Structures ships. ProtTrans (50.9 GiB) and DSSP (0.5 GiB) are derived
+# locally by baselines/generate_graphec_features.py, which is deterministic:
+# ProtTrans is a frozen ProtT5 forward pass and DSSP uses pydssp (pure Python,
+# no external binary). Structures is NOT cheap to derive -- only 1,045 of its
+# 35,152 entries have a source PDB under data/generated/esmfold_pdbs, and the
+# rest would need ESMFold inference -- so at 813 MiB it ships.
 mkdir -p baselines/GraphEC/Data/{ProtTrans,Structures,DSSP}
-for sub in ProtTrans Structures DSSP; do
-    download "$DATA_RELEASE_URL/graphec_features/${sub}.tar.gz" \
-             "/tmp/graphec_${sub}.tar.gz"
-    if [ -f "/tmp/graphec_${sub}.tar.gz" ]; then
-        tar -xzf "/tmp/graphec_${sub}.tar.gz" -C "baselines/GraphEC/Data/${sub}/"
-        rm "/tmp/graphec_${sub}.tar.gz"
-    fi
+
+download "$DATA_RELEASE_URL/graphec_features/Structures.tar.gz" \
+         "${TMPDIR:-/tmp}/graphec_Structures.tar.gz"
+if [ -f "${TMPDIR:-/tmp}/graphec_Structures.tar.gz" ]; then
+    tar -xzf "${TMPDIR:-/tmp}/graphec_Structures.tar.gz" \
+        -C "baselines/GraphEC/Data/Structures/"
+    rm "${TMPDIR:-/tmp}/graphec_Structures.tar.gz"
+fi
+
+# The ProtTrans min/max bounds are computed over the WHOLE protein set, so a
+# partial local regeneration would rescale the features silently. They are tiny
+# (4 KB each) and ship alongside Structures.
+for f in Max_ProtTrans.npy Min_ProtTrans.npy; do
+    download "$DATA_RELEASE_URL/graphec_features/$f" \
+             "baselines/GraphEC/Data/ProtTrans/$f"
 done
+
+echo ""
+echo "  ProtTrans and DSSP features are NOT downloaded. Derive them with:"
+echo "    python baselines/generate_graphec_features.py"
+echo "  ProtTrans needs the ~11 GB Rostlab/prot_t5_xl_uniref50 model from"
+echo "  HuggingFace. The in-repo prot_t5_xl_uniref50/ copy is a 27 MB stub and"
+echo "  cannot be used. DSSP derives from Structures via pydssp and is cheap."
 
 # ─── Step 7: EnzymeForge checkpoints (optional) ─────────────────────────────
 if [ "$DOWNLOAD_CHECKPOINTS" -eq 1 ]; then
