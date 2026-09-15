@@ -72,6 +72,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -1397,6 +1398,58 @@ def check_cited_paths_are_tracked(texts: dict[str, str], verbose: bool) -> None:
             print(f"  ok  cited path {p} is tracked ({where})")
 
 
+
+DOCX_STATUS = ROOT / "paper/DOCX_STATUS.md"
+
+
+def check_superseded_docx(verbose: bool) -> None:
+    """The "do not submit" verdict must still describe the files on disk.
+
+    paper/DOCX_STATUS.md marks EnzymeForge_revised.docx and its supplementary as
+    superseded and lists, for each, the git blob it made that judgement about.
+    If someone regenerates one -- update_revised_docx.py, collect_multiseed.py
+    and collect_all_multiseed.py all call doc.save() on them -- the verdict
+    silently stops applying, and the danger is exactly that a refreshed file
+    reads as reviewed when its prose is still from the 2026-05 round.
+
+    Keyed on content, not mtime: git stores no mtimes, so after a clone every
+    file carries its checkout time in whatever order the checkout happened to
+    write them, which makes a "docx newer than the status note" test both
+    spuriously red and silently green.
+    """
+    global checked
+    if not DOCX_STATUS.exists():
+        skipped.append("superseded-DOCX guard: paper/DOCX_STATUS.md not present")
+        return
+    block = re.search(r"```superseded-docx-blobs\n(.*?)```",
+                      DOCX_STATUS.read_text(), re.S)
+    if not block:
+        failures.append("DOCX_STATUS.md: no ```superseded-docx-blobs``` block; "
+                        "the superseded-DOCX guard cannot run")
+        return
+    entries = [ln.split() for ln in block.group(1).splitlines() if ln.strip()]
+    if not entries:
+        failures.append("DOCX_STATUS.md: superseded-docx-blobs block is empty")
+        return
+    for name, expected in entries:
+        path = ROOT / "paper" / name
+        if not path.exists():
+            skipped.append(f"superseded-DOCX guard: paper/{name} not present")
+            continue
+        actual = hashlib.sha1(
+            b"blob %d\0" % path.stat().st_size + path.read_bytes()).hexdigest()
+        checked += 1
+        if actual != expected:
+            failures.append(
+                f"paper/{name} has changed since DOCX_STATUS.md called it "
+                f"superseded.\n      on disk: {actual}\n      recorded: {expected}\n      "
+                f"Re-read paper/DOCX_STATUS.md: either the file should not have "
+                f"been regenerated, or the verdict needs re-making and the hash "
+                f"updating in the same commit.")
+        elif verbose:
+            print(f"  ok  superseded DOCX unchanged: {name}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--verbose", action="store_true")
@@ -1447,6 +1500,7 @@ def main() -> int:
         "introduction.tex": (ROOT / "paper/sections/introduction.tex").read_text(),
     }, args.verbose)
 
+    check_superseded_docx(args.verbose)
     check_docx_scripts(args.verbose)
     check_docx_baseline_rows(args.verbose)
 

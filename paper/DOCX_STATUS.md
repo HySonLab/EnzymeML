@@ -14,6 +14,25 @@ Last reviewed: 2026-08-19, at branch `paper/correct-metric-conventions`.
 | `EnzymeForge_Supplementary_revised.docx` | **SUPERSEDED — do not submit** | hand revisions + `update_revised_docx.py` |
 | `EnzymeForge.docx`, `EnzymeForge_Supplementary.docx` | original submission, kept as the pristine baseline | — |
 
+### Superseded-DOCX guard
+
+`scripts/verify_paper_tables.py` (`check_superseded_docx`) re-hashes the two
+superseded files and fails if either no longer matches the blob this note was
+written against. The verdict below is a statement about *specific content*, so
+if the file changes the verdict has to be re-made rather than inherited.
+
+The check is keyed on content, not on mtime: git does not record mtimes, so on a
+fresh clone every file is stamped at checkout time in arbitrary order and a
+"newer than DOCX_STATUS.md" test would be both spuriously red and silently green.
+
+```superseded-docx-blobs
+EnzymeForge_revised.docx caf62261f9f55f0f4c443cf62a4002a5b31ea22d
+EnzymeForge_Supplementary_revised.docx 144275c5ead39e7a69a50a7a1ce157e8ce69f792
+```
+
+To regenerate after a deliberate change: `git hash-object paper/<file>` and paste
+the new value here, in the same commit that explains why the file was touched.
+
 ## paper_for_googledocs.docx — current
 
 `make_docx.py` reads `main.tex` and each file under `sections/` for prose, so
