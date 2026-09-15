@@ -585,7 +585,7 @@
             <mxPoint x="1156" y="2050" as="sourcePoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="UYguXGBQJIiSQjN6cmk7-223" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;dashed=1;" value="MC-mean catalytic probapility (uncalibrated)" vertex="1">
+        <mxCell id="UYguXGBQJIiSQjN6cmk7-223" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;dashed=1;" value="MC-mean catalytic probability (uncalibrated)" vertex="1">
           <mxGeometry height="40" width="190" x="1061" y="1978" as="geometry" />
         </mxCell>
         <mxCell id="UYguXGBQJIiSQjN6cmk7-226" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="UYguXGBQJIiSQjN6cmk7-171">

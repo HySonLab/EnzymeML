@@ -1,4 +1,12 @@
-"""Generate multi-panel architecture figure with detailed component breakdowns."""
+"""Generate multi-panel architecture figure with detailed component breakdowns.
+
+SUPERSEDED. Figure 1 is no longer built from this script. The shipped figure is
+paper/figures/architecture_panels_latest.pdf, exported by hand from
+paper/figures/architecture_panels_latest.drawio (see the comment block at
+paper/sections/results.tex:5-13). This file is kept because it still documents
+the panel layout, but its output is not what the paper ships -- do not assume a
+label here matches the figure.
+"""
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -248,12 +256,15 @@ for label, col, x in heads:
         arr(ax, x-1.7/2-0.1, 1.3, x-1.7/2, 1.3, color='#888')
 
 # Output
-box(ax, 10.5, 0.15, 5.5, 0.45, 'Output: fᵢ = [eᵢ; p̂ᵢᶜᵃˡ; σᵢ]  ∈ ℝ¹³⁰ per residue',
+box(ax, 10.5, 0.15, 5.5, 0.45, 'Output: fᵢ = [eᵢ; p̂ᵢ; σᵢ]  ∈ ℝ¹³⁰ per residue',
     C['forgeas'], fs=6)
 for _, _, x in heads:
     arr(ax, x, 1.3-0.65/2, 10.5, 0.15+0.45/2, color='#888', lw=0.6)
 
-ax.text(3, 0.15, 'Isotonic\ncalibration\non val split', ha='center', va='center',
+# The shipped ForgeAS cache is UNCALIBRATED: data/generated/forgeas_features/
+# extraction_manifest.json records calibrator_fitted false, so column 0 is the
+# raw MC-dropout mean. Only forgeas_features_noleak / _randctrl are calibrated.
+ax.text(3, 0.15, 'MC-dropout mean\n(uncalibrated)', ha='center', va='center',
         fontsize=5, color='#777', fontstyle='italic',
         bbox=dict(boxstyle='round,pad=0.2', facecolor='#f0f0f0', edgecolor='#ccc', lw=0.5))
 arr(ax, 4.5, 0.15, 10.5-5.5/2, 0.15, color='#888', lw=0.6)
