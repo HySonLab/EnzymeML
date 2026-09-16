@@ -65,8 +65,7 @@ notebook = [
 # Package the v1 `enzymeforge` tree and the v2 `enzymeforge_v2` downstream
 # integration layer. v2 is a small separate tree that imports from v1 as a
 # library (see enzymeforge_v2/README.md). The `new_enzyme_function_prediction`
-# subproject stays import-from-path until it stabilizes — see root CLAUDE.md,
-# Layer A2.
+# subproject stays import-from-path until it stabilizes.
 packages = ["enzymeforge", "enzymeforge_v2", "enzymeforge_v2.ablation"]
 
 [tool.setuptools.package-dir]
@@ -111,8 +110,10 @@ ignore = [
 ]
 
 [tool.ruff.format]
-# Use ruff's default formatter. Do NOT enable as a blanket pre-commit hook —
-# see CLAUDE.md "Tooling preferences" for why.
+# Use ruff's default formatter. Do NOT enable as a blanket pre-commit hook, and do
+# not run `ruff format .` or `ruff check --fix .` repo-wide: format only files you
+# are actively touching, to avoid disrupting in-flight training branches and git
+# blame. CI runs `ruff check` without `--fix`.
 
 [tool.pytest.ini_options]
 testpaths = [
