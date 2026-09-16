@@ -1,277 +1,156 @@
 #!/usr/bin/env bash
-# scripts/download_data.sh — Download all data artifacts needed to reproduce
-# the EnzymeForge paper results.
+# Fetch the EnzymeForge Tier-1 data deposition and unpack it in place.
 #
-# This script downloads:
-#   1. Processed data (clean_records.pkl, mechsplit.pkl, ec_mapping.pkl, etc.)
-#   2. ForgeAS pretrained checkpoint and extracted features
-#   3. The ESM-2 650M per-residue embedding cache (esm2_650m_pt)
-#   4. GraphEC structures + normalisation bounds (ProtTrans/DSSP are derived locally)
-#   5. EnzymeForge sweep checkpoints (for evaluation-only reproduction)
+# The deposition is four zstd archives (~17 GB) whose internal paths are relative
+# to the repository root, so they extract from here with no -C gymnastics.
 #
-# Usage:
-#   bash scripts/download_data.sh                  # download everything
-#   bash scripts/download_data.sh --checkpoints    # include EF checkpoints (~2GB)
-#   bash scripts/download_data.sh --minimal        # data only, no checkpoints
+#   bash scripts/download_data.sh                 # everything (~17 GB)
+#   bash scripts/download_data.sh --minimal       # no eval features (~4.4 GB)
+#   bash scripts/download_data.sh --no-graphec    # skip the GraphEC baseline data
+#   bash scripts/download_data.sh --keep-archives # don't delete the tarballs after
 #
-# Prerequisites:
-#   - wget or curl
-#   - Free disk space, measured from the artifacts themselves (uncompressed):
-#       --minimal        ~143.6 GiB   (no ForgeAS features, no checkpoints)
-#       default          ~157.5 GiB
-#       --checkpoints    ~159.8 GiB
-#     The old header claimed ~15 GiB / ~5 GiB; both were off by an order of
-#     magnitude. See audit4_20260915/release_sizing.md for the per-item table.
-#   - Roughly another 140 GiB of scratch for tarball staging, or set TMPDIR to a
-#     volume that has it: the large archives are written whole before extraction.
+# Split id lists (enzymeforge_v2/ablation/ids/*.txt) and every reports/*.json are
+# tracked in git — nothing here downloads them.
 #
-# Data release URL (update after uploading to Zenodo/HuggingFace):
-#   TODO: Replace with actual release URL before submission
-
+# Training from scratch additionally needs the train-split embedding caches
+# (~138 GiB), which are NOT in this record. See $HF_REPO below.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-cd "$PROJECT_ROOT"
-
 # ─── Configuration ────────────────────────────────────────────────────────────
-# TODO: Replace these URLs with actual data release URLs
-DATA_RELEASE_URL="${ENZYMEFORGE_DATA_URL:-https://zenodo.org/records/XXXXXXX/files}"
-# Hugging Face mirror. Optional, and not referenced anywhere else in this
-# script today -- but it has NO default on purpose. The previous default was a
-# personal namespace derived from a maintainer's email address, so any future
-# code path that used it would have pushed to, or pulled from, an account that
-# is not the project's. Set it explicitly to use a mirror:
-#     export ENZYMEFORGE_HF_REPO=<org-or-user>/EnzymeForge
-HF_REPO="${ENZYMEFORGE_HF_REPO:-}"
+# TODO: set the record id once the Zenodo deposit is published.
+ZENODO_RECORD="${ENZYMEFORGE_ZENODO_RECORD:-XXXXXXX}"
+DATA_RELEASE_URL="${ENZYMEFORGE_DATA_URL:-https://zenodo.org/records/${ZENODO_RECORD}/files}"
+DATA_DOI="${ENZYMEFORGE_DATA_DOI:-10.5281/zenodo.${ZENODO_RECORD}}"
+HF_REPO="${ENZYMEFORGE_HF_REPO:-}"     # optional: Tier-2 training caches
+STAGE="${TMPDIR:-/tmp}/enzymeforge_download"
 
-# Call this before any use of $HF_REPO. It fails loudly rather than letting the
-# script fall back to a guessed namespace. It is deliberately not called at
-# startup: nothing uses HF_REPO yet, and aborting every run over an unused
-# optional variable would be worse than the bug it guards against.
-require_hf_repo() {
-    if [ -z "$HF_REPO" ]; then
-        echo "ERROR: ENZYMEFORGE_HF_REPO is not set, and there is no default." >&2
-        echo "  This script will not guess a Hugging Face namespace." >&2
-        echo "  Set it explicitly, for example:" >&2
-        echo "      export ENZYMEFORGE_HF_REPO=<org-or-user>/EnzymeForge" >&2
-        exit 1
-    fi
-}
-
-DOWNLOAD_CHECKPOINTS=0
-MINIMAL=0
-
+MINIMAL=0; NO_GRAPHEC=0; KEEP=0
 while [[ $# -gt 0 ]]; do
-    case "$1" in
-        --checkpoints) DOWNLOAD_CHECKPOINTS=1; shift ;;
-        --minimal)     MINIMAL=1; shift ;;
-        -h|--help)
-            echo "Usage: bash scripts/download_data.sh [--checkpoints] [--minimal]"
-            echo "  --checkpoints  Include EF sweep checkpoints (~2GB)"
-            echo "  --minimal      Data only, no ForgeAS features (~2GB)"
-            exit 0 ;;
-        *) echo "Unknown option: $1"; exit 1 ;;
-    esac
+  case "$1" in
+    --minimal)       MINIMAL=1; shift ;;
+    --no-graphec)    NO_GRAPHEC=1; shift ;;
+    --keep-archives) KEEP=1; shift ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+    *) echo "Unknown option: $1" >&2; exit 1 ;;
+  esac
 done
 
-# ─── Helper functions ─────────────────────────────────────────────────────────
-download() {
-    local url="$1" dest="$2"
-    if [ -f "$dest" ]; then
-        echo "  [SKIP] $dest already exists"
-        return 0
-    fi
-    mkdir -p "$(dirname "$dest")"
-    echo "  [DOWN] $url → $dest"
-    if command -v wget &>/dev/null; then
-        wget -q --show-progress -O "$dest" "$url"
-    elif command -v curl &>/dev/null; then
-        curl -L --progress-bar -o "$dest" "$url"
-    else
-        echo "ERROR: neither wget nor curl found" >&2
-        exit 1
-    fi
-}
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT"
 
-echo "============================================================"
-echo "EnzymeForge Data Download"
-echo "============================================================"
-echo "Project root: $PROJECT_ROOT"
+# ─── Preflight ────────────────────────────────────────────────────────────────
+command -v zstd >/dev/null || { echo "ERROR: zstd not found (conda install zstd)"; exit 1; }
+if command -v curl >/dev/null; then FETCH="curl -fL --retry 3 -o"
+elif command -v wget >/dev/null; then FETCH="wget -q --tries=3 -O"
+else echo "ERROR: need curl or wget"; exit 1; fi
+
+if [[ "$ZENODO_RECORD" == "XXXXXXX" ]]; then
+  cat >&2 <<'EOT'
+ERROR: the Zenodo record id is not set.
+  Set it once the deposit is published:
+    export ENZYMEFORGE_ZENODO_RECORD=<record id>
+  or point at any mirror that serves the same filenames:
+    export ENZYMEFORGE_DATA_URL=https://host/path
+EOT
+  exit 1
+fi
+
+# what to fetch, and one representative path proving it is already unpacked
+ARCHIVES=( "enzymeforge_processed.tar.zst|data/enzymeforge/processed/all_cofactors.pkl"
+           "enzymeforge_checkpoints.tar.zst|enzymeforge/checkpoints/forgeas/forgeas_pretrained.pt" )
+# Sentinels must be FILES unique to their archive, never directories: an earlier
+# partial run (or a GraphEC clone) can leave the directories present but empty,
+# which would silently skip a 12 GB fetch.
+[ "$MINIMAL"    -eq 0 ] && ARCHIVES+=( "enzymeforge_eval_features.tar.zst|data/generated/esm2_650m_pt/A0A011QK89.pt" )
+[ "$NO_GRAPHEC" -eq 0 ] && ARCHIVES+=( "enzymeforge_graphec_aux.tar.zst|baselines/GraphEC/Data/Structures/A0KVS0.tensor" )
+
+mkdir -p "$STAGE"
+need_gib=18; [ "$MINIMAL" -eq 1 ] && need_gib=5
+avail_gib=$(df -BG "$STAGE" | awk 'NR==2{gsub("G","",$4); print $4}')
+if [ "${avail_gib:-0}" -lt "$need_gib" ]; then
+  echo "ERROR: $STAGE has ${avail_gib}G free, need ~${need_gib}G for staging." >&2
+  echo "  Set TMPDIR to a larger volume and re-run." >&2
+  exit 1
+fi
+echo "repo:    $REPO_ROOT"
+echo "source:  $DATA_RELEASE_URL"
+echo "staging: $STAGE (${avail_gib}G free)"
+
+# ─── Checksums ────────────────────────────────────────────────────────────────
 echo ""
+echo "--- Fetching SHA256SUMS ---"
+$FETCH "$STAGE/SHA256SUMS" "$DATA_RELEASE_URL/SHA256SUMS?download=1" \
+  || { echo "ERROR: could not fetch SHA256SUMS -- is the record id correct?" >&2; exit 1; }
+grep -c . "$STAGE/SHA256SUMS" >/dev/null || { echo "ERROR: SHA256SUMS is empty" >&2; exit 1; }
 
-# ─── Step 1: Processed data pickles ──────────────────────────────────────────
-echo "--- Step 1: Processed data artifacts ---"
-mkdir -p data/enzymeforge/processed
+# ─── Fetch, verify, unpack ────────────────────────────────────────────────────
+for entry in "${ARCHIVES[@]}"; do
+  name="${entry%%|*}"; sentinel="${entry#*|}"
+  echo ""
+  echo "--- $name ---"
+  if [ -f "$sentinel" ]; then
+    echo "  [SKIP] already unpacked ($sentinel exists)"
+    continue
+  fi
+  want=$(awk -v n="$name" '$2 == n || $2 == "*"n {print $1}' "$STAGE/SHA256SUMS")
+  [ -n "$want" ] || { echo "ERROR: $name is not listed in SHA256SUMS" >&2; exit 1; }
 
-for pkl in clean_records.pkl mechsplit.pkl ec_mapping.pkl \
-           all_structures.pkl all_cofactors.pkl ec_labels.pkl \
-           enzymeforge_metadata.pkl; do
-    download "$DATA_RELEASE_URL/processed/$pkl" \
-             "data/enzymeforge/processed/$pkl"
+  if [ ! -f "$STAGE/$name" ]; then
+    echo "  [DOWN] $name"
+    $FETCH "$STAGE/$name" "$DATA_RELEASE_URL/$name?download=1"
+  else
+    echo "  [HAVE] $name already staged"
+  fi
+
+  echo "  [HASH] verifying"
+  got=$(sha256sum "$STAGE/$name" | cut -d' ' -f1)
+  if [ "$got" != "$want" ]; then
+    echo "ERROR: checksum mismatch for $name" >&2
+    echo "  expected $want" >&2
+    echo "  got      $got" >&2
+    echo "  The download is truncated or corrupt. Delete $STAGE/$name and re-run." >&2
+    exit 1
+  fi
+
+  # internal paths are repo-root-relative -- extract from the repo root as-is
+  echo "  [UNTAR] into $REPO_ROOT"
+  zstd -dc "$STAGE/$name" | tar -x -C "$REPO_ROOT"
+  [ "$KEEP" -eq 1 ] || rm -f "$STAGE/$name"
 done
 
-# ─── Step 2: ForgeAS checkpoint and training manifest ────────────────────────
-echo ""
-echo "--- Step 2: ForgeAS pretrained model ---"
-mkdir -p data/generated/forgeas_training
-
-# The released weights are forgeas_pretrained.pt. There is no "best.pt": that
-# name was never produced by the pretraining script.
-mkdir -p enzymeforge/checkpoints/forgeas
-download "$DATA_RELEASE_URL/forgeas/forgeas_pretrained.pt" \
-         "enzymeforge/checkpoints/forgeas/forgeas_pretrained.pt"
-download "$DATA_RELEASE_URL/forgeas/manifest.json" \
-         "data/generated/forgeas_training/manifest.json"
-
-# NO CALIBRATOR IS DISTRIBUTED, deliberately. The shipped feature cache is
-# uncalibrated -- data/generated/forgeas_features/extraction_manifest.json
-# records "calibrator": null and "calibrator_fitted": false, so column 0 of each
-# [L, 130] tensor is the raw MC-dropout mean catalytic probability. The only
-# fitted calibrators belong to the forgeas_noleak / forgeas_randctrl leakage
-# controls, which are not part of this release. Downloading a calibrator.pkl
-# here would imply the published features were calibrated; they were not.
-
-# ─── Step 3: ForgeAS extracted features (~11GB) ──────────────────────────────
-if [ "$MINIMAL" -eq 0 ]; then
-    echo ""
-    echo "--- Step 3: ForgeAS features (~11GB) ---"
-    echo "  This may take a while..."
-    mkdir -p data/generated/forgeas_features
-
-    download "$DATA_RELEASE_URL/forgeas_features.tar.gz" \
-             "/tmp/forgeas_features.tar.gz"
-
-    if [ -f "/tmp/forgeas_features.tar.gz" ]; then
-        echo "  Extracting..."
-        tar -xzf "/tmp/forgeas_features.tar.gz" -C data/generated/forgeas_features/
-        rm /tmp/forgeas_features.tar.gz
-        echo "  $(ls data/generated/forgeas_features/ | wc -l) feature files extracted"
-    fi
-else
-    echo ""
-    echo "--- Step 3: ForgeAS features SKIPPED (--minimal) ---"
-    echo "  Run ForgeAS extraction to generate:"
-    echo "  python -m new_enzyme_function_prediction.features.forgeas.extract \\"
-    echo "    --checkpoint enzymeforge/checkpoints/forgeas/forgeas_pretrained.pt \\"
-    echo "    --output-dir data/generated/forgeas_features/"
+# ─── GraphEC source (external baseline) ───────────────────────────────────────
+if [ "$NO_GRAPHEC" -eq 0 ] && [ ! -d "baselines/GraphEC/.git" ]; then
+  echo ""
+  echo "--- GraphEC source ---"
+  if [ -d baselines/GraphEC ]; then
+    echo "  baselines/GraphEC exists but is not a git clone; leaving it alone."
+  else
+    git clone --depth 1 https://github.com/biomed-AI/GraphEC.git baselines/GraphEC \
+      || echo "  WARNING: clone failed. Get it from https://github.com/biomed-AI/GraphEC"
+  fi
 fi
 
-# ─── Step 4: Precomputed embeddings ──────────────────────────────────────────
+# ─── Summary ──────────────────────────────────────────────────────────────────
 echo ""
-echo "--- Step 4: ESM-2 650M embedding cache (~137 GiB) ---"
-# This step used to fetch data/enzymeforge/processed/embeddings_pt, which is the
-# LEGACY ESM-C cache: [len(seq)+2, 1152] tensors, read only by the v1 YAML
-# configs under enzymeforge/configs/ and by enzymeforge/data/mechsplit_expand.py.
-# Every published result reads data/generated/esm2_650m_pt instead --
-# [len(seq), 1280] ESM-2 650M tensors -- per run_sweep.py:720 and train.py:1216,
-# and every released checkpoint has input_dim = 1280. Following the old step gave
-# you 124 GiB of embeddings no reported number uses, and every row then failed to
-# load. The ESM-C cache is not part of this release; see reports/RELEASE_NOTES.md.
-mkdir -p data/generated/esm2_650m_pt
-
-download "$DATA_RELEASE_URL/esm2_650m_pt.tar.gz" \
-         "${TMPDIR:-/tmp}/esm2_650m_pt.tar.gz"
-
-if [ -f "${TMPDIR:-/tmp}/esm2_650m_pt.tar.gz" ]; then
-    echo "  Extracting..."
-    tar -xzf "${TMPDIR:-/tmp}/esm2_650m_pt.tar.gz" -C data/generated/esm2_650m_pt/
-    rm "${TMPDIR:-/tmp}/esm2_650m_pt.tar.gz"
+echo "=== Done. Data DOI: $DATA_DOI"
+echo "Reproduce the published tables:"
+echo "  python scripts/verify_paper_tables.py"
+echo "  bash scripts/reproduce_tables.sh"
+if [ "$MINIMAL" -eq 1 ]; then
+  echo ""
+  echo "NOTE: --minimal skipped the evaluation features, so checkpoint evaluation"
+  echo "      will not run. Re-run without --minimal to fetch them."
 fi
+cat <<EOT
 
-# ─── Step 5: MechSplit split files — REMOVED, nothing to download ────────────
-# All nine ID lists in enzymeforge_v2/ablation/ids/ are tracked in git, so a
-# clone already has them and this step could only do harm. It also had the names
-# wrong: it wrote mechsplit_train.txt, but the real file is train_mechsplit.txt,
-# and mechsplit_val.txt has never existed -- the 90/10 validation split is made
-# in memory at run time (enzymeforge_v2/ablation/run_sweep.py:418-432). Running
-# it dropped two wrongly-named files next to the correct ones.
+Training from scratch is NOT possible from this record alone: it needs per-residue
+embeddings for the ~74,000 training proteins (~138 GiB), which are a deterministic
+forward pass of the public ESM-2 650M checkpoint over sequences distributed with
+this repository. Regenerate them, or fetch the mirrored caches:
+  ${HF_REPO:+  huggingface-cli download --repo-type dataset $HF_REPO}${HF_REPO:-  (set ENZYMEFORGE_HF_REPO to the dataset repo)}
 
-# ─── Step 6: GraphEC models and features ─────────────────────────────────────
-echo ""
-echo "--- Step 6: GraphEC (external baseline) ---"
-
-if [ ! -d "baselines/GraphEC" ]; then
-    echo "  Cloning GraphEC..."
-    git clone https://github.com/biomed-AI/GraphEC.git baselines/GraphEC 2>/dev/null || \
-        echo "  WARNING: GraphEC clone failed. Download manually from the paper's repo."
-fi
-
-# Only Structures ships. ProtTrans (50.9 GiB) and DSSP (0.5 GiB) are derived
-# locally by baselines/generate_graphec_features.py, which is deterministic:
-# ProtTrans is a frozen ProtT5 forward pass and DSSP uses pydssp (pure Python,
-# no external binary). Structures is NOT cheap to derive -- only 1,045 of its
-# 35,152 entries have a source PDB under data/generated/esmfold_pdbs, and the
-# rest would need ESMFold inference -- so at 813 MiB it ships.
-mkdir -p baselines/GraphEC/Data/{ProtTrans,Structures,DSSP}
-
-download "$DATA_RELEASE_URL/graphec_features/Structures.tar.gz" \
-         "${TMPDIR:-/tmp}/graphec_Structures.tar.gz"
-if [ -f "${TMPDIR:-/tmp}/graphec_Structures.tar.gz" ]; then
-    tar -xzf "${TMPDIR:-/tmp}/graphec_Structures.tar.gz" \
-        -C "baselines/GraphEC/Data/Structures/"
-    rm "${TMPDIR:-/tmp}/graphec_Structures.tar.gz"
-fi
-
-# The ProtTrans min/max bounds are computed over the WHOLE protein set, so a
-# partial local regeneration would rescale the features silently. They are tiny
-# (4 KB each) and ship alongside Structures.
-for f in Max_ProtTrans.npy Min_ProtTrans.npy; do
-    download "$DATA_RELEASE_URL/graphec_features/$f" \
-             "baselines/GraphEC/Data/ProtTrans/$f"
-done
-
-echo ""
-echo "  ProtTrans and DSSP features are NOT downloaded. Derive them with:"
-echo "    python baselines/generate_graphec_features.py"
-echo "  ProtTrans needs the ~11 GB Rostlab/prot_t5_xl_uniref50 model from"
-echo "  HuggingFace. The in-repo prot_t5_xl_uniref50/ copy is a 27 MB stub and"
-echo "  cannot be used. DSSP derives from Structures via pydssp and is cheap."
-
-# ─── Step 7: EnzymeForge checkpoints (optional) ─────────────────────────────
-if [ "$DOWNLOAD_CHECKPOINTS" -eq 1 ]; then
-    echo ""
-    echo "--- Step 7: EnzymeForge sweep checkpoints (~2GB) ---"
-
-    for split in standard mechsplit; do
-        for row in baseline_no_forgeas gated_forgeas gated_ar_baseline \
-                   gated_ar_forgeas ar_baseline ar_scalar_forgeas; do
-            dest="reports/ablation_sweep_${split}/${row}/checkpoint.pt"
-            download "$DATA_RELEASE_URL/checkpoints/${split}/${row}.pt" "$dest"
-        done
-    done
-else
-    echo ""
-    echo "--- Step 7: Checkpoints SKIPPED (use --checkpoints to include) ---"
-    echo "  Without checkpoints, you must retrain to reproduce results:"
-    echo "  bash scripts/run_v2_sweep.sh start"
-fi
-
-# ─── Verification ────────────────────────────────────────────────────────────
-echo ""
-echo "============================================================"
-echo "Verification"
-echo "============================================================"
-
-PASS=0
-FAIL=0
-for f in data/enzymeforge/processed/clean_records.pkl \
-         data/enzymeforge/processed/mechsplit.pkl \
-         data/enzymeforge/processed/ec_mapping.pkl; do
-    if [ -f "$f" ]; then
-        PASS=$((PASS + 1))
-    else
-        echo "  MISSING: $f"
-        FAIL=$((FAIL + 1))
-    fi
-done
-
-echo "  $PASS files verified, $FAIL missing"
-echo ""
-echo "Next steps:"
-echo "  1. Install:  uv pip install -e '.[dev]'"
-echo "  2. Verify:   pytest -q -m 'not gpu and not slow'"
-echo "  3. Evaluate: bash scripts/reproduce_tables.sh"
-echo "  4. Train:    bash scripts/run_v2_sweep.sh start"
-echo ""
-echo "Done."
+The ForgeAS feature cache IS archived here rather than regenerated, because its
+20-pass Monte-Carlo-dropout extraction was not seeded and is not reproducible.
+Column 0 of each [L, 130] tensor is a raw MC-dropout mean sigmoid score, not a
+calibrated probability (calibrator_fitted: false in the extraction manifest).
+EOT
