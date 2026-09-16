@@ -47,16 +47,12 @@ venv/
 .DS_Store
 .ipynb_checkpoints/
 node_modules/
-.claude/settings.json
 uv.lock
 .ruff_cache/
 .pytest_cache/
 docs/
 
-# Claude Code artifacts
 .agents/
-.claude/agents/
-.claude/commands/
 .claude/hooks/
 .claude/skills/
 package.json
