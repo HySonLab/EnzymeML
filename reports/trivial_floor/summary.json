@@ -1,0 +1,24 @@
+{
+  "split": "mechsplit",
+  "source": "reports/per_ec_breakdown/mechsplit/*_summary.json",
+  "n_configs_agreeing": 8,
+  "L1": {
+    "modal_class": "3",
+    "support": 2069,
+    "n_classes_with_support": 7,
+    "floor_acc": 0.3279
+  },
+  "L2": {
+    "modal_class": "3.1",
+    "support": 1292,
+    "n_classes_with_support": 49,
+    "floor_acc": 0.2048
+  },
+  "n_test": 6309,
+  "L3": {
+    "modal_class": null,
+    "support": null,
+    "floor_acc": null,
+    "note": "not derivable from committed artifacts; requires the saved per-protein MechSplit predictions. results.tex currently quotes 0.147 from an unpreserved computation."
+  }
+}

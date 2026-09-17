@@ -276,12 +276,19 @@ acc$_{\text{L1}}$ and acc$_{\text{L2}}$ in all three seeds
 EF\,+\,AR does so at acc$_{\text{L2}}$ and acc$_{\text{L3}}$
 ($+$2.2 to $+$7.9\,pp; worst $p = 2.6\times10^{-6}$). The gated variants
 without the AR head are not consistently separable from CLEAN
-(Supplementary Section~\ref{sec:supp_significance}). The L3 margins are small in absolute terms:
+(Supplementary Section~\ref{sec:supp_significance}). We compare every level against a constant predictor that
+always emits the modal test class at that level
+(\texttt{reports/trivial\_floor/summary.json}): acc$_{\text{L1}}$\,=\,0.328,
+acc$_{\text{L2}}$\,=\,0.205 and acc$_{\text{L3}}$\,=\,0.147. At L3 the margins
+are small in absolute terms and the accuracy does not reach that floor:
 f1$_{\text{L3}}$ exceeds CLEAN by only $0.7$\,pp against a seed spread of
-$\pm$0.005, and acc$_{\text{L3}}$\,=\,0.140 is below the 0.147 obtained by
-a constant predictor that always emits the most frequent L3 class in the
-test set. We therefore base our claims on L1 and L2, where the margins are
-several times the seed spread, and treat the L3 numbers as indicative only.
+$\pm$0.005, and acc$_{\text{L3}}$\,=\,0.140 against 0.147. At L1 and L2
+EF\,+\,AR\,+\,FA(sc) clears the floor by $+$15.3 and $+$6.9\,pp, but retrained
+CLEAN clears it by $+$8.3\,pp at L1 and falls $0.3$\,pp \emph{below} it at L2:
+the acc$_{\text{L2}}$ margin is therefore measured against a baseline
+performing at the trivial floor, and we report it as such. We base our claims
+on L1 and L2, where the EF margins are several times the seed spread and clear
+the floor, and treat the L3 numbers as indicative only.
 GraphEC is omitted from Table~\ref{tab:mechsplit}. Its pretrained release was
 fit on the full CLEAN label space (5{,}106 EC classes), which contains every
 MechSplit test class, so the pretrained model cannot be evaluated on a
@@ -304,13 +311,17 @@ completeness and draw no comparative conclusion from it.
   with one implementation: hierarchical macro F1 averages over the classes
   present in $y_{\text{true}} \cup y_{\text{pred}}$ (the
   \texttt{scikit-learn} default). Hierarchical \emph{accuracy} is
-  convention-independent.}
+  convention-independent.  The ``Modal class'' row is a constant predictor that always emits the most
+  frequent test class at that level (\texttt{reports/trivial\_floor/summary.json});
+  macro F1 for a constant predictor is not informative and is omitted.}
   \label{tab:mechsplit}
   \footnotesize
   \setlength{\tabcolsep}{3.5pt}
   \begin{tabular}{lcccccc}
     \toprule
     Model & \rotatebox{70}{acc$_{\text{L1}}$} & \rotatebox{70}{acc$_{\text{L2}}$} & \rotatebox{70}{acc$_{\text{L3}}$} & \rotatebox{70}{f1$_{\text{L1}}$} & \rotatebox{70}{f1$_{\text{L2}}$} & \rotatebox{70}{f1$_{\text{L3}}$} \\
+    \midrule
+    Modal class        & .328 & .205 & .147 & --- & --- & --- \\
     \midrule
     CLEAN              & .411 & .202 & .108 & .350 & .085 & .038 \\
     \midrule
