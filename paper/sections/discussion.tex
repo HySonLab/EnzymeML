@@ -56,11 +56,21 @@ and~\ref{sec:supp_provenance}). Future versions could incorporate predicted
 cofactor binding from docking or molecular dynamics, and evaluate on test sets
 with matched structural provenance.
 (ii)~MechSplit is built from M-CSA, which covers 1{,}003 entries across
-874~EC classes, expanded to 34{,}644 CLEAN entries whose mechanism-disjoint
+874~EC classes, expanded to 34{,}644 CLEAN entries whose M-CSA-entry-disjoint
 partition yields 293~test EC classes.
 While this provides meaningful coverage of well-characterised mechanisms,
 generalisation to the full EC tree ($>$8{,}000 classes) remains to be
 validated.
+The MechSplit margin over CLEAN is also not attributable to the added
+modalities alone. The multimodal baseline without the autoregressive head
+reaches acc$_{\text{L1}}$\,=\,0.395, \emph{below} retrained CLEAN's 0.411; the
+margin appears only once the hierarchical L1$\to$L4 head is added (0.453) and
+widens with the ForgeAS scalars (0.481). Because 256 of the 293 test EC classes
+are unseen in training, a hierarchical decoder can emit a coarse level for an
+unseen class whereas CLEAN's maxsep retrieval is confined to training classes.
+Part of the margin therefore measures output parameterisation rather than input
+modalities, and MechSplit is not a neutral arena for that particular
+comparison.
 (iii)~Our current evaluation is single-label; approximately 3\% of
 SwissProt enzymes have multiple EC annotations, and extending to
 multi-label prediction would better reflect biological reality.

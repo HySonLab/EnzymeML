@@ -8,8 +8,8 @@ learned **gated fusion** layer.
 
 ## Key Contributions
 
-1. **MechSplit benchmark** — mechanism-clustered evaluation built from 1,002 M-CSA clusters
-   expanded to 34,644 enzymes, partitioned by catalytic mechanism so that 256 of the 293 test
+1. **MechSplit benchmark** — out-of-distribution evaluation built from 1,002 M-CSA mechanism
+   entries expanded to 34,644 enzymes, partitioned by M-CSA entry so that 256 of the 293 test
    EC classes are entirely unseen in training and only 37 recur (5.9% of test proteins). It
    exposes a large drop in CLEAN's L1 accuracy relative to the standard split.
 2. **Cofactor-aware encoding** — AlphaFill-derived per-residue cofactor descriptors as an
