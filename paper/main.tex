@@ -90,18 +90,22 @@
   \parbox{0.92\textwidth}{%
     \small
     \textbf{Motivation:}
-    Enzyme Commission (EC) number prediction has advanced rapidly, yet standard
-    benchmarks inflate accuracy by allowing mechanistic similarity to leak between
-    training and test sets. Few methods explicitly encode cofactor
+    Enzyme Commission (EC) number prediction has advanced rapidly, yet on
+    standard benchmarks most test enzymes have a close training homolog, so
+    reported accuracy says little about catalytically novel
+    enzymes. Few methods explicitly encode cofactor
     information as a dedicated input, and the extent to which models generalise across catalytic
     mechanisms has not been systematically quantified.
 
     \textbf{Results:}
-    We introduce \textbf{MechSplit}, a mechanism-clustered benchmark built from
-    1{,}003 M-CSA entries expanded to 34{,}644 enzymes, partitioned by
-    catalytic mechanism so that train and test share no mechanism cluster. Retrained
+    We introduce \textbf{MechSplit}, an out-of-distribution benchmark built from
+    1{,}003 M-CSA entries expanded to 34{,}644 enzymes, partitioned so that no
+    M-CSA mechanism entry spans train and test. Retrained
     under MechSplit, CLEAN drops from acc$_{\text{L1}}$\,=\,0.950 on the standard
-    split to 0.411 ($-$53.9\,pp).
+    split to 0.411 ($-$53.9\,pp); the split also strips train--test homology
+    (10.0\% of test proteins keep a full-length training homolog versus 83.2\%
+    on the standard split), so we read the drop as out-of-distribution
+    difficulty rather than mechanism novelty alone.
     We present \textbf{EnzymeForge}, a multimodal architecture fusing protein
     language model embeddings, GearNet structure features, and AlphaFill-derived
     cofactor descriptors through gated fusion, augmented by
@@ -124,16 +128,12 @@
     therefore claim no in-distribution advantage. All methods are scored with
     a single metric implementation, and we report the best-performing
     configuration per benchmark.
-    A controlled analysis of 5{,}796 same-EC pairs below 30\% sequence
-    identity, against a different-EC background under the same filter, shows
-    that ForgeAS embedding similarity separates shared catalysis only weakly
-    (AUROC 0.724 overall, 0.639 among pairs below 5\% identity) and is not a
-    usable retrieval criterion, since 29\% of different-EC pairs also exceed
-    the 0.98 cosine threshold; the ablation gains come from its
-    catalytic-probability channel rather than from the embedding.
+    ForgeAS embedding similarity is not a usable retrieval criterion for
+    shared catalysis; the ablation gains come from its catalytic-probability
+    channel, not the embedding.
 
     \textbf{Availability and Implementation:}
-    Code, checkpoints, and MechSplit splits are available at
+    Code, checkpoints, and the MechSplit split artifact are available at
     \url{https://github.com/HySonLab/EnzymeML}.
 
     \textbf{Contact:} \texttt{sonht@hcmiu.edu.vn}
@@ -153,13 +153,19 @@
 
 % ---- Data and Code Availability ----
 \section{Data and Code Availability}
-All code, trained model checkpoints, MechSplit benchmark splits, and
+All code, trained model checkpoints, the MechSplit split artifact, and
 ForgeAS features are available at
 \url{https://github.com/HySonLab/EnzymeML}.
 Raw data sources include M-CSA v5.0 (\url{https://www.ebi.ac.uk/thornton-srv/m-csa/}),
 UniProt (\url{https://www.uniprot.org/}), AlphaFill
 (\url{https://alphafill.eu/}), and AlphaFold DB
 (\url{https://alphafold.ebi.ac.uk/}).
+The MechSplit partition is distributed as a data artifact rather than a build
+recipe: the script that generated it was not preserved, so it cannot be rebuilt
+from source. \texttt{scripts/validate\_mechsplit\_artifact.py} re-derives the
+partition sizes, the M-CSA entry bookkeeping, the absence of accession overlap
+and the EC-overlap statistics directly from the shipped file
+(Supplementary Section~\ref{sec:supp_mechsplit}).
 
 % ---- Author Contributions ----
 \section*{Author Contributions}
