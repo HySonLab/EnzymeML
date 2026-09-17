@@ -46,10 +46,13 @@
 % =====================================================================
 
 MechSplit is constructed from 1{,}003 M-CSA (version 5.0) mechanism entries
-covering 874 unique EC classes. Each M-CSA entry defines a catalytic
-mechanism through its active-site residues, reaction intermediates, and
-catalytic steps. We expanded these mechanism annotations to 34{,}644 protein
-sequences by mapping to the CLEAN training set via EC number.
+covering 874 unique EC classes. The shipped mapping artifact
+(\texttt{data/processed/mechsplit/mcsa\_entries.json}) records per entry an
+M-CSA identifier, EC number, enzyme name, PDB and UniProt accessions, and the
+catalytic-residue list; it carries neither reaction intermediates nor catalytic
+steps, so those play no part in the partition. We expanded these mechanism
+annotations to 34{,}644 protein sequences by mapping to the CLEAN training set
+via EC number.
 
 \textbf{Partitioning protocol.} The published benchmark partitions M-CSA
 mechanism entries directly: mechanism identity defines cluster membership
@@ -58,6 +61,17 @@ assigned in its entirety to one side of the split, so no two proteins sharing a
 mechanism entry can fall on opposite sides. The shipped artifact records 1{,}002
 partitioned entries, 802 train and 200 test, which expand to 28{,}335 training
 and 6{,}309 test proteins (an 81.8/18.2 split by protein count).
+
+\textbf{What ``mechanism cluster'' means here, and how far it coincides with
+EC.} Cluster membership is M-CSA entry identity under the binary distance
+above; no mechanism-\emph{similarity} clustering is performed, so two entries
+describing comparable chemistry can fall on opposite sides of the split. The
+grouping is also largely collinear with EC: 89 of the 874 ECs carry more than
+one M-CSA entry, accounting for 218 of the 1{,}003 entries, so 785 entries
+(78.3\%) are the sole entry for their EC and for those the mechanism group
+coincides exactly with the EC group. MechSplit should therefore be read as an
+M-CSA-entry-disjoint and largely EC-disjoint partition, not as a partition by
+mechanistic similarity.
 
 \textbf{Reproducibility of the split itself.} We distribute the split as a
 data artifact (\texttt{data/enzymeforge/processed/mechsplit.pkl}) rather than as
