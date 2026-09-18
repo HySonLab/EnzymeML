@@ -146,6 +146,7 @@ failures: list[str] = []
 # numbers that ARE reachable. A skip means "not checked here", never "passed".
 skipped: list[str] = []
 checked = 0
+TRIVIAL_FLOOR = ROOT / "reports/trivial_floor/summary.json"
 
 
 def load(split: str, row: str) -> list[dict] | None:
@@ -203,6 +204,88 @@ def _signed(field: str) -> str:
     """Normalise a LaTeX signed number (``$+$5.8``, ``$-$0.5``) to ``+5.8``/``-0.5``."""
     f = field.replace("$+$", "+").replace("$-$", "-").replace("$", "").strip()
     return f if f.startswith(("+", "-")) else "+" + f
+
+
+def check_trivial_floors(tex: str, verbose: bool) -> None:
+    """tab:mechsplit's Modal-class row and the prose floors, against
+    reports/trivial_floor/summary.json.
+
+    The paper compared acc_L3 against a most-frequent-class predictor from the
+    start but made no such comparison at L1 or L2 -- the two levels its claims
+    actually rest on. At L2 that matters: retrained CLEAN's .202 sits below the
+    .205 floor, so the margin there is measured against a baseline at the
+    trivial floor. These three numbers are hand-copied into two places (the
+    table row and the prose), which is exactly the shape that drifts.
+
+    L3 has no committed evidence -- per_ec_breakdown carries L1/L2 only and
+    ground_truth has no per-protein labels -- so it is DECLARED as a skip
+    rather than silently passed.
+    """
+    global checked
+    if not TRIVIAL_FLOOR.exists():
+        failures.append(f"{TRIVIAL_FLOOR.relative_to(ROOT)} missing; run "
+                        f"scripts/analysis_trivial_floor.py")
+        return
+    d = json.loads(TRIVIAL_FLOOR.read_text())
+    flat = _flat(tex)
+
+    try:
+        seg = tabular(tex, "tab:mechsplit")
+    except ValueError:
+        failures.append("tab:mechsplit: tabular not found")
+        return
+    line = next((ln for ln in seg.splitlines()
+                 if ln.strip().startswith("Modal class")), None)
+    if line is None:
+        failures.append("tab:mechsplit: 'Modal class' row not found; the "
+                        "prose quotes trivial floors the table does not show")
+        return
+    got = cells(line)
+
+    for i, lvl in enumerate(("L1", "L2", "L3")):
+        blk = d.get(lvl) or {}
+        floor = blk.get("floor_acc")
+        shown = got[i] if i < len(got) else "?"
+
+        if floor is None:
+            skipped.append(
+                f"{lvl} trivial floor is not derivable from committed "
+                f"artifacts: reports/per_ec_breakdown/ carries L1-L2 supports "
+                f"only and reports/ground_truth/ has no per-protein labels. "
+                f"The {shown} in tab:mechsplit and in the results prose is an "
+                f"inherited, unverified value. Fill the {lvl} block of "
+                f"reports/trivial_floor/summary.json from the saved "
+                f"per-protein MechSplit predictions to close this.")
+            continue
+
+        # 1. the report must agree with its own inputs
+        exp_frac = blk["support"] / d["n_test"]
+        checked += 1
+        if abs(exp_frac - floor) > 5e-5:
+            failures.append(f"trivial_floor/{lvl}: floor_acc {floor} != "
+                            f"{blk['support']}/{d['n_test']} = {exp_frac:.4f}")
+        elif verbose:
+            print(f"  ok  trivial_floor/{lvl} = {blk['support']}/{d['n_test']}")
+
+        # 2. the table cell
+        exp_cell = fmt3(floor)
+        checked += 1
+        if i >= len(got):
+            failures.append(f"tab:mechsplit/Modal class: only {len(got)} cells")
+        elif shown != exp_cell:
+            failures.append(f"tab:mechsplit/Modal class/{lvl}: "
+                            f"paper={shown} report={exp_cell}")
+        elif verbose:
+            print(f"  ok  tab:mechsplit Modal class/{lvl} = {exp_cell}")
+
+        # 3. the prose, which writes the leading zero
+        exp_prose = f"{floor:.3f}"
+        checked += 1
+        if exp_prose not in flat:
+            failures.append(f"results.tex: {lvl} trivial floor {exp_prose} is "
+                            f"in the table but not quoted in the prose")
+        elif verbose:
+            print(f"  ok  results.tex {lvl} floor = {exp_prose}")
 
 
 def check_table(tex: str, label: str, rows: dict[str, str], cols: list[str],
@@ -1728,6 +1811,7 @@ def main() -> int:
     check_ablation(tex, args.verbose)
     check_graphec_row(tex, args.verbose)
     check_clean_rows(tex, args.verbose)
+    check_trivial_floors(tex, args.verbose)
     check_abstract(args.verbose)
     check_significance_prose(tex, ABSTRACT.read_text(), args.verbose)
 
