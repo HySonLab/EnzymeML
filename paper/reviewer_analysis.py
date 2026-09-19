@@ -62,8 +62,9 @@ def tanimoto_sensitivity():
         print(f"  t={thresh/100}: {n_clusters} clusters, {n_train}/{n_test} train/test, "
               f"{len(test_ecs)} test ECs, {len(overlap)} EC overlap")
 
-    # Note: these are M-CSA-only splits (1002 entries), not the full expanded dataset
-    # The actual MechSplit uses these + DRFP-expanded proteins
+    # M-CSA-only splits (1,002 entries). The published MechSplit uses M-CSA
+    # entry assignments only; the Rhea/DRFP tier is implemented but unused
+    # (paper/supplementary.tex, sec:supp_mechsplit).
 
     # Save
     out_path = OUTDIR / "tanimoto_sensitivity.json"

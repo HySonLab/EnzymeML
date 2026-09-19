@@ -23,6 +23,25 @@ enzymeforge_v2/ablation/
     └── test_run_sweep.py # dry-run + artifact-check + skip paths
 ```
 
+### `ids/` — the split id lists the sweep reads
+
+```
+ids/mechsplit.txt                 6,309  MechSplit test proteins
+ids/train_mechsplit.txt          25,923  the mechanism-disjoint partition
+                                         INTERSECTED with the 30%-identity-
+                                         filtered set. THIS is what every
+                                         reported MechSplit run trained on.
+                                         make_ids.py writes the UNFILTERED
+                                         28,335 and so does not reproduce it.
+ids/train_mechsplit_expanded.txt 66,040  output of
+                                         enzymeforge/data/mechsplit_expand.py.
+                                         PRODUCED NO PUBLISHED NUMBER; it
+                                         applies no mechanism-entry and no
+                                         identity criterion.
+ids/standard.txt                    541  standard test (new392 + price149)
+ids/train_standard.txt           74,487  standard training partition
+```
+
 All 12 rows are defined in `rows.py`. Every row declares a `name`, a
 short `description`, the `v2_config_overrides` it applies on top of
 `V2TrainingConfig`, the on-disk `required_artifacts` it needs, and an

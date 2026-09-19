@@ -1,9 +1,18 @@
 #!/usr/bin/env python3
+# NOT USED FOR ANY PUBLISHED RESULT.
+#
+# This builds an ALTERNATIVE split (per-EC 70/30, deliberate L4 overlap). It is
+# not the MechSplit benchmark: it consumes mechsplit.pkl and relaxes the
+# entry-disjointness that benchmark enforces, so every mechanism entry appears
+# on both sides. Every MechSplit number in the paper comes from mechsplit.pkl
+# (6,309 test proteins); see paper/supplementary.tex, sec:supp_mechsplit.
+# Retained for provenance only.
 """Build MechSplit v2: within-EC stratified split with partial L4 overlap.
 
 MechSplit v1 assigned entire mechanism clusters to train or test, producing
-0% L4 EC overlap.  This makes L4 accuracy always 0.0 — unusable for paper
-comparisons.
+0% L4 EC overlap, so acc_L4 is identically zero.  That is the benchmark's
+intended property rather than a defect; this script trades it away to obtain a
+split with L4 overlap, and produced no number in the paper.
 
 MechSplit v2 keeps the same M-CSA mechanism cluster universe but splits
 CLEAN proteins **per-EC** (70% train / 30% test).  This gives ~70% L4 EC

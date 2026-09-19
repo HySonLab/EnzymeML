@@ -1,5 +1,13 @@
 """Expand MechSplit training set with homologs from unused CLEAN entries.
 
+NOT USED FOR ANY PUBLISHED RESULT.  The expansion excludes candidates that
+share an EC with the MechSplit test set, but applies no mechanism-entry and no
+sequence-identity criterion, so training on its output breaks both the
+mechanism disjointness of the benchmark and the 30%-identity filter every
+reported MechSplit run was trained under.  The shipped
+enzymeforge_v2/ablation/ids/train_mechsplit_expanded.txt (66,040 ids) is its
+output and produced no number in the paper.
+
 Mining strategy: the CLEAN dataset has 75,028 entries but MechSplit only uses
 34,644 (46%). The remaining 40,384 entries have pre-computed embeddings,
 structures, and cofactors. We can safely add entries whose EC numbers don't
@@ -11,7 +19,9 @@ Two expansion modes:
 
 Reference: DeepEC (Ryu et al., PNAS 2019) trained on 1.4M sequences from
 Swiss-Prot + TrEMBL. CLEAN (Yu et al., Science 2023) trained on ~220K
-Swiss-Prot entries. Our MechSplit has only 28K — expansion is well-justified.
+Swiss-Prot entries. The MechSplit training partition is 28,335 proteins
+(25,923 after the 30%-identity filter), which is what motivated this
+experiment.
 
 Usage:
     python -m enzymeforge.data.mechsplit_expand --mode all_safe
