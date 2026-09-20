@@ -16,9 +16,32 @@
   },
   "n_test": 6309,
   "L3": {
-    "modal_class": null,
-    "support": null,
-    "floor_acc": null,
-    "note": "not derivable from committed artifacts; requires the saved per-protein MechSplit predictions. results.tex currently quotes 0.147 from an unpreserved computation."
+    "modal_class": "3.1.1",
+    "support": 927,
+    "n_classes_with_support": 95,
+    "floor_acc": 0.1469,
+    "provenance": {
+      "method": "modal L3 class (first three EC dot-components) over the 6309 mechsplit test proteins; first EC taken for the 798 multi-EC proteins",
+      "input_files": [
+        {
+          "path": "dataset/ec_numbers/Training_set.csv",
+          "sha256": "52124a6cea5669000c43942844568396c4cccc54e0abcbbcdb4a16b66678e10a"
+        },
+        {
+          "path": "dataset/ec_numbers/NEW-392.csv",
+          "sha256": "33e1ff5356c206b99449b3b2a3903bff41b1f30317be057f66f821d32534e259"
+        },
+        {
+          "path": "dataset/ec_numbers/Price-149.csv",
+          "sha256": "670924baf57826eafb43a3264ba2bc01a74caa72ced73279f1cc64f13ef2adc8"
+        },
+        {
+          "path": "enzymeforge_v2/ablation/ids/mechsplit.txt",
+          "sha256": "becbad6cfd49fbccf88d35f4e93b3178e9b328af6b9900d97a8696b4a13469c9"
+        }
+      ],
+      "git_sha": "1b3b6230a656ef99686afab76d852d2552a1e284",
+      "note": "All 6309 test IDs resolved: 6258 from Training_set.csv, 51 from NEW-392.csv or Price-149.csv. floor_acc = 927/6309 = 0.14693..., rounds to 0.147 (3 dp), consistent with the value quoted in results.tex."
+    }
   }
 }
