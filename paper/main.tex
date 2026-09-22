@@ -133,8 +133,10 @@
     channel, not the embedding.
 
     \textbf{Availability and Implementation:}
-    Code, checkpoints, and the MechSplit split artifact are available at
-    \url{https://github.com/HySonLab/EnzymeML}.
+    Source code and the MechSplit split artifact are available at
+    \url{https://github.com/HySonLab/EnzymeML}; trained checkpoints and the
+    precomputed ForgeAS features are deposited at Zenodo
+    (\TODO{insert deposition DOI before submission}).
 
     \textbf{Contact:} \texttt{sonht@hcmiu.edu.vn}
 
@@ -143,6 +145,11 @@
   }
   \end{center}
   \vspace{0.5cm}
+
+% ---- Keywords ----
+\noindent\textbf{Keywords:} enzyme function prediction; EC number prediction;
+mechanism-based evaluation; catalytic-site prediction; multimodal fusion
+\vspace{0.4cm}
 
 % ---- Main text ----
 \input{sections/introduction}
@@ -153,9 +160,14 @@
 
 % ---- Data and Code Availability ----
 \section{Data and Code Availability}
-All code, trained model checkpoints, the MechSplit split artifact, and
-ForgeAS features are available at
+Source code, the MechSplit split artifact, and the analysis and evaluation
+scripts that reproduce every table in this paper are available at
 \url{https://github.com/HySonLab/EnzymeML}.
+Trained model checkpoints and the precomputed ForgeAS catalytic-probability
+features are too large to distribute with the source and are deposited
+separately at Zenodo (\TODO{insert deposition DOI before submission});
+\texttt{scripts/download\_data.sh} retrieves them and verifies each archive
+against its published SHA-256 checksum before extracting.
 Raw data sources include M-CSA v5.0 (\url{https://www.ebi.ac.uk/thornton-srv/m-csa/}),
 UniProt (\url{https://www.uniprot.org/}), AlphaFill
 (\url{https://alphafill.eu/}), and AlphaFold DB
@@ -182,7 +194,11 @@ code publicly available. Computational resources were provided by the
 HySonLab cluster.
 
 \section*{Funding}
-This work was supported by [funding information to be added].
+This research received no specific grant from any funding agency in the
+public, commercial, or not-for-profit sectors.
+
+\section*{Competing Interests}
+The authors declare no competing interests.
 
 % ---- References ----
 % \balance  % two-col only
