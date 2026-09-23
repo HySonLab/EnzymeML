@@ -135,7 +135,7 @@
     \textbf{Availability and Implementation:}
     Source code and the MechSplit split artifact are available at
     \url{https://github.com/HySonLab/EnzymeML}; trained checkpoints and the
-    precomputed ForgeAS features are deposited at Zenodo
+    test-set feature caches are deposited at Zenodo
     (\TODO{insert deposition DOI before submission}).
 
     \textbf{Contact:} \texttt{sonht@hcmiu.edu.vn}
@@ -163,11 +163,18 @@ mechanism-based evaluation; catalytic-site prediction; multimodal fusion
 Source code, the MechSplit split artifact, and the analysis and evaluation
 scripts that reproduce every table in this paper are available at
 \url{https://github.com/HySonLab/EnzymeML}.
-Trained model checkpoints and the precomputed ForgeAS catalytic-probability
-features are too large to distribute with the source and are deposited
-separately at Zenodo (\TODO{insert deposition DOI before submission});
+Trained model checkpoints and the precomputed per-protein features are too
+large to distribute with the source and are deposited separately at Zenodo
+(\TODO{insert deposition DOI before submission});
 \texttt{scripts/download\_data.sh} retrieves them and verifies each archive
-against its published SHA-256 checksum before extracting.
+against its published SHA-256 checksum before extracting. The deposit
+contains what is needed to reproduce the reported evaluation: the processed
+dataset files, ESM-2 and ForgeAS tensors for the 6{,}799 held-out test
+proteins, every trained checkpoint including the two leakage controls, and
+the GraphEC auxiliary inputs. Training-set feature caches are not deposited;
+they are regenerated from the deposited ForgeAS checkpoint with the shipped
+extraction script, subject to the unseeded-extraction caveat noted in
+Methods.
 Raw data sources include M-CSA v5.0 (\url{https://www.ebi.ac.uk/thornton-srv/m-csa/}),
 UniProt (\url{https://www.uniprot.org/}), AlphaFill
 (\url{https://alphafill.eu/}), and AlphaFold DB
