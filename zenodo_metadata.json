@@ -1,0 +1,26 @@
+{
+  "title": "EnzymeForge / MechSplit: processed data, features and checkpoints for mechanism-grounded enzyme function prediction",
+  "license": "cc-by-4.0",
+  "creators": [
+    {
+      "name": "Le, Han Hoang Ngoc",
+      "affiliation": "HySonLab"
+    },
+    {
+      "name": "Nguyen, Hieu Van",
+      "affiliation": "HySonLab"
+    },
+    {
+      "name": "Hy Truong, Son",
+      "affiliation": "HySonLab"
+    }
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/HySonLab/EnzymeML",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ],
+  "description": "<p>Tier-1 archival data for EnzymeForge, a mechanism-grounded evaluation and active-site-aware multimodal model for Enzyme Commission (EC) number prediction, and for the MechSplit benchmark.</p><p><strong>Contents.</strong></p><ul><li><code>enzymeforge_processed.tar.zst</code> &mdash; processed record, split and EC-mapping pickles.</li><li><code>enzymeforge_checkpoints.tar.zst</code> &mdash; trained model checkpoints for every ablation row, plus the ForgeAS active-site predictor checkpoint.</li><li><code>enzymeforge_eval_features.tar.zst</code> &mdash; ESM-2 650M per-residue embeddings and ForgeAS active-site features for the 6,799 held-out test proteins (the union of the 541-protein standard split and the 6,309-protein MechSplit test set, which share 51 proteins), plus the ProtTrans normalization bounds.</li><li><code>enzymeforge_graphec_aux.tar.zst</code> &mdash; predicted structures and DSSP assignments used by the GraphEC baseline.</li></ul><p><strong>Scope.</strong> These archives reproduce every quantitative result in the paper from the committed checkpoints. Training from scratch additionally requires per-residue embeddings for the ~74,000 training proteins (~138 GiB); those are a deterministic forward pass of the public ESM-2 650M checkpoint over sequences distributed with the code, and are mirrored separately rather than archived here. The ForgeAS feature cache, by contrast, is archived because it is not regenerable: its 20-pass Monte-Carlo-dropout extraction was not seeded.</p><p><strong>Note on the ForgeAS features.</strong> Column 0 of each [L, 130] feature tensor holds a raw MC-dropout mean sigmoid score, not a calibrated probability (<code>calibrator_fitted: false</code> in the extraction manifest). Columns 1 and 2:130 hold the MC-dropout standard deviation and a unit-norm 128-dimensional active-site embedding.</p><p>Verify downloads against the included <code>SHA256SUMS</code>.</p>"
+}
