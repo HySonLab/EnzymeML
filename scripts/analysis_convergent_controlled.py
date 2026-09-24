@@ -9,7 +9,7 @@ similarity >0.98. Its ``pairwise_sequence_identity`` was not an alignment -- it
 zipped two unaligned sequences position-by-position from index 0, so a single
 indel collapses any pair to the ~5% random-coincidence rate. Realigned, all five
 pairs are ordinary homologs (``--exemplars`` below reproduces this). That claim
-is withdrawn in Supplementary Section S12.
+is withdrawn in Supplementary Section S14.
 
 This script replaces it with the controlled version the original lacked:
 
@@ -36,7 +36,7 @@ whatever signal the embedding holds.
 
 Usage:
     python scripts/analysis_convergent_controlled.py              # full screen
-    python scripts/analysis_convergent_controlled.py --exemplars  # Table S12
+    python scripts/analysis_convergent_controlled.py --exemplars  # Table S10
 """
 from __future__ import annotations
 
@@ -368,7 +368,7 @@ def resummarise(pooling: str, rng: random.Random) -> int:
 
 
 def run_exemplars() -> int:
-    """Realign the five withdrawn pairs (Supplementary Table S12)."""
+    """Realign the five withdrawn pairs (Supplementary Table S10)."""
     recs = pickle.load(open(RECORDS, "rb"))
     seqs = {r["entry"]: r.get("sequence") for r in recs}
     ecs = {r["entry"]: r.get("ec") for r in recs}
@@ -395,7 +395,7 @@ def run_exemplars() -> int:
     (OUT / "withdrawn_pairs_realigned.json").write_text(json.dumps(
         {"method": "Smith-Waterman local, BLOSUM62, gap open -11 extend -1. "
                    "identity_aligned = identical/aligned columns (MMseqs2 "
-                   "fident convention, quoted in Table S12); "
+                   "fident convention, quoted in Table S10); "
                    "identity_over_shorter = identical columns / shorter "
                    "sequence length",
          "pairs": rows}, indent=2))
@@ -406,7 +406,7 @@ def run_exemplars() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--exemplars", action="store_true",
-                    help="only realign the five withdrawn pairs (Table S12)")
+                    help="only realign the five withdrawn pairs (Table S10)")
     ap.add_argument("--pooling", default="mean", choices=["mean", "catalytic"])
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--from-pairs", action="store_true",

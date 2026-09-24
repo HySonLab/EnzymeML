@@ -109,7 +109,7 @@ def correct_vector(split: str, row: str, seed: int, level: str) -> np.ndarray | 
 
     if row == "graphec":
         # Standard split only: the MechSplit retrain covered 2.3% of the data
-        # and is not a usable comparison (see Supplementary S11).
+        # and is not a usable comparison (see Supplementary S13).
         #
         # Use the label-diffused predictions at lambda=1, GraphEC's complete
         # pipeline at its most favourable setting. Testing against the

@@ -4,7 +4,7 @@
 Why this exists
 ---------------
 The script that built ``data/enzymeforge/processed/mechsplit.pkl`` is not in
-this repository, and its absence is disclosed in Supplementary Section S2.
+this repository, and its absence is disclosed in Supplementary Section S1.
 ``scripts/build_mechsplit_v2.py`` is a *different* split (per-EC 70/30 with
 deliberate L4 overlap) and it consumes ``mechsplit.pkl`` as input, so it cannot
 regenerate it.
