@@ -20,6 +20,7 @@
 \usepackage{booktabs}
 \usepackage{amsmath,amssymb}
 \usepackage{xcolor}
+\usepackage{xurl}                            % \path{} breaks long file paths at any character
 \usepackage{hyperref}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage{xr}                              % cross-references into supplementary
@@ -81,6 +82,7 @@
 
 \date{}
 
+\setlength{\emergencystretch}{2em}           % let TeX loosen lines instead of overrunning the margin
 \begin{document}
 
 \maketitle
@@ -166,7 +168,7 @@ scripts that reproduce every table in this paper are available at
 Trained model checkpoints and the precomputed per-protein features are too
 large to distribute with the source and are deposited separately at Zenodo
 (\TODO{insert deposition DOI before submission});
-\texttt{scripts/download\_data.sh} retrieves them and verifies each archive
+\path{scripts/download_data.sh} retrieves them and verifies each archive
 against its published SHA-256 checksum before extracting. The deposit
 contains what is needed to reproduce the reported evaluation: the processed
 dataset files, ESM-2 and ForgeAS tensors for the 6{,}799 held-out test
@@ -181,7 +183,7 @@ UniProt (\url{https://www.uniprot.org/}), AlphaFill
 (\url{https://alphafold.ebi.ac.uk/}).
 The MechSplit partition is distributed as a data artifact rather than a build
 recipe: the script that generated it was not preserved, so it cannot be rebuilt
-from source. \texttt{scripts/validate\_mechsplit\_artifact.py} re-derives the
+from source. \path{scripts/validate_mechsplit_artifact.py} re-derives the
 partition sizes, the M-CSA entry bookkeeping, the absence of accession overlap
 and the EC-overlap statistics directly from the shipped file
 (Supplementary Section~\ref{sec:supp_mechsplit}).

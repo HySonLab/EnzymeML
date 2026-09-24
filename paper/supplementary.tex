@@ -17,6 +17,7 @@
 \usepackage{booktabs}
 \usepackage{amsmath,amssymb}
 \usepackage{xcolor}
+\usepackage{xurl}                            % \path{} breaks long file paths at any character
 \usepackage{hyperref}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage{caption}
@@ -37,6 +38,7 @@
 \author{Han Le Hoang Ngoc, Hieu Nguyen Van, Son Hy Truong}
 \date{}
 
+\setlength{\emergencystretch}{2em}           % let TeX loosen lines instead of overrunning the margin
 \begin{document}
 \maketitle
 
@@ -47,7 +49,7 @@
 
 MechSplit is constructed from 1{,}003 M-CSA (version 5.0) mechanism entries
 covering 874 unique EC classes. The shipped mapping artifact
-(\texttt{data/processed/mechsplit/mcsa\_entries.json}) records per entry an
+(\path{data/processed/mechsplit/mcsa_entries.json}) records per entry an
 M-CSA identifier, EC number, enzyme name, PDB and UniProt accessions, and the
 catalytic-residue list; it carries neither reaction intermediates nor catalytic
 steps, so those play no part in the partition. We expanded these mechanism
@@ -74,15 +76,15 @@ M-CSA-entry-disjoint and largely EC-disjoint partition, not as a partition by
 mechanistic similarity.
 
 \textbf{Reproducibility of the split itself.} We distribute the split as a
-data artifact (\texttt{data/enzymeforge/processed/mechsplit.pkl}) rather than as
+data artifact (\path{data/enzymeforge/processed/mechsplit.pkl}) rather than as
 a build recipe: the script that originally produced it is not preserved in the
-repository, and \texttt{scripts/build\_mechsplit\_v2.py} is a different split
+repository, and \path{scripts/build_mechsplit_v2.py} is a different split
 (per-EC 70/30 with deliberate L4 overlap) that consumes \texttt{mechsplit.pkl}
 as input rather than regenerating it. The partition therefore cannot be rebuilt
 from source, which we state plainly because the artifact is the object of
 record for every MechSplit number in this paper. What can be checked is that
 the artifact has the properties the benchmark's claims rest on:
-\texttt{scripts/validate\_mechsplit\_artifact.py} re-derives the partition
+\path{scripts/validate_mechsplit_artifact.py} re-derives the partition
 sizes, the M-CSA entry bookkeeping, the absence of accession overlap, and the
 EC-overlap statistics quoted below directly from the shipped file. Those
 statistics are multi-label: counting only each protein's primary EC would
@@ -107,7 +109,7 @@ the main text's pretraining paragraph, and the 2{,}412 difference (8.5\%) is
 removed by that homology filter at ID-list construction, \emph{not} dropped at
 load time for missing features --- every reported MechSplit run logs 100\%
 record survival on the 25{,}923. Note that
-\texttt{enzymeforge\_v2/ablation/make\_ids.py} writes the unfiltered 28{,}335
+\path{enzymeforge_v2/ablation/make_ids.py} writes the unfiltered 28{,}335
 and so does not reproduce the shipped list. Those 25{,}923 are then split 90/10 into 23{,}331 training and 2{,}592
 validation proteins, which is the configuration every reported MechSplit run
 was trained under (\texttt{num\_train\_records} in each \texttt{metrics.json}).
@@ -139,7 +141,7 @@ the 63 EC classes that appear in both the standard and MechSplit per-class files
 the F1 drop correlates \emph{positively} and significantly with training class
 frequency ($\rho = +0.46$, $p = 2\times10^{-4}$ against the standard training
 partition; $\rho = +0.23$, $p = 0.07$ against the MechSplit training partition;
-\texttt{reports/frequency\_control/summary.json}). We also note that the
+\path{reports/frequency_control/summary.json}). We also note that the
 reported $p = 0.18$ at $|\rho| = 0.12$ implies roughly 125 classes, and no class
 set derivable from the shipped artifacts has that size.
 
@@ -199,7 +201,7 @@ those results accordingly.
 
 The cofactor descriptor is computed \emph{per residue}, not per protein, and is
 21-dimensional: one continuous proximity value followed by a 20-way one-hot
-type indicator (\texttt{enzymeforge/data/cofactor\_extractor.py}). It is not a
+type indicator (\path{enzymeforge/data/cofactor_extractor.py}). It is not a
 one-hot vector over 21 classes.
 
 For each residue we take the Euclidean distance from its C$\alpha$ atom to the
@@ -311,7 +313,7 @@ Key hyperparameters and their provenance:
 
 Per-EC-L1 F1 scores across ablation rows are visualised as a heatmap in
 Fig.~\ref{fig:supp_heatmap}. Per-class and per-L1/L2 aggregate metrics for both evaluations are available in
-the code repository at \texttt{reports/per\_ec\_breakdown/} as CSV and JSON;
+the code repository at \path{reports/per_ec_breakdown/} as CSV and JSON;
 the rendered heatmap is at L1 only, and per-class coverage is 8 ablation rows on
 MechSplit against 2 on the standard split.
 
@@ -327,7 +329,7 @@ all 22 AR runs. The non-AR rows are \emph{not} uniform: of the 18 non-AR runs,
 six standard-split seed-43 and seed-44 runs --- and one, the MechSplit
 seed-42 concat baseline, at 60 (patience 5). Every configured ceiling and the
 last epoch each run actually reached are tabulated in
-\texttt{reports/epoch\_budget/}. Validation loss
+\path{reports/epoch_budget/}. Validation loss
 plateaus are consistent across runs, confirming training stability. Training and validation curves
 are available in the code repository.
 
@@ -362,8 +364,8 @@ against $+$G's 30; it is matched at 30/5 for seeds~43 and~44.
 We searched every test protein against its own split's training set with
 MMseqs2 (release 18.8cc5c, sensitivity 7.5, $E \le 10^{-3}$, self-hits
 excluded) and recorded the identity of each test protein's best hit
-(\texttt{scripts/analysis\_split\_homology.py},
-\texttt{reports/split\_homology/}). We report two coverage regimes, because a
+(\path{scripts/analysis_split_homology.py},
+\path{reports/split_homology/}). We report two coverage regimes, because a
 best-hit identity quoted without a coverage floor says little about whether a
 usable homolog existed at training time: \emph{full-length}, requiring the
 alignment to cover ${\geq}80\%$ of both sequences, and \emph{local}, accepting
@@ -422,14 +424,14 @@ carry AlphaFold models and 280 carry a non-zero AlphaFill cofactor descriptor.
 Of the 149 Price proteins, \emph{none} carries either: all 149 are ESMFold
 predictions with an identically-zero cofactor block. Structure provenance is
 re-derived per protein in
-\texttt{reports/graphec\_provenance/summary.json} by intersecting each subset
-with \texttt{data/generated/esmfold\_pdbs/}. A quarter of the test set
+\path{reports/graphec_provenance/summary.json} by intersecting each subset
+with \path{data/generated/esmfold_pdbs/}. A quarter of the test set
 therefore exercises two of the four modalities in a degraded state, and
 main-text Table~1 averages over both regimes. Table~\ref{tab:supp_provenance}
 separates them, rescoring the saved per-protein predictions with the same
 metric implementation used in the main text
-(\texttt{scripts/analysis\_test\_subset\_sensitivity.py} $\rightarrow$
-\texttt{reports/test\_subset\_sensitivity/}).
+(\path{scripts/analysis_test_subset_sensitivity.py} $\rightarrow$
+\path{reports/test_subset_sensitivity/}).
 
 \begin{table}[!ht]
   \centering
@@ -439,7 +441,7 @@ metric implementation used in the main text
   main-text Table~1. Only the two subsets are shown; their $n$-weighted mean
   reproduces main-text Table~1's pooled 541-protein row exactly, and the pooled
   values themselves are in
-  \texttt{reports/test\_subset\_sensitivity/summary.json}.}
+  \path{reports/test_subset_sensitivity/summary.json}.}
   \label{tab:supp_provenance}
   \footnotesize
   \setlength{\tabcolsep}{3.5pt}
@@ -505,7 +507,7 @@ what that is worth we re-ran the choice under a selection/test protocol: pick th
 configuration using only a random 2{,}000-protein subset of the 6{,}309 test
 proteins, then report it on the held-out 4{,}309. This needs no retraining --- the
 per-protein predictions are saved under
-\texttt{reports/ground\_truth/mechsplit/} --- and it was repeated over ten random
+\path{reports/ground_truth/mechsplit/} --- and it was repeated over ten random
 splits.
 
 \texttt{AR}\,$+$\,\texttt{FA(sc)} with concat fusion was selected in
@@ -514,7 +516,7 @@ retrained CLEAN was $+6.8$\,pp on average, ranging $+6.6$ to $+7.1$. The naive
 best-on-full-test margin is $+7.0$\,pp, so the selection is worth about
 0.2\,pp. We therefore report the full-test number and treat the selection as a
 bounded rather than an unquantified concern
-(\texttt{reports/selection\_split/mechsplit\_selection\_protocol.json}).
+(\path{reports/selection_split/mechsplit_selection_protocol.json}).
 
 The margin is also not an artefact of one configuration, though it is not a
 property of the AR head alone either. All four AR-bearing rows now have 3-seed
@@ -652,9 +654,9 @@ comparison \emph{consistent} only when all three seeds agree in sign and reach
 significance; a 2-of-3 result is reported as inconsistent, not as a win.
 CLEAN's per-protein predictions were recovered from its saved inference output
 and verified to reproduce its published aggregate metrics exactly before use
-(\texttt{scripts/extract\_clean\_predictions.py},
-\texttt{scripts/significance\_tests.py},
-\texttt{reports/significance/mcnemar.json}).
+(\path{scripts/extract_clean_predictions.py},
+\path{scripts/significance_tests.py},
+\path{reports/significance/mcnemar.json}).
 
 \begin{table}[!ht]
   \centering
@@ -663,7 +665,7 @@ and verified to reproduce its published aggregate metrics exactly before use
   worst (largest) Holm-corrected $p$ among the three. Bold marks the
   comparisons where all three seeds are positive and significant at
   $\alpha = 0.05$; a representative selection of rows is shown, with the full
-  set in \texttt{reports/significance/mcnemar.json}.}
+  set in \path{reports/significance/mcnemar.json}.}
   \label{tab:supp_significance}
   \footnotesize
   \begin{tabular}{lllcr}
@@ -769,14 +771,14 @@ altogether, 0.645 for the 197 seen one to four times, 0.907 for the 216 seen
 five to nineteen times, and 0.944 for the 107 seen at least twenty times
 (exact-match accuracy 0.000, 0.102, 0.468 and 0.720 respectively; all at
 $\lambda = 1$, matching the rest of this section, from
-\texttt{reports/graphec\_baseline/support\_stratification.json}). Diffusion
+\path{reports/graphec_baseline/support_stratification.json}). Diffusion
 lifts every bucket that has any training support at all but leaves the
 absent-EC bucket unchanged at 0.524, which is the coverage limit this
 paragraph describes. Two
 fifths of the test set therefore falls in classes GraphEC saw at most four
 times. No test protein appears in its training file --- the intersection of GraphEC's
 74{,}487 training accessions with our 541 standard test proteins is empty
-(\texttt{reports/graphec\_provenance/summary.json}) --- so this is coverage,
+(\path{reports/graphec_provenance/summary.json}) --- so this is coverage,
 not leakage. A discriminative 5{,}106-way classifier cannot learn a class
 from one or two examples, whereas CLEAN's contrastive retrieval degrades
 gracefully in that regime --- one plausible contributor to CLEAN's
@@ -800,8 +802,8 @@ GraphEC without it, so it understates GraphEC further. Accuracy and
 acc$_{\text{L1}}$ are convention-free and directly comparable; the macro~F1
 values in this paragraph come from the earlier evaluation harness and are
 not on the same footing as Table~1. Per-row results are in
-\texttt{reports/fair\_comparison\_sweep/} (reduced training set) and
-\texttt{reports/fair\_comparison/fair\_comparison\_standard.json} (full
+\path{reports/fair_comparison_sweep/} (reduced training set) and
+\path{reports/fair_comparison/fair_comparison_standard.json} (full
 training set).
 
 \textbf{NEW-392 subset (matching GraphEC paper's test set).}
@@ -855,11 +857,11 @@ An earlier version of this section attributed the gap to \emph{label
 diffusion}, GraphEC's final inference stage, which propagates EC labels from
 training homologs. Our evaluation had omitted it, stopping at the network's
 sigmoid output --- the same line as GraphEC's own
-\texttt{EC\_number/utils.py}, which then calls \texttt{LabelDiffusion}. That
+\path{EC_number/utils.py}, which then calls \texttt{LabelDiffusion}. That
 omission was a genuine asymmetry, because CLEAN was being run through
 \texttt{infer\_maxsep}, its complete native inference including homology
 retrieval. We have since run GraphEC's diffusion on its saved predictions
-(\texttt{scripts/run\_graphec\_label\_diffusion.py}; $\lambda = 0$ reproduces
+(\path{scripts/run_graphec_label_diffusion.py}; $\lambda = 0$ reproduces
 the undiffused scores exactly, confirming the wiring), and all GraphEC numbers
 in this paper now use it at $\lambda = 1$, the setting most favourable to
 GraphEC. On the 541-protein standard split this raises GraphEC from
@@ -874,7 +876,7 @@ report --- per-protein precision and recall over predicted label sets, averaged
 across proteins, in the CAFA $F_{\max}$ form where precision is averaged over
 proteins carrying at least one prediction --- we obtain
 F1\,=\,0.481 (precision 0.422, recall 0.561) at a score threshold of 0.281
-(\texttt{reports/graphec\_provenance/new392\_protein\_centric\_diffused.json}).
+(\path{reports/graphec_provenance/new392_protein_centric_diffused.json}).
 Our 0.481 therefore sits about 11\,pp below the published 0.591 rather than
 the ${\sim}$36\,pp an earlier version of this section reported, which compared
 against a mis-transcribed F1 of 0.841. On the same predictions, diffusion is
@@ -901,7 +903,7 @@ does not rest on argument alone. That attempt did not yield a usable model. In
 the run reported here, GraphEC's structural features (ESMFold structures +
 DSSP secondary structure) were generated for only 795 of 34{,}644 proteins
 (2.3\%): 627 of 28{,}335 training proteins and 168 of 6{,}309 test proteins
-(\texttt{reports/graphec\_featuregen\_mechsplit.log}). The resulting model is
+(\path{reports/graphec_featuregen_mechsplit.log}). The resulting model is
 therefore undertrained on 2.2\% of the available training data \emph{and}
 evaluated on 2.7\% of the test partition; neither number below should be read
 as GraphEC's capability on MechSplit.
@@ -945,7 +947,7 @@ construction.
   (coverage 0.99--1.09). Reproduced by
   \texttt{scripts/analysis\_convergent\_controlled.py -{}-exemplars}
   $\rightarrow$
-  \texttt{reports/convergent\_controlled/withdrawn\_pairs\_realigned.json}.}
+  \path{reports/convergent_controlled/withdrawn_pairs_realigned.json}.}
   \label{tab:supp_convergent}
   \begin{tabular}{lllccc}
     \toprule
@@ -991,8 +993,8 @@ substantive version of what the withdrawn analysis was reaching for. It is
 still far from a usable retrieval criterion: at the $>$0.98 cosine threshold
 that analysis used, 29\% of pairs from \emph{different} EC~L1 classes also
 qualify, so the threshold carries little information on its own. Reproduced by
-\texttt{scripts/analysis\_convergent\_controlled.py} $\rightarrow$
-\texttt{reports/convergent\_controlled/summary.json}.
+\path{scripts/analysis_convergent_controlled.py} $\rightarrow$
+\path{reports/convergent_controlled/summary.json}.
 
 % =====================================================================
 \section{Attention pooling does not preferentially weight catalytic residues}
@@ -1039,8 +1041,8 @@ the convergent c-type/g-type pair an earlier version described
 (Section~\ref{sec:supp_convergent}), so they could not have supported a
 cross-fold transfer claim either.
 
-Reproduced by \texttt{scripts/analysis\_attention.py} $\rightarrow$
-\texttt{reports/attention\_standard\_gated/multiseed\_summary.json}.
+Reproduced by \path{scripts/analysis_attention.py} $\rightarrow$
+\path{reports/attention_standard_gated/multiseed_summary.json}.
 
 % =====================================================================
 \section{Per-EC-L1 heatmap}
@@ -1088,7 +1090,7 @@ $+$3\,pp macro-F1 improvement for that change; we withdraw the figure, because n
 with/without-LayerNorm ablation was preserved and the released sweep exposes no
 flag that would reproduce one. Measured
 per-branch magnitudes over 200 sampled proteins are in
-\texttt{reports/magnitude\_ratio/}.
+\path{reports/magnitude_ratio/}.
 
 \textbf{Modality dropout on the active-site branch ($p{=}0.15$).}
 During training we randomly zero the ForgeAS active-site branch per sample
@@ -1108,7 +1110,7 @@ AR head on, acc$_{\text{L1}}$ 0.484 versus 0.467 ($+$1.6\,pp); with it off,
 (50/8 and 30/5 respectively). Comparing 0.484 against 0.394 across the two
 settings, as an earlier version of this section did, bundles the scalar-versus-full
 contrast with the AR head's own $+$5.8\,pp and overstates it two- to
-five-fold (\texttt{reports/scalar\_vs\_full\_forgeas/}). We attribute the
+five-fold (\path{reports/scalar_vs_full_forgeas/}). We attribute the
 remaining effect to the 128-d
 active-site embeddings overfitting to training EC classes: they
 cluster same-EC proteins tightly, but when test ECs are absent from
