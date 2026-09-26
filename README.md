@@ -13,7 +13,10 @@ learned **gated fusion** layer.
    EC classes are entirely unseen in training and only 37 recur (5.9% of test proteins). It
    exposes a large drop in CLEAN's L1 accuracy relative to the standard split.
 2. **Cofactor-aware encoding** — AlphaFill-derived per-residue cofactor descriptors as an
-   explicit modality.
+   explicit modality. *Not yet isolated:* every reported configuration has this stream
+   enabled, so no result here attributes anything to it. The controlled pair is defined as
+   rows `ar_scalar_forgeas_nocofactor` / `gated_ar_forgeas_nocofactor` in
+   `enzymeforge_v2/ablation/rows.py`; both ship disabled and have not been run.
 3. **ForgeAS active-site predictor** — a fourth modality combining a frozen ESM-2 650M, a
    geometric GNN and EC-contrastive pretraining to produce per-residue catalytic features.
 4. **BridgeNetQuad gated fusion** — a 4-way softmax gate that learns per-sample, per-residue

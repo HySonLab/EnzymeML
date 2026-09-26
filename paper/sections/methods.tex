@@ -331,8 +331,9 @@ we document them in Supplementary Section~\ref{sec:supp_lessons} for
 reproducibility, including why LayerNorm before fusion is essential
 (ESM-2 residue vectors carry ${\sim}$10$\times$ the norm of the ForgeAS
 embedding branch and ${\sim}$184$\times$ that of its scalars), why scalar ForgeAS
-outperforms full embeddings on MechSplit (the 128-d active-site embeddings
-overfit to training classes), and why mixed-precision training must be
+leads full embeddings on MechSplit in both budget-matched pairs, by margins
+within seed noise (the 128-d active-site embeddings appear to overfit to
+training classes), and why mixed-precision training must be
 avoided with focal loss on $>$1{,}000 classes.
 
 % =====================================================================

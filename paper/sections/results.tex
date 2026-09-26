@@ -135,7 +135,8 @@ beyond binary catalytic residue classification, which we confirm in the
 ablation analysis below.
 
 % =====================================================================
-\subsection{EnzymeForge outperforms baselines on both benchmarks}
+\subsection{EnzymeForge matches CLEAN in distribution and leads it on
+MechSplit}
 \label{sec:main_results}
 % =====================================================================
 
@@ -160,7 +161,8 @@ reference point rather than a controlled comparison.
 
 \paragraph{Standard split (541 test proteins, 5{,}106 EC classes).}
 Table~\ref{tab:standard} compares all methods on the same 541 test
-proteins. The full model (EF\,+\,G\,+\,AR\,+\,FA) reaches the best accuracy
+proteins. The full model (EF\,+\,G\,+\,AR\,+\,FA) reaches the highest accuracy
+in the table
 (0.511, $+$2.1\,pp over CLEAN) and the strongest hierarchy: the AR head lifts
 acc$_{\text{L1}}$ to 0.965 and f1$_{\text{L1}}$ to 0.969, and combined with
 ForgeAS yields the best acc$_{\text{L1}}$ (0.972) and f1$_{\text{L1}}$ (0.974),
@@ -343,11 +345,22 @@ row pairs on MechSplit where exactly one factor varies
 (Table~\ref{tab:ablation}, Fig.~\ref{fig:waterfall}); all deltas are
 computed from 3-seed mean accuracies.
 
-The autoregressive (AR) head is the dominant contributor, providing the
-largest gains at both L1 ($+$5.8\,pp) and L2 ($+$6.6\,pp) by enabling
-hierarchical prediction. Gated fusion adds broad, complementary gains
-($+$4.2\,pp at L1, $+$3.9\,pp at L2), and ForgeAS scalar features give a
-further L1 boost ($+$2.8\,pp) on top of the AR head.
+Ranked by their effect on MechSplit acc$_{\text{L1}}$, the four factors order
+as follows: the autoregressive (AR) head first ($+$5.8\,pp), gated fusion
+second ($+$4.2\,pp), the ForgeAS scalar channel on top of the AR head third
+($+$2.8\,pp), and the full 130-d ForgeAS feature under gated fusion last and
+negative ($-$2.5\,pp). Expressed against the seed noise of the two rows being
+differenced --- the pooled standard deviation
+$\sqrt{(s_1^2 + s_2^2)/2}$ over their 3-seed standard deviations, the same
+scale used in the Discussion --- those four deltas are 2.6, 1.5, 1.1 and
+$-$0.9 pooled SD. Only the AR head clears two pooled SD, and only it does so
+at L2 as well (3.1); the remaining three factors are ordered consistently
+across seeds but individually within noise. The AR head's lead is also the
+one delta that is not budget-matched: the AR rows train under a 50-epoch
+ceiling and the flat baseline under 30--60 (Table~\ref{tab:ablation}
+caption), so $+$5.8\,pp bounds the head's contribution from above rather than
+measuring it. The ordering is therefore the defensible claim here, not the
+individual magnitudes.
 
 Averaged over three seeds, full ForgeAS features under gated fusion are
 approximately neutral on hierarchical accuracy ($-$2.5\,pp at L1,

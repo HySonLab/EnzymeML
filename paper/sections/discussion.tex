@@ -12,8 +12,17 @@ recovery to the autoregressive EC head, which is the dominant contributor
 ($+$5.8\,pp at L1, largest gains at both L1 and L2); adding
 scalar ForgeAS features on top gives a further L1 improvement ($+$2.8\,pp),
 together yielding the best MechSplit acc$_{\text{L1}}$ (0.481, 3-seed mean, with
-concat fusion). The cofactor stream is part of the baseline architecture but
-was not isolated in our ablations. Gated fusion helps independently on both
+concat fusion). The full 130-d ForgeAS embedding adds nothing on top of those
+scalars and is slightly negative ($-$2.5\,pp at L1 under gated fusion), so the
+component ordering on MechSplit acc$_{\text{L1}}$ is: AR head, gated fusion,
+ForgeAS scalar channel, full ForgeAS embedding
+(Section~\ref{sec:ablation}). Only the first of the four clears two pooled
+standard deviations of seed noise, and its pair is not budget-matched, so we
+present the ordering rather than the individual magnitudes as the result.
+The cofactor stream is the one contribution we claim that this ordering does
+not cover: it is enabled in every row of Table~\ref{tab:ablation}, the
+baseline included, so no pair in the table isolates it (limitation~(v)).
+Gated fusion helps independently on both
 splits: relative to the no-ForgeAS baseline it adds $+$4.2\,pp
 acc$_{\text{L1}}$ and $+$3.9\,pp acc$_{\text{L2}}$ on MechSplit
 (Table~\ref{tab:ablation}) and $+$3.5\,pp accuracy, $+$3.0\,pp
@@ -81,6 +90,29 @@ ${\sim}$12 hours on a single GPU (10 epochs; the shipped training log spans
 measured under controlled conditions and we do not quote a figure for it.
 While modest by foundation-model standards, this may limit adoption in
 resource-constrained settings.
+(v)~The cofactor stream is not isolated by any experiment we report. We
+present AlphaFill-derived cofactor descriptors as an explicit input modality,
+but every configuration in Tables~\ref{tab:standard}--\ref{tab:ablation}
+carries that stream, so none of our deltas attributes anything to it; the
+per-EC result that the largest F1 values fall on cofactor-dependent classes
+(Section~\ref{sec:per_ec}) is consistent with a contribution but does not
+measure one. The controlled experiment is a matched pair that holds the
+best-performing configuration on each split fixed and flips only
+\texttt{use\_cofactor}: rows \texttt{ar\_scalar\_forgeas\_nocofactor} against
+\texttt{ar\_scalar\_forgeas} on MechSplit, and
+\texttt{gated\_ar\_forgeas\_nocofactor} against \texttt{gated\_ar\_forgeas} on
+the standard split, three seeds each. Both rows are defined in
+\path{enzymeforge_v2/ablation/rows.py} and ship disabled; \emph{neither has
+been run}, and no number in this paper derives from them. Two
+qualifications apply when they are. Disabling the branch removes a
+BridgeNet input rather than blanking one, so the delta confounds cofactor
+information with model capacity; the confound is small but not zero, at
+71{,}680 of 3{,}003{,}372 trainable parameters (2.4\%) for the MechSplit pair,
+and an input-zeroing control would be needed to separate the two. On the
+standard split the delta is additionally hard to
+read, because only 51.8\% of the 541 test proteins carry a cofactor
+descriptor at all, so it should be reported on the NEW-392 and Price-149
+subsets separately as well as pooled.
 
 % --- Paragraph 4: Future directions ---
 Looking ahead, mechanism-aware evaluation could be extended to other
@@ -111,3 +143,9 @@ direct test of this hypothesis; the modest but consistent gains from
 ForgeAS's catalytic-probability features offer preliminary
 support, though the full active-site embedding is approximately neutral
 across seeds (Table~\ref{tab:ablation}).
+We expect MechSplit to outlast the particular architecture reported here.
+The model is one attempt at the problem the benchmark exposes, and on the
+standard split it is not distinguishable from CLEAN; the durable result is
+that a 53.9\,pp drop is available to any EC predictor that has only been
+scored on homology-based splits, and that the split which reveals it is
+released as a reusable artifact.
