@@ -15,9 +15,9 @@ from enzymeforge_v2.ablation.rows import (
 class TestRowsList:
     def test_expected_row_count(self):
         """Baseline design-doc rows + v2/gated/mechcon/EDL/diffusion/GraphEC-GNN/two-phase
-        + sigmoid-gating, GearNet-layer, and leakage-control variants = 37 rows
-        (index 0 through 36)."""
-        assert row_count() == 37
+        + sigmoid-gating, GearNet-layer, leakage-control, and cofactor-ablation
+        variants = 39 rows (index 0 through 38)."""
+        assert row_count() == 39
 
     def test_row_indices_are_sequential(self):
         indices = [r.index for r in ROWS]

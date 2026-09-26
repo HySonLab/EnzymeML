@@ -110,7 +110,7 @@ class AblationRow:
 
 
 # ---------------------------------------------------------------------------
-# The 33 rows (0 through 32)
+# The 39 rows (0 through 38)
 # ---------------------------------------------------------------------------
 
 ROWS: list[AblationRow] = [
@@ -982,6 +982,105 @@ ROWS: list[AblationRow] = [
             "number of pretraining proteins (3,392) but chosen at random from "
             "the NON-EC-overlapping pool (all EC-overlap proteins retained), "
             "isolating the data-quantity effect from genuine EC leakage."
+        ),
+    ),
+
+    # -----------------------------------------------------------------------
+    # Rows 37-38 — controlled cofactor ablation (reviewer request)
+    #
+    # NOT YET RUN. No results file under reports/ exists for either row and
+    # no number from them appears in the paper. `enabled=False` keeps a
+    # default sweep from silently producing half of the pair.
+    #
+    # The paper claims the AlphaFill cofactor stream as a contribution but
+    # never isolates it: every other row with `use_cofactor=False`
+    # (squidly_only, graphec_only, screen_only) also swaps the active-site
+    # features for an external predictor's, so the cofactor branch is
+    # confounded there. These two rows hold the best-performing config on
+    # each split fixed and flip only `use_cofactor`.
+    #
+    # What the delta measures: removing the branch, not blanking its input.
+    # `use_cofactor=False` drops the projection, its LayerNorm and one
+    # BridgeNet branch (model.py num_branches 4 -> 3), so capacity and gate
+    # arity move with the information. Measured at the production width
+    # (embed_dim=256, cofactor_dim=21, num_ec_classes=5106) that is 71,680 of
+    # 3,003,372 trainable parameters for the concat/FA(sc) pair and 71,937 of
+    # 3,037,680 for the gated/FA(full) pair, i.e. 2.4% either way. An
+    # input-only control (feed zeros, keep the branch) would separate the two
+    # but needs a new config flag; AlphaFill already supplies an
+    # identically-zero descriptor for the 149 Price proteins, so the zero
+    # vector is in-distribution for the model.
+    #
+    # Epoch budget: each pair is matched to ITSELF (both arms 50/8), which is
+    # what the delta needs. Do not compare across pairs or against the
+    # published non-AR rows, which ran 30/5 or 60/5 (reports/epoch_budget/).
+    # Report the last epoch each run actually reached so saturation is visible.
+    #
+    # Cost, measured not estimated (2x A100, GPFS, 8 cores): ~43 min/epoch for
+    # a clean single run, so the full 4 configs x 3 seeds is ~130 h. The
+    # bottleneck is opening ~66,735 individual .pt files per epoch, not
+    # compute (GPU utilisation was 14%); packing each split's embeddings into
+    # a few large shards is a one-off preprocessing job that all runs reuse
+    # and that the model sees as byte-identical tensors.
+    # -----------------------------------------------------------------------
+    AblationRow(
+        index=37,
+        name="ar_scalar_forgeas_nocofactor",
+        description="Cofactor ablation on the best MechSplit config: row 22 "
+        "with the AlphaFill cofactor branch removed.",
+        v2_config_overrides={
+            "use_cofactor": False,
+            "use_active_site": True,
+            "active_site_dim": 2,
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=False,
+        notes=(
+            "Paired with row 22 (ar_scalar_forgeas), which is identical "
+            "except use_cofactor=True. Run on MechSplit over seeds 42/43/44 "
+            "and report the 3-seed mean acc_L1/L2/L3 delta against row 22, "
+            "with the pooled SD sqrt((s1^2+s2^2)/2) as the noise scale, "
+            "matching how Table 3 deltas are read. Budget-matched by "
+            "construction: same epochs (50) and patience (8) as row 22."
+        ),
+    ),
+    AblationRow(
+        index=38,
+        name="gated_ar_forgeas_nocofactor",
+        description="Cofactor ablation on the best standard-split config: "
+        "row 21 with the AlphaFill cofactor branch removed.",
+        v2_config_overrides={
+            "use_cofactor": False,
+            "use_active_site": True,
+            "bridge_type": "gated",
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=False,
+        notes=(
+            "Paired with row 21 (gated_ar_forgeas), which is identical "
+            "except use_cofactor=True. Run on the standard split over seeds "
+            "42/43/44. This split is where the cofactor delta is hardest to "
+            "read: only 51.8% of the 541 test proteins carry a cofactor "
+            "descriptor and all 149 Price proteins carry none, so report the "
+            "delta on the NEW-392 and Price-149 subsets separately as well "
+            "as pooled. A near-zero pooled delta with a positive NEW-392 "
+            "delta is the expected signature if the branch is doing work."
         ),
     ),
 ]
