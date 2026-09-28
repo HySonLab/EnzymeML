@@ -6,6 +6,8 @@
 #   bash scripts/run_v2_sweep.sh start --split standard  # launch one split only
 #   bash scripts/run_v2_sweep.sh start --split mechsplit --gpu 1
 #   bash scripts/run_v2_sweep.sh start --row ar_baseline --split standard
+#   bash scripts/run_v2_sweep.sh start --row ar_scalar_forgeas_nocofactor \
+#       --split mechsplit --seed 42 --run-disabled --output-dir reports/cofactor_delta_YYYYMMDD
 #   bash scripts/run_v2_sweep.sh status                 # check running sweeps
 #   bash scripts/run_v2_sweep.sh logs                   # tail latest logs
 #   bash scripts/run_v2_sweep.sh logs --split mechsplit  # tail one split's log
@@ -95,6 +97,9 @@ cmd_start() {
             --seed)     seed_flag="--seed $2"; shift 2 ;;
             --output-dir) outdir_override="$2"; shift 2 ;;
             --dry-run)  row_flag="${row_flag} --dry-run"; shift ;;
+            # Rows that ship enabled=False (the cofactor-ablation pair) are
+            # skipped by run_single_row unless this is passed through.
+            --run-disabled) row_flag="${row_flag} --run-disabled"; shift ;;
             *)          die "Unknown start arg: $1" ;;
         esac
     done
