@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Compute the controlled cofactor delta from a cofactor_delta_* run directory.
+
+Pairs each cofactor-ON row against its `_nocofactor` twin, which differ only in
+`use_cofactor` (enzymeforge_v2/ablation/rows.py rows 21/38 and 22/37), and
+reports the per-seed and 3-seed-mean change in hierarchical accuracy.
+
+Conventions match scripts/verify_paper_tables.py and the Table 3 deltas:
+sample standard deviation over seeds, pooled SD = sqrt((s1^2 + s2^2)/2), and
+deltas in percentage points. A run whose metrics.json is absent is reported as
+MISSING and excluded; no value is ever interpolated or estimated.
+
+Usage:
+    python scripts/cofactor_delta.py reports/cofactor_delta_20260927
+    python scripts/cofactor_delta.py <dir> --csv reports/cofactor_delta.csv
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import statistics as st
+import sys
+from pathlib import Path
+
+# split -> (cofactor-ON row, cofactor-OFF row)
+PAIRS = {
+    "mechsplit": ("ar_scalar_forgeas", "ar_scalar_forgeas_nocofactor"),
+    "standard": ("gated_ar_forgeas", "gated_ar_forgeas_nocofactor"),
+}
+SEEDS = (42, 43, 44)
+LEVELS = ("acc_L1", "acc_L2", "acc_L3")
+
+
+def read_metric(root: Path, split: str, seed: int, row: str, key: str) -> float | None:
+    """Return one metric, or None when the run has not produced metrics.json."""
+    p = root / f"{split}_seed{seed}" / row / "metrics.json"
+    if not p.is_file():
+        return None
+    ev = json.loads(p.read_text()).get("eval", {})
+    # run_sweep nests the eval under the split name it was given.
+    block = ev.get(split) or (next(iter(ev.values())) if len(ev) == 1 else None)
+    if not block or key not in block:
+        return None
+    return float(block[key])
+
+
+def collect(root: Path) -> tuple[list[dict], list[str]]:
+    rows: list[dict] = []
+    missing: list[str] = []
+    for split, (on_row, off_row) in PAIRS.items():
+        for key in LEVELS:
+            on_vals, off_vals, per_seed = [], [], {}
+            for seed in SEEDS:
+                on = read_metric(root, split, seed, on_row, key)
+                off = read_metric(root, split, seed, off_row, key)
+                for row_name, val in ((on_row, on), (off_row, off)):
+                    if val is None and key == LEVELS[0]:
+                        missing.append(f"{split}_seed{seed}/{row_name}")
+                if on is None or off is None:
+                    per_seed[seed] = None
+                    continue
+                on_vals.append(on)
+                off_vals.append(off)
+                per_seed[seed] = (on - off) * 100
+            rec = {
+                "split": split, "metric": key,
+                "n_paired_seeds": len(on_vals),
+                "on_mean": None, "off_mean": None,
+                "delta_pp": None, "pooled_sd_pp": None, "delta_over_pooled_sd": None,
+                **{f"delta_seed{s}_pp": per_seed.get(s) for s in SEEDS},
+            }
+            if len(on_vals) == len(SEEDS):
+                on_m, off_m = st.mean(on_vals), st.mean(off_vals)
+                pooled = ((st.stdev(on_vals) ** 2 + st.stdev(off_vals) ** 2) / 2) ** 0.5 * 100
+                delta = (on_m - off_m) * 100
+                rec.update(on_mean=on_m, off_mean=off_m, delta_pp=delta,
+                           pooled_sd_pp=pooled,
+                           delta_over_pooled_sd=(delta / pooled) if pooled > 0 else None)
+            rows.append(rec)
+    return rows, sorted(set(missing))
+
+
+def fmt(v, spec: str) -> str:
+    return "MISSING" if v is None else format(v, spec)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("run_dir", type=Path)
+    ap.add_argument("--csv", type=Path, default=None)
+    args = ap.parse_args(argv)
+
+    if not args.run_dir.is_dir():
+        print(f"run_dir not found: {args.run_dir}", file=sys.stderr)
+        return 2
+
+    rows, missing = collect(args.run_dir)
+
+    hdr = f"{'split':10s} {'metric':7s} {'ON':>7s} {'OFF':>7s} {'delta_pp':>9s} {'pooledSD':>9s} {'d/SD':>6s}  seeds"
+    print(hdr)
+    print("-" * len(hdr))
+    for r in rows:
+        print(f"{r['split']:10s} {r['metric']:7s} "
+              f"{fmt(r['on_mean'], '.4f'):>7s} {fmt(r['off_mean'], '.4f'):>7s} "
+              f"{fmt(r['delta_pp'], '+.2f'):>9s} {fmt(r['pooled_sd_pp'], '.2f'):>9s} "
+              f"{fmt(r['delta_over_pooled_sd'], '+.2f'):>6s}  {r['n_paired_seeds']}/{len(SEEDS)}")
+
+    if missing:
+        print(f"\n{len(missing)} run(s) with no metrics.json:")
+        for m in missing:
+            print(f"  MISSING {m}")
+        print("Deltas above are reported only where all three seeds paired.")
+    else:
+        print("\nall 12 runs present")
+
+    if args.csv:
+        args.csv.parent.mkdir(parents=True, exist_ok=True)
+        with args.csv.open("w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
+            w.writeheader()
+            w.writerows(rows)
+        print(f"wrote {args.csv}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
