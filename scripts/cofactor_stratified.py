@@ -160,11 +160,12 @@ def cmd_score(args) -> int:
     num_classes = ecm["num_classes"]
     ec_tree, ec_level_sizes = build_ec_tree_from_mapping(idx_to_ec)
 
+    ck_name = args.checkpoint_name
     todo = [(row, seed) for seed in SEEDS for row in (on_row, off_row)
-            if (args.run_dir / f"{split}_seed{seed}" / row / "checkpoint.pt").is_file()
+            if (args.run_dir / f"{split}_seed{seed}" / row / ck_name).is_file()
             and (args.force or not (dst / f"{row}_seed{seed}_pred.npz").is_file())]
     have = [(row, seed) for seed in SEEDS for row in (on_row, off_row)
-            if (args.run_dir / f"{split}_seed{seed}" / row / "checkpoint.pt").is_file()]
+            if (args.run_dir / f"{split}_seed{seed}" / row / ck_name).is_file()]
     print(f"{len(have)}/6 checkpoints present, {len(todo)} to score", flush=True)
     if not todo:
         return 0
@@ -184,8 +185,9 @@ def cmd_score(args) -> int:
     print(f"{len(records)} records, {int(mask.sum())} carry a non-zero descriptor "
           f"({100 * mask.mean():.1f}%)", flush=True)
 
+    levels = level_arrays(idx_to_ec, num_classes)
     for row, seed in todo:
-        ckpt = args.run_dir / f"{split}_seed{seed}" / row / "checkpoint.pt"
+        ckpt = args.run_dir / f"{split}_seed{seed}" / row / ck_name
         ck = torch.load(ckpt, map_location="cpu", weights_only=False)
         cfgd = ck["config"]
         fields = V2TrainingConfig.__dataclass_fields__
@@ -242,8 +244,10 @@ def cmd_score(args) -> int:
             blk = json.load(open(logged))["eval"]
             blk = blk.get(split) or next(iter(blk.values()))
             repro = abs(blk["accuracy"] - float((pred == y).mean())) < 1e-6
-        print(f"  {row} seed{seed}: acc={float((pred == y).mean()):.4f} "
-              f"reproduces_logged={repro}", flush=True)
+        hier = " ".join(f"acc_L{lvl}={float((levels[lvl-1][pred] == levels[lvl-1][y]).mean()):.4f}"
+                        for lvl in (1, 2, 3))
+        print(f"  {row} seed{seed} [{ck_name}]: acc={float((pred == y).mean()):.4f} "
+              f"{hier} reproduces_logged={repro}", flush=True)
     return 0
 
 
@@ -419,6 +423,9 @@ def main(argv=None) -> int:
     s.add_argument("--device", default="cuda:0")
     s.add_argument("--batch-size", type=int, default=32)
     s.add_argument("--num-workers", type=int, default=2)
+    s.add_argument("--checkpoint-name", default="checkpoint.pt",
+                   help="'checkpoint.pt' for a completed row; 'checkpoint_resume.pt' "
+                        "to score a run that was killed before it reached eval")
     s.add_argument("--force", action="store_true", help="re-score runs already saved")
     s.set_defaults(fn=cmd_score)
 
