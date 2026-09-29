@@ -514,7 +514,24 @@ def run_single_row(
             total_steps, resolved_config.patience,
         )
         history = []
+        # Carry forward any epochs recorded before a resume. The trainer
+        # checkpoint restores weights and counters but not this log, so a
+        # fresh list here silently drops every pre-resume epoch -- a 19 h
+        # run under a 12 h walltime always resumes, so the file would always
+        # under-report the epoch budget it is read for.
         epoch_history = []
+        _prior_hist = row_output / "epoch_history.json"
+        if start_epoch > 0 and _prior_hist.is_file():
+            try:
+                _prior = json.loads(_prior_hist.read_text())
+            except (json.JSONDecodeError, OSError):
+                _prior = []
+            if isinstance(_prior, list):
+                epoch_history = [e for e in _prior
+                                 if isinstance(e, dict)
+                                 and int(e.get("epoch", 0)) <= start_epoch]
+                logger.info("row %s: carried forward %d pre-resume epoch records",
+                            row.name, len(epoch_history))
         for epoch in range(start_epoch, row_epochs):
             epoch_hist = trainer.train_epoch(
                 train_loader, total_steps=total_steps,
