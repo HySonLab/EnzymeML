@@ -60,6 +60,7 @@ import argparse
 import json
 import logging
 import math
+import os
 import pickle
 import sys
 import time
@@ -532,6 +533,19 @@ def run_single_row(
                                  and int(e.get("epoch", 0)) <= start_epoch]
                 logger.info("row %s: carried forward %d pre-resume epoch records",
                             row.name, len(epoch_history))
+        def _flush_epoch_history() -> None:
+            """Persist epoch_history.json after every epoch, not just at the end.
+
+            A walltime kill is the normal termination path for these runs, so a
+            file written only on row completion never exists when the resume
+            reads it. Written via a temp file and os.replace so a kill mid-write
+            cannot leave a truncated JSON behind.
+            """
+            dst = row_output / "epoch_history.json"
+            tmp = dst.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(epoch_history, indent=2))
+            os.replace(tmp, dst)
+
         for epoch in range(start_epoch, row_epochs):
             epoch_hist = trainer.train_epoch(
                 train_loader, total_steps=total_steps,
@@ -581,6 +595,7 @@ def run_single_row(
                             row.name, epoch + 1, resolved_config.patience,
                         )
                         epoch_history.append(epoch_summary)
+                        _flush_epoch_history()
                         break
                 else:
                     if trainer.check_early_stop(avg, higher_is_better=False):
@@ -589,9 +604,11 @@ def run_single_row(
                             row.name, epoch + 1, resolved_config.patience,
                         )
                         epoch_history.append(epoch_summary)
+                        _flush_epoch_history()
                         break
 
                 epoch_history.append(epoch_summary)
+                _flush_epoch_history()
 
         # Restore best model before evaluation
         trainer.restore_best_model()
