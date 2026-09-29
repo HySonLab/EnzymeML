@@ -10,6 +10,23 @@ sample standard deviation over seeds, pooled SD = sqrt((s1^2 + s2^2)/2), and
 deltas in percentage points. A run whose metrics.json is absent is reported as
 MISSING and excluded; no value is ever interpolated or estimated.
 
+Two noise scales are reported, and they answer different questions:
+
+  * pooled SD  = sqrt((s_on^2 + s_off^2)/2), the Table 3 convention. It treats
+    the two arms as independent samples and therefore carries the full
+    seed-to-seed spread of each arm.
+  * paired SD  = sample SD of the three per-seed differences. This design runs
+    both arms at the SAME seed, so whatever a seed does to both arms (chiefly
+    which epoch early stopping picks) cancels in the difference. When the seed
+    effect is shared, the paired SD is the smaller and the correct scale for
+    this experiment; when it is not, the two agree and nothing is gained.
+
+The paired mean is algebraically identical to `delta_pp` (the mean of the
+differences is the difference of the means), so the point estimate never
+changes -- only the uncertainty attached to it. The paper number stays the
+pooled reading for consistency with Table 3; the paired reading is reported
+alongside it, never instead of it.
+
 Usage:
     python scripts/cofactor_delta.py reports/cofactor_delta_20260927
     python scripts/cofactor_delta.py <dir> --csv reports/cofactor_delta.csv
@@ -68,15 +85,22 @@ def collect(root: Path) -> tuple[list[dict], list[str]]:
                 "n_paired_seeds": len(on_vals),
                 "on_mean": None, "off_mean": None,
                 "delta_pp": None, "pooled_sd_pp": None, "delta_over_pooled_sd": None,
+                "paired_sd_pp": None, "delta_over_paired_sd": None,
                 **{f"delta_seed{s}_pp": per_seed.get(s) for s in SEEDS},
             }
             if len(on_vals) == len(SEEDS):
                 on_m, off_m = st.mean(on_vals), st.mean(off_vals)
                 pooled = ((st.stdev(on_vals) ** 2 + st.stdev(off_vals) ** 2) / 2) ** 0.5 * 100
                 delta = (on_m - off_m) * 100
+                # Paired scale: SD of the per-seed differences. Both arms share
+                # the seed, so a seed effect common to both cancels here.
+                diffs = [(o - f) * 100 for o, f in zip(on_vals, off_vals)]
+                paired = st.stdev(diffs)
                 rec.update(on_mean=on_m, off_mean=off_m, delta_pp=delta,
                            pooled_sd_pp=pooled,
-                           delta_over_pooled_sd=(delta / pooled) if pooled > 0 else None)
+                           delta_over_pooled_sd=(delta / pooled) if pooled > 0 else None,
+                           paired_sd_pp=paired,
+                           delta_over_paired_sd=(delta / paired) if paired > 0 else None)
             rows.append(rec)
     return rows, sorted(set(missing))
 
@@ -102,14 +126,21 @@ def main(argv=None) -> int:
 
     rows, missing = collect(args.run_dir)
 
-    hdr = f"{'split':10s} {'metric':7s} {'ON':>7s} {'OFF':>7s} {'delta_pp':>9s} {'pooledSD':>9s} {'d/SD':>6s}  seeds"
+    hdr = (f"{'split':10s} {'metric':7s} {'ON':>7s} {'OFF':>7s} {'delta_pp':>9s} "
+           f"{'pooledSD':>9s} {'d/pSD':>6s} {'pairSD':>7s} {'d/rSD':>6s}  seeds")
     print(hdr)
     print("-" * len(hdr))
     for r in rows:
         print(f"{r['split']:10s} {r['metric']:7s} "
               f"{fmt(r['on_mean'], '.4f'):>7s} {fmt(r['off_mean'], '.4f'):>7s} "
               f"{fmt(r['delta_pp'], '+.2f'):>9s} {fmt(r['pooled_sd_pp'], '.2f'):>9s} "
-              f"{fmt(r['delta_over_pooled_sd'], '+.2f'):>6s}  {r['n_paired_seeds']}/{len(SEEDS)}")
+              f"{fmt(r['delta_over_pooled_sd'], '+.2f'):>6s} "
+              f"{fmt(r['paired_sd_pp'], '.2f'):>7s} "
+              f"{fmt(r['delta_over_paired_sd'], '+.2f'):>6s}  "
+              f"{r['n_paired_seeds']}/{len(SEEDS)}")
+    print("d/pSD is the Table 3 convention (pooled SD). d/rSD uses the SD of "
+          "the three per-seed differences, which is the matched-design scale; "
+          "the point estimate delta_pp is identical under both.")
 
     if args.per_seed:
         print()
