@@ -90,6 +90,10 @@ def main(argv=None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run_dir", type=Path)
     ap.add_argument("--csv", type=Path, default=None)
+    ap.add_argument("--per-seed", action="store_true",
+                    help="also print each seed's ON-OFF delta as it lands. A single "
+                         "seed is a preliminary reading, not a result: the paper "
+                         "number stays the 3-seed mean in the table above.")
     args = ap.parse_args(argv)
 
     if not args.run_dir.is_dir():
@@ -106,6 +110,17 @@ def main(argv=None) -> int:
               f"{fmt(r['on_mean'], '.4f'):>7s} {fmt(r['off_mean'], '.4f'):>7s} "
               f"{fmt(r['delta_pp'], '+.2f'):>9s} {fmt(r['pooled_sd_pp'], '.2f'):>9s} "
               f"{fmt(r['delta_over_pooled_sd'], '+.2f'):>6s}  {r['n_paired_seeds']}/{len(SEEDS)}")
+
+    if args.per_seed:
+        print()
+        sh = f"{'split':10s} {'metric':7s} " + " ".join(f"{'seed'+str(s):>11s}" for s in SEEDS)
+        print(sh)
+        print("-" * len(sh))
+        for r in rows:
+            cells = " ".join(f"{fmt(r[f'delta_seed{s}_pp'], '+.2f'):>11s}" for s in SEEDS)
+            print(f"{r['split']:10s} {r['metric']:7s} {cells}")
+        print("per-seed values are single runs, reported in pp; the 3-seed mean "
+              "above is the number that goes in the paper.")
 
     if missing:
         print(f"\n{len(missing)} run(s) with no metrics.json:")
