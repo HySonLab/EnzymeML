@@ -101,6 +101,11 @@ def out_dir(run_dir: Path, split: str) -> Path:
     return run_dir / "stratified" / split
 
 
+def pred_suffix(weights: str) -> str:
+    """`best` keeps the original filenames; `final` files sit alongside them."""
+    return "" if weights == "best" else f"_{weights}"
+
+
 # --------------------------------------------------------------------------
 # coverage
 # --------------------------------------------------------------------------
@@ -161,9 +166,10 @@ def cmd_score(args) -> int:
     ec_tree, ec_level_sizes = build_ec_tree_from_mapping(idx_to_ec)
 
     ck_name = args.checkpoint_name
+    sfx = pred_suffix(args.weights)
     todo = [(row, seed) for seed in SEEDS for row in (on_row, off_row)
             if (args.run_dir / f"{split}_seed{seed}" / row / ck_name).is_file()
-            and (args.force or not (dst / f"{row}_seed{seed}_pred.npz").is_file())]
+            and (args.force or not (dst / f"{row}_seed{seed}{sfx}_pred.npz").is_file())]
     have = [(row, seed) for seed in SEEDS for row in (on_row, off_row)
             if (args.run_dir / f"{split}_seed{seed}" / row / ck_name).is_file()]
     print(f"{len(have)}/6 checkpoints present, {len(todo)} to score", flush=True)
@@ -206,7 +212,15 @@ def cmd_score(args) -> int:
                   f"use_cofactor={cfg.use_cofactor}, expected {expect}")
             continue
         model = cfg.new_model()
-        model.load_state_dict(ck["best_model_state"] or ck["model_state_dict"])
+        # Early stopping picks `best_model_state` off an in-distribution 10%
+        # training holdout, and that choice is the largest single source of
+        # run-to-run spread on MechSplit. `final` scores the last-epoch weights
+        # from the same checkpoint instead, so the delta can be read under both
+        # selection rules at no extra training cost. A delta that survives both
+        # is not an artefact of which epoch happened to win on validation.
+        state = (ck["best_model_state"] or ck["model_state_dict"]
+                 if args.weights == "best" else ck["model_state_dict"])
+        model.load_state_dict(state)
         model.eval().to(args.device)
 
         cache = cfgd.get("active_site_cache_dir") or ""
@@ -234,19 +248,22 @@ def cmd_score(args) -> int:
                 Y.append(b["ec_labels"].cpu())
         pred = torch.cat(P).numpy().astype(np.int32)
         y = torch.cat(Y).numpy().astype(np.int32)
-        np.savez_compressed(dst / f"{row}_seed{seed}_pred.npz", preds=pred, targets=y)
+        np.savez_compressed(dst / f"{row}_seed{seed}{sfx}_pred.npz", preds=pred, targets=y)
 
         # Cross-check against what the training run itself logged, so a scoring
         # mismatch is visible instead of silently changing the delta.
         logged = ckpt.parent / "metrics.json"
         repro = None
-        if logged.is_file():
+        # Only the `best` weights are what the training run itself evaluated,
+        # so a mismatch under `final` would be expected, not informative.
+        if logged.is_file() and args.weights == "best":
             blk = json.load(open(logged))["eval"]
             blk = blk.get(split) or next(iter(blk.values()))
             repro = abs(blk["accuracy"] - float((pred == y).mean())) < 1e-6
         hier = " ".join(f"acc_L{lvl}={float((levels[lvl-1][pred] == levels[lvl-1][y]).mean()):.4f}"
                         for lvl in (1, 2, 3))
-        print(f"  {row} seed{seed} [{ck_name}]: acc={float((pred == y).mean()):.4f} "
+        print(f"  {row} seed{seed} [{ck_name}:{args.weights}]: "
+              f"acc={float((pred == y).mean()):.4f} "
               f"{hier} reproduces_logged={repro}", flush=True)
     return 0
 
@@ -283,8 +300,10 @@ def cmd_reduce(args) -> int:
     idx_to_ec = {v: k for k, v in ecm["ec_to_idx"].items()}
     levels = level_arrays(idx_to_ec, ecm["num_classes"])
 
+    sfx = pred_suffix(args.weights)
+
     def load(row: str, seed: int):
-        p = src / f"{row}_seed{seed}_pred.npz"
+        p = src / f"{row}_seed{seed}{sfx}_pred.npz"
         if not p.is_file():
             return None
         d = np.load(p)
@@ -426,12 +445,17 @@ def main(argv=None) -> int:
     s.add_argument("--checkpoint-name", default="checkpoint.pt",
                    help="'checkpoint.pt' for a completed row; 'checkpoint_resume.pt' "
                         "to score a run that was killed before it reached eval")
+    s.add_argument("--weights", default="best", choices=["best", "final"],
+                   help="'best' = the early-stopped weights the run evaluated; "
+                        "'final' = last-epoch weights from the same checkpoint, "
+                        "as a sensitivity check on checkpoint selection")
     s.add_argument("--force", action="store_true", help="re-score runs already saved")
     s.set_defaults(fn=cmd_score)
 
     r = sub.add_parser("reduce", help="reduce saved predictions to the tables")
     r.add_argument("--run-dir", type=Path, required=True)
     r.add_argument("--split", default="mechsplit", choices=sorted(PAIRS))
+    r.add_argument("--weights", default="best", choices=["best", "final"])
     r.add_argument("--csv", type=Path, default=None)
     r.set_defaults(fn=cmd_reduce)
 
