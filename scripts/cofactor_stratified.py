@@ -101,6 +101,15 @@ def out_dir(run_dir: Path, split: str) -> Path:
     return run_dir / "stratified" / split
 
 
+def _same_state(a: dict, b: dict) -> bool:
+    """True when two state dicts hold identical tensors under identical keys."""
+    import torch
+    if a.keys() != b.keys():
+        return False
+    return all(torch.equal(a[k], b[k]) if torch.is_tensor(a[k]) else a[k] == b[k]
+               for k in a)
+
+
 def pred_suffix(weights: str) -> str:
     """`best` keeps the original filenames; `final` files sit alongside them."""
     return "" if weights == "best" else f"_{weights}"
@@ -218,9 +227,19 @@ def cmd_score(args) -> int:
         # from the same checkpoint instead, so the delta can be read under both
         # selection rules at no extra training cost. A delta that survives both
         # is not an artefact of which epoch happened to win on validation.
-        state = (ck["best_model_state"] or ck["model_state_dict"]
-                 if args.weights == "best" else ck["model_state_dict"])
-        model.load_state_dict(state)
+        best, final = ck.get("best_model_state"), ck["model_state_dict"]
+        if args.weights == "final" and best is not None and _same_state(best, final):
+            # run_sweep calls trainer.restore_best_model() BEFORE its final
+            # save (run_sweep.py:614), so model_state_dict in a completed
+            # checkpoint.pt already holds the best weights. The two keys are
+            # the same tensors and the last-epoch weights were never persisted
+            # — the selection sensitivity this flag was meant to test cannot be
+            # recovered post hoc. Refuse rather than write a duplicate file.
+            print(f"  SKIP {row} seed{seed}: best_model_state and "
+                  f"model_state_dict are identical in this checkpoint, so "
+                  f"--weights final is a no-op here")
+            continue
+        model.load_state_dict(best or final if args.weights == "best" else final)
         model.eval().to(args.device)
 
         cache = cfgd.get("active_site_cache_dir") or ""
