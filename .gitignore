@@ -130,4 +130,7 @@ reports/reproduction/
 # artifacts the paper and scripts/verify_paper_tables.py actually read.
 reports/reeval_conventions/*/
 reports/ground_truth/**/*_pred.npz
+# Cofactor-ablation run dirs: the reduced CSVs and the small per-run JSONs are
+# the citable artifacts; the 75 MB checkpoints are not.
+reports/cofactor_delta_*/**/checkpoint*.pt
 reports/.sweep_pids/

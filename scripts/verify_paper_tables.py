@@ -72,6 +72,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import pickle
@@ -1005,6 +1006,132 @@ def check_discussion_margins(verbose: bool) -> None:
             print(f"  ok  discussion pooled-SD interval = {lo} to {hi}")
 
 
+COFACTOR_DELTA_CSV = ROOT / "reports/cofactor_delta.csv"
+COFACTOR_STRAT_CSV = ROOT / "reports/cofactor_stratified.csv"
+COFACTOR_MCNEMAR_CSV = ROOT / "reports/cofactor_stratified_mcnemar.csv"
+
+
+def check_cofactor_ablation(verbose: bool) -> None:
+    """Limitation (v)'s cofactor numbers against the reduced ablation CSVs.
+
+    Every value the paragraph quotes is re-derived here from
+    reports/cofactor_delta.csv (scripts/cofactor_delta.py) and
+    reports/cofactor_stratified.csv (scripts/cofactor_stratified.py reduce),
+    not restated. The paragraph reports a null, so the guards that matter most
+    are the ones on the noise multiples: if a future re-run moved any level
+    past two pooled standard deviations, the prose would have to stop saying
+    "unresolved" and this check is what would catch it.
+    """
+    global checked
+    if not DISCUSSION.exists():
+        failures.append("paper/sections/discussion.tex missing")
+        return
+    if not COFACTOR_DELTA_CSV.exists() or not COFACTOR_STRAT_CSV.exists():
+        skipped.append(
+            "cofactor ablation: reports/cofactor_delta.csv and/or "
+            "reports/cofactor_stratified.csv not in this checkout")
+        return
+    txt = _flat(DISCUSSION.read_text())
+
+    with COFACTOR_DELTA_CSV.open(newline="") as fh:
+        delta = {r["metric"]: r for r in csv.DictReader(fh)
+                 if r["split"] == "mechsplit"}
+    missing = [m for m in ("acc_L1", "acc_L2", "acc_L3")
+               if m not in delta or not delta[m]["delta_pp"]]
+    if missing:
+        skipped.append(f"cofactor ablation: mechsplit {', '.join(missing)} "
+                       f"not paired across all three seeds in the CSV")
+        return
+
+    # 3-seed deltas and the pooled-SD multiples the paragraph reads them against.
+    for m in ("acc_L1", "acc_L2", "acc_L3"):
+        r = delta[m]
+        _require("discussion", txt, f"{abs(float(r['delta_pp'])):.2f}",
+                 f"cofactor {m} delta", verbose)
+        _require("discussion", txt,
+                 f"{abs(float(r['delta_over_pooled_sd'])):.2f}",
+                 f"cofactor {m} pooled-SD multiple", verbose)
+
+    # The null itself: no level may clear two pooled SD while the prose says
+    # "unresolved". This is the guard that fails loudest on a re-run.
+    checked += 1
+    cleared = [m for m in ("acc_L1", "acc_L2", "acc_L3")
+               if abs(float(delta[m]["delta_over_pooled_sd"])) >= 2.0]
+    if cleared:
+        failures.append(
+            f"discussion.tex calls the cofactor contribution unresolved, but "
+            f"{', '.join(cleared)} now clears two pooled SD in "
+            f"{COFACTOR_DELTA_CSV.name}")
+    elif verbose:
+        print("  ok  no cofactor level clears two pooled SD")
+
+    # Sign inconsistency at L2 is quoted as three per-seed values.
+    for s in (42, 43, 44):
+        v = delta["acc_L2"].get(f"delta_seed{s}_pp")
+        if v:
+            _require("discussion", txt, f"{abs(float(v)):.2f}",
+                     f"cofactor acc_L2 seed-{s} delta", verbose)
+
+    # Stratified specificity control: subset sizes and the two L1 deltas.
+    with COFACTOR_STRAT_CSV.open(newline="") as fh:
+        strat = {(r["stratum"], r["metric"]): r for r in csv.DictReader(fh)}
+    for name in ("cofactor_bearing", "cofactor_absent", "all"):
+        row = strat.get((name, "acc_L1"))
+        if row is None or not row["delta_pp"]:
+            skipped.append(f"cofactor ablation: {name}/acc_L1 absent or "
+                           f"unpaired in {COFACTOR_STRAT_CSV.name}")
+            return
+    n_all = int(strat[("all", "acc_L1")]["n"])
+    n_bear = int(strat[("cofactor_bearing", "acc_L1")]["n"])
+    n_abs = int(strat[("cofactor_absent", "acc_L1")]["n"])
+    checked += 1
+    if n_bear + n_abs != n_all:
+        failures.append(f"cofactor strata do not partition the test set: "
+                        f"{n_bear} + {n_abs} != {n_all}")
+    elif verbose:
+        print(f"  ok  cofactor strata partition {n_all} proteins")
+    for n in (n_all, n_bear, n_abs):
+        _require("discussion", txt, f"{n:,}".replace(",", "{,}"),
+                 f"cofactor stratum size {n}", verbose)
+    _require("discussion", txt, f"{100 * n_bear / n_all:.1f}",
+             "cofactor descriptor coverage", verbose)
+    for name in ("cofactor_bearing", "cofactor_absent"):
+        _require("discussion", txt,
+                 f"{abs(float(strat[(name, 'acc_L1')]['delta_pp'])):.2f}",
+                 f"{name} acc_L1 delta", verbose)
+
+    # The specificity claim: the absent subset must not gain LESS than the
+    # bearing one at L1, or "no smaller where no cofactor exists" is false.
+    checked += 1
+    d_bear = float(strat[("cofactor_bearing", "acc_L1")]["delta_pp"])
+    d_abs = float(strat[("cofactor_absent", "acc_L1")]["delta_pp"])
+    if d_abs < d_bear:
+        failures.append(
+            f"discussion.tex says the acc_L1 gain is no smaller on the "
+            f"cofactor-absent subset, but it is {d_abs:+.2f} pp there against "
+            f"{d_bear:+.2f} pp on the bearing subset")
+    elif verbose:
+        print(f"  ok  cofactor-absent L1 delta {d_abs:+.2f} >= bearing "
+              f"{d_bear:+.2f}")
+
+    # Per-seed McNemar counts quoted for seed 43.
+    if COFACTOR_MCNEMAR_CSV.exists():
+        with COFACTOR_MCNEMAR_CSV.open(newline="") as fh:
+            mc = {(int(r["seed"]), r["stratum"]): r for r in csv.DictReader(fh)}
+        for key, what in (((43, "cofactor_bearing"), "seed-43 bearing"),
+                          ((43, "cofactor_absent"), "seed-43 absent")):
+            r = mc.get(key)
+            if r is None:
+                continue
+            _require("discussion", txt, r["on_only_correct"],
+                     f"{what} cofactor-arm discordant count", verbose)
+            _require("discussion", txt, r["off_only_correct"],
+                     f"{what} ablated-arm discordant count", verbose)
+    else:
+        skipped.append("cofactor ablation: reports/"
+                       "cofactor_stratified_mcnemar.csv not in this checkout")
+
+
 def check_homology_table(supp: str, verbose: bool) -> None:
     """Table S9 against reports/split_homology/."""
     global checked
@@ -1831,6 +1958,7 @@ def main() -> int:
     check_provenance_table(supp, args.verbose)
     check_epoch_budget(supp, args.verbose)
     check_discussion_margins(args.verbose)
+    check_cofactor_ablation(args.verbose)
     check_homology_table(supp, args.verbose)
     check_cofactor_coverage(supp, args.verbose)
     check_prose_numbers(supp, (ROOT / "paper/sections/methods.tex").read_text(),

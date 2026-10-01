@@ -10,6 +10,7 @@ The real deltas come from reports/cofactor_delta_20260927/ once the runs land.
 """
 from __future__ import annotations
 
+import csv
 import json
 import pickle
 import sys
@@ -190,3 +191,93 @@ def test_mcnemar_exact_matches_the_binomial(b, c, expected):
         assert got is None
     else:
         assert got == pytest.approx(expected, rel=1e-12)
+
+
+# --------------------------------------------------------------------------
+# verify_paper_tables.check_cofactor_ablation — the guards on limitation (v)
+# --------------------------------------------------------------------------
+def _cofactor_fixtures(tmp_path, absent_l1="5.62", l1_multiple="1.0976"):
+    """CSVs in the exact shape the two reducers emit.
+
+    Values are the ones the completed MechSplit run produced, so the guard is
+    exercised against the real paragraph rather than invented prose. Changing
+    a value here simulates a re-run, which is how the negative controls work.
+    """
+    d = tmp_path / "cofactor_delta.csv"
+    with d.open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["split", "metric", "n_paired_seeds", "on_mean", "off_mean",
+                    "delta_pp", "pooled_sd_pp", "delta_over_pooled_sd",
+                    "paired_sd_pp", "delta_over_paired_sd",
+                    "delta_seed42_pp", "delta_seed43_pp", "delta_seed44_pp"])
+        w.writerow(["mechsplit", "acc_L1", 3, 0.4636, 0.4299, 3.3700, 3.07,
+                    l1_multiple, 2.82, 1.1950, 2.52, 1.08, 6.51])
+        w.writerow(["mechsplit", "acc_L2", 3, 0.2560, 0.2346, 2.1467, 2.81,
+                    0.7640, 4.29, 0.5004, -0.35, -0.32, 7.10])
+        w.writerow(["mechsplit", "acc_L3", 3, 0.1262, 0.1405, -1.4433, 1.84,
+                    -0.7844, 2.48, -0.5820, -2.76, -2.98, 1.43])
+    s = tmp_path / "cofactor_stratified.csv"
+    with s.open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["split", "stratum", "n", "metric", "n_paired_seeds",
+                    "on_mean", "off_mean", "delta_pp", "pooled_sd_pp",
+                    "delta_over_pooled_sd", "paired_sd_pp", "delta_over_paired_sd"])
+        w.writerow(["mechsplit", "all", 6309, "acc_L1", 3, 0.4636, 0.4299,
+                    3.37, 3.07, 1.10, 2.82, 1.20])
+        w.writerow(["mechsplit", "cofactor_bearing", 5829, "acc_L1", 3, 0.4617,
+                    0.4298, 3.19, 3.52, 0.90, 3.76, 0.85])
+        w.writerow(["mechsplit", "cofactor_absent", 480, "acc_L1", 3, 0.4868,
+                    0.4306, absent_l1, 4.90, 1.15, 8.97, 0.63])
+    m = tmp_path / "cofactor_stratified_mcnemar.csv"
+    with m.open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["seed", "stratum", "n", "on_only_correct",
+                    "off_only_correct", "p_exact"])
+        w.writerow([43, "cofactor_bearing", 5829, 735, 738, 0.9584])
+        w.writerow([43, "cofactor_absent", 480, 91, 20, 0.0])
+    return d, s, m
+
+
+@pytest.fixture()
+def vpt(monkeypatch, tmp_path):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import verify_paper_tables as v
+    d, s, m = _cofactor_fixtures(tmp_path)
+    monkeypatch.setattr(v, "COFACTOR_DELTA_CSV", d)
+    monkeypatch.setattr(v, "COFACTOR_STRAT_CSV", s)
+    monkeypatch.setattr(v, "COFACTOR_MCNEMAR_CSV", m)
+    v.failures.clear(); v.skipped.clear(); v.checked = 0
+    return v, tmp_path
+
+
+def test_limitation_v_matches_the_reduced_csvs(vpt):
+    """Every number the paragraph quotes is in the artifacts it cites."""
+    v, _ = vpt
+    v.check_cofactor_ablation(verbose=False)
+    assert v.failures == []
+    assert v.skipped == []
+    assert v.checked >= 20
+
+
+def test_guard_fires_if_a_rerun_clears_two_pooled_sd(vpt, tmp_path):
+    """The null claim must not survive a re-run that resolves an effect."""
+    v, _ = vpt
+    _cofactor_fixtures(tmp_path, l1_multiple="2.4")
+    v.check_cofactor_ablation(verbose=False)
+    assert any("clears two pooled SD" in f for f in v.failures)
+
+
+def test_guard_fires_if_the_specificity_claim_inverts(vpt, tmp_path):
+    """'no smaller where no cofactor exists' must be checked, not asserted."""
+    v, _ = vpt
+    _cofactor_fixtures(tmp_path, absent_l1="1.00")
+    v.check_cofactor_ablation(verbose=False)
+    assert any("no smaller on the cofactor-absent subset" in f for f in v.failures)
+
+
+def test_absent_artifacts_skip_rather_than_fail(vpt, tmp_path):
+    """A checkout without the run directory skips; it does not report a null."""
+    v, _ = vpt
+    v.COFACTOR_DELTA_CSV = tmp_path / "nope.csv"
+    v.check_cofactor_ablation(verbose=False)
+    assert v.failures == [] and len(v.skipped) == 1
