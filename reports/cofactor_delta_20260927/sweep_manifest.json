@@ -1,0 +1,23 @@
+{
+  "finished_at": "2026-09-28T03:53:02.292823+00:00",
+  "project_root": "/home/hanlehngoc080601@gmail.com/Documents/ai-researcher/EnzymeML",
+  "output_dir": "/home/hanlehngoc080601@gmail.com/Documents/ai-researcher/EnzymeML/reports/cofactor_delta_20260927",
+  "num_rows": 1,
+  "rows": [
+    {
+      "name": "gated_ar_forgeas",
+      "index": 21,
+      "description": "Gated fusion + AR head + ForgeAS (50 epochs) \u2014 best expected.",
+      "status": "dry_run",
+      "duration_sec": 0.0025336742401123047,
+      "overrides": {
+        "use_cofactor": true,
+        "use_active_site": true,
+        "bridge_type": "gated",
+        "autoregressive_head": true,
+        "epochs": 50,
+        "patience": 8
+      }
+    }
+  ]
+}

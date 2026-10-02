@@ -1,0 +1,15 @@
+{
+  "finished_at": "2026-09-30T11:06:03.957501+00:00",
+  "project_root": "/home/hanlehngoc080601@gmail.com/Documents/ai-researcher/EnzymeML",
+  "output_dir": "/home/hanlehngoc080601@gmail.com/Documents/ai-researcher/EnzymeML/reports/cofactor_delta_20260927/mechsplit_seed42",
+  "num_rows": 1,
+  "rows": [
+    {
+      "name": "ar_scalar_forgeas_nocofactor",
+      "index": 37,
+      "description": "Cofactor ablation on the best MechSplit config: row 22 with the AlphaFill cofactor branch removed.",
+      "status": "skipped_already_done",
+      "duration_sec": 0.00012445449829101562
+    }
+  ]
+}
