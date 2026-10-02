@@ -19,9 +19,9 @@ ForgeAS scalar channel, full ForgeAS embedding
 (Section~\ref{sec:ablation}). Only the first of the four clears two pooled
 standard deviations of seed noise, and its pair is not budget-matched, so we
 present the ordering rather than the individual magnitudes as the result.
-The cofactor stream is the one contribution we claim that this ordering does
-not cover: it is enabled in every row of Table~\ref{tab:ablation}, the
-baseline included, so no pair in the table isolates it (limitation~(v)).
+This ordering does not cover the cofactor stream, which is enabled in every
+row of Table~\ref{tab:ablation}, the baseline included; a separate matched
+pair measures it and leaves its contribution unresolved (limitation~(v)).
 Gated fusion helps independently on both
 splits: relative to the no-ForgeAS baseline it adds $+$4.2\,pp
 acc$_{\text{L1}}$ and $+$3.9\,pp acc$_{\text{L2}}$ on MechSplit
@@ -90,29 +90,46 @@ ${\sim}$12 hours on a single GPU (10 epochs; the shipped training log spans
 measured under controlled conditions and we do not quote a figure for it.
 While modest by foundation-model standards, this may limit adoption in
 resource-constrained settings.
-(v)~The cofactor stream is not isolated by any experiment we report. We
-present AlphaFill-derived cofactor descriptors as an explicit input modality,
-but every configuration in Tables~\ref{tab:standard}--\ref{tab:ablation}
-carries that stream, so none of our deltas attributes anything to it; the
-per-EC result that the largest F1 values fall on cofactor-dependent classes
-(Section~\ref{sec:per_ec}) is consistent with a contribution but does not
-measure one. The controlled experiment is a matched pair that holds the
-best-performing configuration on each split fixed and flips only
-\texttt{use\_cofactor}: rows \texttt{ar\_scalar\_forgeas\_nocofactor} against
-\texttt{ar\_scalar\_forgeas} on MechSplit, and
-\texttt{gated\_ar\_forgeas\_nocofactor} against \texttt{gated\_ar\_forgeas} on
-the standard split, three seeds each. Both rows are defined in
-\path{enzymeforge_v2/ablation/rows.py} and ship disabled; \emph{neither has
-been run}, and no number in this paper derives from them. Two
-qualifications apply when they are. Disabling the branch removes a
-BridgeNet input rather than blanking one, so the delta confounds cofactor
-information with model capacity; the confound is small but not zero, at
-71{,}680 of 3{,}003{,}372 trainable parameters (2.4\%) for the MechSplit pair,
-and an input-zeroing control would be needed to separate the two. On the
-standard split the delta is additionally hard to
-read, because only 51.8\% of the 541 test proteins carry a cofactor
-descriptor at all, so it should be reported on the NEW-392 and Price-149
-subsets separately as well as pooled.
+(v)~We present AlphaFill-derived cofactor descriptors as an explicit input
+modality, but the stream is enabled in every configuration of
+Tables~\ref{tab:standard}--\ref{tab:ablation}, so none of those deltas
+attributes anything to it; the per-EC result that the largest F1 values fall
+on cofactor-dependent classes (Section~\ref{sec:per_ec}) is consistent with a
+contribution but does not measure one. The controlled experiment holds the
+best-performing MechSplit configuration fixed and flips only
+\texttt{use\_cofactor}, pairing \texttt{ar\_scalar\_forgeas\_nocofactor}
+against \texttt{ar\_scalar\_forgeas} over seeds 42--44
+(\path{enzymeforge_v2/ablation/rows.py}; per-run metrics in
+\path{reports/cofactor_delta_20260927/}, reduced in
+\path{reports/cofactor_delta.csv}). It does not resolve a contribution.
+Enabling the stream moves acc$_{\text{L1}}$ by $+$3.37\,pp, acc$_{\text{L2}}$
+by $+$2.15\,pp and acc$_{\text{L3}}$ by $-$1.44\,pp as 3-seed means, which are
+1.10, 0.76 and 0.78 pooled standard deviations
+($\sqrt{(s_1^2 + s_2^2)/2}$); none clears the two-pooled-SD bar we apply
+elsewhere, and the per-seed acc$_{\text{L2}}$ deltas ($-$0.35, $-$0.32,
+$+$7.10\,pp) are not even sign-consistent. We therefore report the cofactor
+contribution as unresolved at three seeds rather than as absent.
+
+A stratified reading argues against attributing what signal there is to
+cofactor information. Of the 6{,}309 MechSplit test proteins, 5{,}829
+(92.4\%) carry a non-zero AlphaFill descriptor and 480 carry none; the latter
+cannot be informed by the branch, so they serve as a specificity control.
+Re-scoring both arms per protein (\path{reports/cofactor_stratified.csv})
+gives $+$3.19\,pp acc$_{\text{L1}}$ on the cofactor-bearing subset against
+$+$5.62\,pp on the cofactor-absent one---the gain is no smaller where no
+cofactor exists. Per-seed exact McNemar tests at L1 agree: at seed 43 the
+bearing subset is a tie (735 versus 738 discordant proteins, $p = 0.96$) while
+its absent subset favours the cofactor arm (91 versus 20, $p < 10^{-4}$), and
+at seed 44 the absent subset favours the ablated arm. Two caveats bound this
+control: 480 proteins resolve only effects above roughly 3\,pp, and disabling
+the branch removes a BridgeNet input rather than blanking one, so the
+comparison confounds cofactor information with 71{,}680 of 3{,}003{,}372
+trainable parameters (2.4\%). An input-zeroing control would separate the two,
+but it would face the same seed-level noise and we have not run it. The
+standard-split pair (\texttt{gated\_ar\_forgeas\_nocofactor} against
+\texttt{gated\_ar\_forgeas}) has not been run either; on that split only
+51.8\% of the 541 test proteins carry a descriptor, so it should be reported
+on the NEW-392 and Price-149 subsets separately as well as pooled.
 
 % --- Paragraph 4: Future directions ---
 Looking ahead, mechanism-aware evaluation could be extended to other
