@@ -77,6 +77,7 @@ import hashlib
 import json
 import pickle
 import re
+import statistics
 import sys
 from pathlib import Path
 
@@ -1004,6 +1005,89 @@ def check_discussion_margins(verbose: bool) -> None:
                 f"quote that interval")
         elif verbose:
             print(f"  ok  discussion pooled-SD interval = {lo} to {hi}")
+
+
+METHODS_TEX = ROOT / "paper/sections/methods.tex"
+COFACTOR_RUN_DIR = ROOT / "reports/cofactor_delta_20260927"
+
+
+def check_replicate_sd(verbose: bool) -> None:
+    """methods.tex's claim that the reported +- is a replicate SD.
+
+    The cofactor ablation re-trained one published MechSplit configuration at
+    all three published seeds, which turns those runs into matched-seed
+    replicate pairs. Two independent replicates differ with SD sqrt(2)*sigma,
+    so sigma_run = SD(differences)/sqrt(2). Every number in the paragraph is
+    re-derived here from reports/ground_truth/mechsplit/ and the per-run
+    metrics.json committed under reports/cofactor_delta_20260927/.
+    """
+    global checked
+    if not METHODS_TEX.exists():
+        failures.append("paper/sections/methods.tex missing")
+        return
+    pub = load("mechsplit", "ar_scalar_forgeas")
+    fresh = {}
+    for s in (42, 43, 44):
+        p = (COFACTOR_RUN_DIR / f"mechsplit_seed{s}" / "ar_scalar_forgeas"
+             / "metrics.json")
+        if p.is_file():
+            fresh[s] = json.loads(p.read_text())["eval"]["mechsplit"]["acc_L1"]
+    if pub is None or len(fresh) != 3:
+        skipped.append(
+            "replicate SD: needs reports/ground_truth/mechsplit/"
+            "ar_scalar_forgeas_seed*.json and the three cofactor-arm "
+            "metrics.json files; not all present in this checkout")
+        return
+    txt = _flat(METHODS_TEX.read_text())
+
+    by_seed = {int(r["seed"]): r["acc_L1"] for r in pub} if "seed" in pub[0] else None
+    if by_seed is None:
+        # ground-truth records are ordered by seed when the key is absent
+        by_seed = dict(zip((42, 43, 44), [r["acc_L1"] for r in pub]))
+    diffs = [100 * (fresh[s] - by_seed[s]) for s in (42, 43, 44)]
+    for s, d in zip((42, 43, 44), diffs):
+        _require("methods", txt, f"{abs(d):.2f}",
+                 f"seed-{s} replicate difference", verbose)
+    sigma_run = (statistics.stdev(diffs) / 2 ** 0.5)
+    across = float(np.std([by_seed[s] for s in (42, 43, 44)], ddof=1)) * 100
+    _require("methods", txt, f"{sigma_run:.2f}", "implied run-to-run SD", verbose)
+    _require("methods", txt, f"{across:.2f}", "across-seed SD for that row",
+             verbose)
+
+    # The claim, not the number: the paragraph says run-to-run exceeds
+    # across-seed. If a future re-run reversed that, the sentence is false.
+    checked += 1
+    if sigma_run <= across:
+        failures.append(
+            f"methods.tex says run-to-run spread is larger than the "
+            f"across-seed spread, but sigma_run={sigma_run:.2f} pp against "
+            f"across-seed {across:.2f} pp")
+    elif verbose:
+        print(f"  ok  run-to-run {sigma_run:.2f} pp > across-seed {across:.2f} pp")
+
+    # The reassurance it offers must also hold. A three-run mean carries the
+    # standard error, not the single-run SD, and CLEAN contributes one
+    # deterministic evaluation, so no pooled term enters this comparison.
+    se = sigma_run / len((42, 43, 44)) ** 0.5
+    _require("methods", txt, f"{se:.2f}", "standard error of the 3-run mean",
+             verbose)
+    ef = truth("mechsplit", "ar_scalar_forgeas", "acc_L1")
+    clean_p = ROOT / "reports/clean_baseline/clean_mechsplit_trained_results.json"
+    if ef is not None and clean_p.is_file():
+        margin = (ef[0] - json.loads(clean_p.read_text())["acc_L1"]) * 100
+        _require("methods", txt, f"{margin:.2f}",
+                 "MechSplit margin over CLEAN", verbose)
+        checked += 1
+        if margin <= 3 * se:
+            failures.append(
+                f"methods.tex says the {margin:.2f} pp margin over CLEAN is "
+                f"more than three standard errors; at se={se:.2f} pp it is "
+                f"{margin / se:.2f}")
+        elif verbose:
+            print(f"  ok  margin {margin:.2f} pp = {margin / se:.2f} se")
+    else:
+        skipped.append("replicate SD: CLEAN MechSplit baseline absent; the "
+                       "margin claim is not checked here")
 
 
 COFACTOR_DELTA_CSV = ROOT / "reports/cofactor_delta.csv"
@@ -1959,6 +2043,7 @@ def main() -> int:
     check_epoch_budget(supp, args.verbose)
     check_discussion_margins(args.verbose)
     check_cofactor_ablation(args.verbose)
+    check_replicate_sd(args.verbose)
     check_homology_table(supp, args.verbose)
     check_cofactor_coverage(supp, args.verbose)
     check_prose_numbers(supp, (ROOT / "paper/sections/methods.tex").read_text(),

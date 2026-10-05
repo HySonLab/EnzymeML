@@ -363,6 +363,24 @@ standard-split gated baseline. We
 focus on consistent patterns across multiple ablation rows and both
 evaluation splits rather than individual point estimates.
 
+\textbf{The reported $\pm$ is a replicate standard deviation, not a seed
+effect.} The cofactor ablation (limitation~(v)) re-trained the MechSplit
+\texttt{ar\_scalar\_forgeas} configuration at each of these same three seeds.
+Against the original runs its acc$_{\text{L1}}$ differs by $-$5.53, $-$3.84
+and $+$4.25\,pp (\path{reports/cofactor_delta_20260927/}), implying a
+run-to-run standard deviation of 3.70\,pp---larger than the 2.15\,pp we
+observe across seeds for that row. Fixing the seed therefore does not fix the
+outcome: the dataloader worker count changes batch order, and early stopping
+then selects a different checkpoint from a validation holdout that is
+in-distribution with respect to training. The tabulated spreads should be read
+as run-to-run variation, and reported values expected to reproduce to within
+them rather than exactly. The comparisons we draw conclusions from are
+between models rather than between runs of one model, and are read against the
+standard error of the three-run mean (2.13\,pp here) rather than against the
+single-run spread: the MechSplit acc$_{\text{L1}}$ margin over CLEAN, for
+instance, is $+$6.96\,pp, more than three standard errors, with CLEAN
+contributing a single deterministic evaluation over the same test proteins.
+
 \textbf{How the reported configurations were chosen, and what that costs.}
 The ablation sweep evaluated 17 configurations on the standard split and 19 on
 MechSplit. Two of the 19 standard-split run directories are excluded from that
