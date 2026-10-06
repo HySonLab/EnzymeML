@@ -2215,6 +2215,36 @@ def check_run_scale(results: str, discussion: str, verbose: bool) -> None:
             f"{abs(r_int):.2f}")
 
 
+def check_no_conflict_markers(verbose: bool) -> None:
+    """No unresolved merge-conflict markers in the manuscript or its scripts.
+
+    A rebase continued without resolving a conflict commits the markers, and
+    none of the numeric guards notices: the numbers are still present in one
+    side of the block. A marker is a line that BEGINS with seven '<' or '>'
+    followed by a space or end of line, or a line that is exactly seven '='.
+    """
+    global checked
+    hits = []
+    for pattern in ("paper/**/*.tex", "paper/*.bib", "scripts/**/*.py",
+                    "scripts/**/*.sh"):
+        for f in sorted(ROOT.glob(pattern)):
+            if not f.is_file():
+                continue
+            for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
+                bare = line.rstrip()
+                if (bare == "=======" or bare == "<<<<<<<" or bare == ">>>>>>>"
+                        or line.startswith("<<<<<<< ")
+                        or line.startswith(">>>>>>> ")):
+                    hits.append(f"{f.relative_to(ROOT)}:{n}")
+    checked += 1
+    if hits:
+        failures.append("unresolved merge-conflict markers at "
+                        + ", ".join(hits[:8]) + (" ..." if len(hits) > 8 else ""))
+    elif verbose:
+        print("  ok  no merge-conflict markers in paper/ or scripts/")
+
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--verbose", action="store_true")
@@ -2261,6 +2291,7 @@ def main() -> int:
                           supp, args.verbose)
     check_budget_matched(tex, (ROOT / "paper/sections/discussion.tex").read_text(), supp, args.verbose)
     check_run_scale(tex, (ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
+    check_no_conflict_markers(args.verbose)
     check_cited_paths_are_tracked({
         "results.tex": tex,
         "supplementary.tex": supp,
