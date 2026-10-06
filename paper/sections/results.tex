@@ -355,12 +355,69 @@ $\sqrt{(s_1^2 + s_2^2)/2}$ over their 3-seed standard deviations, the same
 scale used in the Discussion --- those four deltas are 2.6, 1.5, 1.1 and
 $-$0.9 pooled SD. Only the AR head clears two pooled SD, and only it does so
 at L2 as well (3.1); the remaining three factors are ordered consistently
-across seeds but individually within noise. The AR head's lead is also the
-one delta that is not budget-matched: the AR rows train under a 50-epoch
-ceiling and the flat baseline under 30--60 (Table~\ref{tab:ablation}
-caption), so $+$5.8\,pp bounds the head's contribution from above rather than
-measuring it. The ordering is therefore the defensible claim here, not the
-individual magnitudes.
+across seeds but individually within noise. The AR head's pair was not budget-matched in the original sweep: the AR rows
+train under a 50-epoch ceiling and the flat baseline under 30--60
+(Table~\ref{tab:ablation} caption). We therefore reran the concat baseline at
+the AR rows' budget (50 epochs, patience 8; seeds 42--44), which early-stopped
+at epochs 40, 27 and 23. It did not improve: acc$_{\text{L1}}$\,=\,0.382
+against 0.395 in the original rows. Against this matched baseline the AR
+head's margin is $+$7.1\,pp at 3.2 pooled SD on acc$_{\text{L1}}$ and
+$+$8.8\,pp at 3.9 pooled SD on f1$_{\text{L1}}$, with the same sign in every
+seed, so the $+$5.8\,pp in Table~\ref{tab:ablation} is conservative for the
+concat pair rather than an upper bound. Read against the run-to-run scale
+reported in Methods ($\sigma_{\text{run}}$\,=\,3.70\,pp, so a standard error of
+3.02\,pp for a difference of two 3-run means), the matched margin is 2.3
+standard errors and the unmatched $+$5.8\,pp is 1.9. That scale was measured on
+one configuration (\texttt{ar\_scalar\_forgeas}) and is assumed here to apply to
+the others.
+
+These single-factor deltas do not add, and the failure is large enough to
+qualify the ranking rather than decorate it. On MechSplit the concat
+baseline reaches acc$_{\text{L1}}$\,=\,0.395; adding the AR head alone gives
+0.453, adding gated fusion alone gives 0.437, and adding \emph{both} gives
+0.412. An additive model predicts $+$9.9\,pp over the baseline against an
+observed $+$1.7\,pp, an interaction of $-$8.3\,pp that exceeds either main
+effect in magnitude (1.9 standard errors at the run-to-run scale above). The two factors the ranking places first and second are
+therefore substitutes on this split rather than complements, which is why the
+strongest MechSplit configuration pairs the AR head with \emph{concat}
+fusion (EF\,+\,AR\,+\,FA(sc), 0.481) and not with gating
+(EF\,+\,G\,+\,AR\,+\,FA, 0.432). The standard split behaves in the opposite
+way: there the chain is monotone (0.930 baseline, 0.946 with gating, 0.965
+adding the AR head, 0.972 adding ForgeAS), so gating and the AR head compose
+in distribution and compete out of it.
+
+The same budget-matched rerun exposes how little a single 3-seed row
+establishes on a gated base. Rerunning \texttt{gated\_baseline} at 50/8 stopped
+at epochs 24, 21 and 32; the original rows ran under a 30-epoch ceiling with
+patience 5. Its acc$_{\text{L1}}$ is 0.394 against 0.437 in the original
+rows ($-$4.3\,pp, $-$1.1 pooled SD). The change of budget and run-to-run noise
+both enter this gap and we do not separate them: matched-seed retrains of one
+configuration in the cofactor ablation differ by $-$5.53, $-$3.84 and
+$+$4.25\,pp in acc$_{\text{L1}}$ (Methods), so swings of this size occur without
+any change to the model. Gated fusion's advantage over the concat
+baseline on MechSplit is therefore $+$4.2\,pp (1.5 pooled SD) in the original
+rows but $+$1.1\,pp (0.4 pooled SD) in the rerun pair, and $+$2.7\,pp (0.9
+pooled SD) pooling both. The AR head on a gated base is $-$2.5\,pp
+($-$0.9 pooled SD) against the original gated rows, $+$1.8\,pp (0.6 pooled SD)
+against the rerun, and $-$0.3\,pp pooled, and its sign changes between seeds
+($-$0.6, $+$8.4, $-$2.3\,pp against the rerun). We conclude that the AR head's
+MechSplit benefit is established on the concat base and is not detectable on
+the gated base, and that gated fusion's MechSplit benefit is a trend that did
+not replicate cleanly. The original rows were produced without seeding PyTorch's
+global generators (Methods, ``What the seed spread does and does not
+cover''), so a rerun differs from them by uncontrolled randomness as well as by
+data partition and, here, by budget.
+
+The metric matters as well. Carried to macro F1 the ordering is unchanged,
+but the AR head's margin widens to $+$8.2\,pp at 6.1 pooled SD, the only
+component effect in this study that is unambiguous on both metrics, while the
+ForgeAS scalar channel contributes 0.0\,pp. Its $+$2.8\,pp is an accuracy
+effect that does not survive class balancing. The full ForgeAS embedding
+likewise changes sign with the base it is added to ($-$2.5\,pp on gated
+fusion, $+$2.0\,pp on gated fusion plus the AR head), both within noise. The
+defensible summary is that the AR head is the one component with a
+reproducible effect, that it and gated fusion overlap rather than accumulate,
+and that neither ForgeAS channel has yet earned a claim at this sample size.
 
 Averaged over three seeds, full ForgeAS features under gated fusion are
 approximately neutral on hierarchical accuracy ($-$2.5\,pp at L1,
@@ -375,11 +432,13 @@ ForgeAS feature on hierarchical accuracy is within seed-to-seed noise.
   \caption{\textbf{Component isolation on MechSplit.} Each row pair
   varies one architectural factor. $\Delta$ reports change in hierarchical
   accuracy (pp), computed from 3-seed (42, 43, 44) mean accuracies.
-  The $+$AR-versus-baseline pair is \emph{not} matched on training budget: the
-  AR rows train for up to 50 epochs (patience 8) and used 37--50 of them,
-  whereas the baseline ran under a 60-epoch ceiling at seed~42 and 30 at
-  seeds~43 and~44, stopping at 35, 24 and 22. Its $\Delta$ is therefore an
-  upper bound on the head's own contribution. Of the other three pairs, two are
+  The $+$AR-versus-baseline pair is \emph{not} matched on training budget in
+  these rows: the AR rows train for up to 50 epochs (patience 8) and used
+  37--50 of them, whereas the baseline ran under a 60-epoch ceiling at seed~42
+  and 30 at seeds~43 and~44, stopping at 35, 24 and 22. A rerun of the baseline
+  at 50/8 (main text) gives a larger margin, $+$7.1\,pp at L1, so this
+  $\Delta$ is conservative for the concat pair; on a gated base the AR head is
+  not detectable (main text). Of the other three pairs, two are
   budget-matched and $+$G-versus-baseline is not matched at seed~42
   (Supplementary Section~\ref{sec:supp_convergence}).}
   \label{tab:ablation}

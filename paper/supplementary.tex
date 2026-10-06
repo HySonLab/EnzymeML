@@ -348,9 +348,23 @@ pair} in main-text Table~3. On MechSplit the AR rows ran 50, 38 and
 ceiling---whereas the concat baseline stopped at 35, 24 and 22~epochs under a
 60-epoch ceiling at seed~42 and a 30-epoch ceiling at seeds~43 and~44. The AR
 rows therefore received, and used, training budget the baseline did not, so the
-AR contribution in
-main-text Table~3 confounds the head with the schedule and should be
-read as an upper bound on the head's own effect. Of the other three row pairs
+AR contribution in main-text Table~3 confounds the head with the schedule.
+We resolved this by rerunning the concat baseline at the AR rows' budget
+(50 epochs, patience 8, seeds 42--44; \path{reports/reviewer_experiments/budget_matched/}).
+The reruns early-stopped at epochs 40, 27 and 23 with MechSplit
+acc$_{\text{L1}}$ of 0.395, 0.369 and 0.382, no better than the original
+baseline (0.384, 0.392, 0.409), so the extra budget was not the source of the AR
+head's margin, which is $+$7.1\,pp at 3.2 pooled SD against the rerun. The same
+protocol applied to \texttt{gated\_baseline}
+(\path{reports/reviewer_experiments/budget_matched_gated/}; stopping at epochs
+24, 21 and 32; acc$_{\text{L1}}$ 0.414, 0.349, 0.418) differs from the original
+gated rows by $-$4.3\,pp on average; that gap combines the change of budget (the
+original gated rows ran under a 30-epoch ceiling, patience 5) with run-to-run
+noise, and we do not separate the two. Seed~44 of the gated rerun was interrupted at epoch~14 and resumed from
+its checkpoint, and seed~44 of the concat rerun was resumed from an early one;
+dropping seed~44 leaves the AR-head margin on the concat base large and the
+contrast on the gated base indistinguishable from zero ($-$0.6 and
+$+$8.4\,pp). Of the other three row pairs
 in that table, two are budget-matched: $+$AR$+$FA versus $+$AR at 50/8, and
 $+$G$+$FA versus $+$G at 30/5. The third, $+$G versus baseline, is
 \emph{not} matched at seed~42, where the baseline ran under a 60-epoch ceiling

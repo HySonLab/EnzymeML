@@ -62,7 +62,8 @@ cofactor-dependent classes.
 active-site predictor that combines frozen ESM-2, a geometric GNN, and
 EC-contrastive pretraining to produce per-residue catalytic features. As
 scalar features, ForgeAS adds a modest further L1 gain on top of the
-autoregressive head ($+$2.8\,pp, 3-seed mean). We further show, on 5{,}796
+autoregressive head ($+$2.8\,pp, 3-seed mean; within seed noise and
+confined to accuracy, with no change in macro F1). We further show, on 5{,}796
 same-EC pairs below 30\% sequence identity, that this gain comes from the
 catalytic-probability channel and not from the learned
 active-site embedding, whose pairwise similarity separates shared catalysis

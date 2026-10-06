@@ -8,8 +8,9 @@ protocol, exposes a
 53.9\,pp drop in CLEAN's L1 accuracy, and the four-stream EnzymeForge model
 partially recovers this gap ($+$7\,pp acc$_{\text{L1}}$ over retrained CLEAN).
 Component isolation (Table~\ref{tab:ablation}, 3-seed means) attributes this
-recovery to the autoregressive EC head, which is the dominant contributor
-($+$5.8\,pp at L1, largest gains at both L1 and L2); adding
+recovery to the autoregressive EC head on the concat base, where it is the
+dominant contributor ($+$5.8\,pp at L1, largest gains at both L1 and L2; on a
+gated base its effect is not detectable, Section~\ref{sec:ablation}); adding
 scalar ForgeAS features on top gives a further L1 improvement ($+$2.8\,pp),
 together yielding the best MechSplit acc$_{\text{L1}}$ (0.481, 3-seed mean, with
 concat fusion). The full 130-d ForgeAS embedding adds nothing on top of those
@@ -17,13 +18,18 @@ scalars and is slightly negative ($-$2.5\,pp at L1 under gated fusion), so the
 component ordering on MechSplit acc$_{\text{L1}}$ is: AR head, gated fusion,
 ForgeAS scalar channel, full ForgeAS embedding
 (Section~\ref{sec:ablation}). Only the first of the four clears two pooled
-standard deviations of seed noise, and its pair is not budget-matched, so we
-present the ordering rather than the individual magnitudes as the result.
+standard deviations of seed noise. Matching its baseline's training budget
+raises rather than lowers its margin ($+$7.1\,pp, 3.2 pooled SD; 2.3 standard errors at the
+run-to-run scale of Methods), whereas the
+second, gated fusion, did not replicate cleanly ($+$1.1\,pp, 0.4 pooled SD in a
+rerun pair), so we present the ordering rather than the individual magnitudes
+as the result.
 This ordering does not cover the cofactor stream, which is enabled in every
 row of Table~\ref{tab:ablation}, the baseline included; a separate matched
 pair measures it and leaves its contribution unresolved (limitation~(v)).
-Gated fusion helps independently on both
-splits: relative to the no-ForgeAS baseline it adds $+$4.2\,pp
+Gated fusion shows a gain on both splits,
+although on MechSplit it did not replicate cleanly in a rerun pair
+(Section~\ref{sec:ablation}): relative to the no-ForgeAS baseline it adds $+$4.2\,pp
 acc$_{\text{L1}}$ and $+$3.9\,pp acc$_{\text{L2}}$ on MechSplit
 (Table~\ref{tab:ablation}) and $+$3.5\,pp accuracy, $+$3.0\,pp
 acc$_{\text{L2}}$ on the standard split, both 3-seed means over seeds 42--44.
