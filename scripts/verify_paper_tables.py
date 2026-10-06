@@ -2006,6 +2006,215 @@ def check_figure1_exports_current(verbose: bool) -> None:
         print("  ok  Figure 1 exports are current for the source blob")
 
 
+BM_RUNS = {
+    "concat": ("reports/reviewer_experiments/budget_matched", "baseline_no_forgeas"),
+    "gated": ("reports/reviewer_experiments/budget_matched_gated", "gated_baseline"),
+}
+
+
+def _bm_load(kind: str):
+    """Per-seed (acc_L1, f1_L1, last_epoch, epochs, patience) of a budget-matched
+    rerun, read from the committed metrics/epoch_history/config files."""
+    d, row = BM_RUNS[kind]
+    out = []
+    for s in SEEDS:
+        base = ROOT / d / f"{row}_seed{s}" / row
+        files = [base / "metrics.json", base / "epoch_history.json",
+                 base / "config.json"]
+        if not all(f.exists() for f in files):
+            return None
+        m = json.loads(files[0].read_text())["eval"]["mechsplit"]
+        h = json.loads(files[1].read_text())
+        c = json.loads(files[2].read_text())
+        out.append(dict(acc=float(m["acc_L1"]), f1=float(m["f1_L1"]),
+                        last=max(int(e["epoch"]) for e in h),
+                        epochs=int(float(str(c.get("epochs")))),
+                        patience=int(float(str(c.get("patience"))))))
+    return out
+
+
+def _win(txt: str, anchor: str, n: int) -> str:
+    """The ``n`` flattened characters after ``anchor``; empty if absent."""
+    flat = _flat(txt)
+    i = flat.find(anchor)
+    return flat[i:i + n] if i >= 0 else ""
+
+
+def check_budget_matched(results: str, discussion: str, supp: str,
+                         verbose: bool) -> None:
+    """Re-derive every number the budget-matched rerun paragraphs state.
+
+    The reruns (concat baseline and gated baseline at 50 epochs, patience 8)
+    are the evidence behind 'the AR head effect is established on the concat
+    base and not detectable on the gated base'. Inputs are the committed
+    per-run files plus reports/ground_truth/; spreads are sample SDs over the
+    three seeds, as everywhere else in the paper.
+    """
+    global checked
+    bc, bg = _bm_load("concat"), _bm_load("gated")
+    if bc is None or bg is None:
+        skipped.append("budget-matched reruns: reports/reviewer_experiments/"
+                       "budget_matched*/ per-run files absent; rerun prose "
+                       "numbers not checked")
+        return
+    gt = {r: load("mechsplit", r) for r in
+          ("baseline_no_forgeas", "gated_baseline", "ar_baseline",
+           "gated_ar_baseline")}
+    if any(v is None for v in gt.values()):
+        skipped.append("budget-matched reruns: mechsplit ground truth absent")
+        return
+    col = lambda r, k: np.array([x[k] for x in gt[r]], dtype=float)
+    mean = lambda x: float(np.mean(x))
+    sd = lambda x: float(np.std(x, ddof=1))
+    psd = lambda x, y: float(np.sqrt((sd(x) ** 2 + sd(y) ** 2) / 2))
+    pp = lambda x, y: 100 * (mean(x) - mean(y))
+    ratio = lambda x, y: (mean(x) - mean(y)) / psd(x, y)
+
+    # The reruns must really be the budget they are described as.
+    for name, runs in (("concat", bc), ("gated", bg)):
+        checked += 1
+        bad = [r for r in runs if (r["epochs"], r["patience"]) != (50, 8)]
+        if bad:
+            failures.append(f"budget-matched {name} reruns are not all 50/8: "
+                            f"{[(r['epochs'], r['patience']) for r in runs]}")
+        elif verbose:
+            print(f"  ok  budget-matched {name} reruns configured 50/8")
+
+    mA = np.array([r["acc"] for r in bc]); mF = np.array([r["f1"] for r in bc])
+    gA = np.array([r["acc"] for r in bg])
+    B, G = col("baseline_no_forgeas", "acc_L1"), col("gated_baseline", "acc_L1")
+    AR, GAR = col("ar_baseline", "acc_L1"), col("gated_ar_baseline", "acc_L1")
+    ARf = col("ar_baseline", "f1_L1_sklearn")
+    g6, b6 = np.concatenate([G, gA]), np.concatenate([B, mA])
+    one = lambda x: f"{abs(x):.1f}"
+    three = lambda x: f"{x:.3f}"
+
+    # --- results.tex: the concat rerun sentence ---------------------------
+    w = _win(results, "reran the concat baseline", 1500)
+    for want, what in (
+            *[(str(r["last"]), f"concat rerun seed {sd_} stop epoch") for sd_, r in zip(SEEDS, bc)],
+            (three(mean(mA)), "matched concat acc_L1"),
+            (three(mean(B)), "original concat acc_L1"),
+            (one(pp(AR, mA)), "AR vs matched acc_L1 pp"),
+            (one(ratio(AR, mA)), "AR vs matched acc_L1 SD"),
+            (one(pp(ARf, mF)), "AR vs matched f1_L1 pp"),
+            (one(ratio(ARf, mF)), "AR vs matched f1_L1 SD")):
+        _require("results.tex", w, want, what, verbose)
+    checked += 1
+    if not all(a > b for a, b in zip(AR, mA)):
+        failures.append("results.tex says the AR head beats the matched baseline "
+                        "in every seed, but one seed does not")
+
+    # --- results.tex: the gated replicate paragraph -----------------------
+    w = _win(results, "Rerunning", 2800)
+    for want, what in (
+            *[(str(r["last"]), f"gated rerun seed {sd_} stop epoch") for sd_, r in zip(SEEDS, bg)],
+            (three(mean(gA)), "matched gated acc_L1"),
+            (three(mean(G)), "original gated acc_L1"),
+            (one(pp(gA, G)), "gated rerun - original pp"),
+            (one(ratio(gA, G)), "gated rerun - original SD"),
+            (one(pp(G, B)), "G effect original pp"),
+            (one(ratio(G, B)), "G effect original SD"),
+            (one(pp(gA, mA)), "G effect rerun pp"),
+            (one(ratio(gA, mA)), "G effect rerun SD"),
+            (one(pp(g6, b6)), "G effect pooled pp"),
+            (one((mean(g6) - mean(b6)) / np.sqrt((sd(g6) ** 2 + sd(b6) ** 2) / 2)),
+             "G effect pooled SD"),
+            (one(pp(GAR, G)), "AR on gated vs original pp"),
+            (one(ratio(GAR, G)), "AR on gated vs original SD"),
+            (one(pp(GAR, gA)), "AR on gated vs rerun pp"),
+            (one(ratio(GAR, gA)), "AR on gated vs rerun SD"),
+            (one(pp(GAR, g6)), "AR on gated pooled pp"),
+            *[(one(100 * (a - b)), f"AR on gated paired seed {sd_}")
+              for sd_, a, b in zip(SEEDS, GAR, gA)]):
+        _require("results.tex", w, want, what, verbose)
+
+    # --- discussion.tex ---------------------------------------------------
+    w = _win(discussion, "Matching its baseline", 500)
+    for want, what in ((one(pp(AR, mA)), "AR vs matched pp"),
+                       (one(ratio(AR, mA)), "AR vs matched SD"),
+                       (one(pp(gA, mA)), "gated effect in rerun pair pp"),
+                       (one(ratio(gA, mA)), "gated effect in rerun pair SD")):
+        _require("discussion.tex", w, want, what, verbose)
+
+    # --- supplementary.tex: convergence section --------------------------
+    sec = _win(_section(supp, "sec:supp_convergence"), "We resolved this", 3400)
+    for want, what in (
+            *[(three(r["acc"]), f"concat rerun seed {s} acc_L1")
+              for s, r in zip(SEEDS, bc)],
+            *[(three(v), f"original concat seed {s} acc_L1")
+              for s, v in zip(SEEDS, B)],
+            *[(three(r["acc"]), f"gated rerun seed {s} acc_L1")
+              for s, r in zip(SEEDS, bg)],
+            *[(str(r["last"]), f"concat rerun seed {s} last epoch")
+              for s, r in zip(SEEDS, bc)],
+            *[(str(r["last"]), f"gated rerun seed {s} last epoch")
+              for s, r in zip(SEEDS, bg)],
+            (one(pp(AR, mA)), "AR vs matched pp"),
+            (one(ratio(AR, mA)), "AR vs matched SD"),
+            (one(pp(gA, G)), "gated rerun - original pp"),
+            (one(100 * (GAR[0] - gA[0])), "AR on gated paired seed 42"),
+            (one(100 * (GAR[1] - gA[1])), "AR on gated paired seed 43")):
+        _require("supplementary.tex", sec, want, what, verbose)
+
+
+
+def check_run_scale(results: str, discussion: str, verbose: bool) -> None:
+    """The run-to-run scale the AR-head claims are restated against.
+
+    sigma_run is derived exactly as in check_replicate_sd (matched-seed retrains
+    of ar_scalar_forgeas in the cofactor ablation). A difference of two 3-run
+    means then carries sigma_run * sqrt(2/3); the gated x AR interaction, a
+    contrast over four 3-run means, carries sigma_run * sqrt(4/3).
+    """
+    global checked
+    bc = _bm_load("concat")
+    pub = load("mechsplit", "ar_scalar_forgeas")
+    fresh = {}
+    for s in SEEDS:
+        p = (COFACTOR_RUN_DIR / f"mechsplit_seed{s}" / "ar_scalar_forgeas"
+             / "metrics.json")
+        if p.is_file():
+            fresh[s] = json.loads(p.read_text())["eval"]["mechsplit"]["acc_L1"]
+    gt = {r: load("mechsplit", r) for r in
+          ("baseline_no_forgeas", "gated_baseline", "ar_baseline",
+           "gated_ar_baseline")}
+    if bc is None or pub is None or len(fresh) != 3 or any(v is None for v in gt.values()):
+        skipped.append("run-scale restatement: replicate pairs, matched reruns "
+                       "or ground truth absent; not checked")
+        return
+    diffs = [100 * (fresh[s] - pub[i]["acc_L1"]) for i, s in enumerate(SEEDS)]
+    sigma = statistics.stdev(diffs) / 2 ** 0.5
+    se2, se4 = sigma * (2 / 3) ** 0.5, sigma * (4 / 3) ** 0.5
+    col = lambda r: np.array([x["acc_L1"] for x in gt[r]], dtype=float)
+    B, G, AR, GAR = (col(r) for r in ("baseline_no_forgeas", "gated_baseline",
+                                      "ar_baseline", "gated_ar_baseline"))
+    mA = np.array([r["acc"] for r in bc])
+    m = np.mean
+    r_match = 100 * (m(AR) - m(mA)) / se2
+    r_pub = 100 * (m(AR) - m(B)) / se2
+    r_int = 100 * ((m(GAR) - m(B)) - (m(AR) - m(B)) - (m(G) - m(B))) / se4
+
+    w = _win(results, "Read against the run-to-run scale", 700)
+    for want, what in ((f"{sigma:.2f}", "sigma_run"), (f"{se2:.2f}", "SE of a difference of 3-run means"),
+                       (f"{r_match:.1f}", "matched AR margin in SE"),
+                       (f"{r_pub:.1f}", "unmatched AR margin in SE")):
+        _require("results.tex", w, want, what, verbose)
+    w = _win(results, "an interaction of", 400)
+    _require("results.tex", w, f"{abs(r_int):.1f}", "interaction in SE", verbose)
+    w = _win(results, "matched-seed retrains", 300)
+    for d in diffs:
+        _require("results.tex", w, f"{abs(d):.2f}", "replicate difference", verbose)
+    w = _win(discussion, "Matching its baseline", 600)
+    _require("discussion.tex", w, f"{r_match:.1f}", "matched AR margin in SE", verbose)
+    checked += 1
+    if not (r_match > 2 and r_pub < 2 and abs(r_int) < 2):
+        failures.append(
+            f"the run-scale sentences assume matched margin > 2 SE, unmatched "
+            f"< 2 SE and interaction < 2 SE; got {r_match:.2f}, {r_pub:.2f}, "
+            f"{abs(r_int):.2f}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--verbose", action="store_true")
@@ -2050,6 +2259,8 @@ def main() -> int:
                         tex, args.verbose)
     check_round5b_numbers((ROOT / "paper/sections/methods.tex").read_text(),
                           supp, args.verbose)
+    check_budget_matched(tex, (ROOT / "paper/sections/discussion.tex").read_text(), supp, args.verbose)
+    check_run_scale(tex, (ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
     check_cited_paths_are_tracked({
         "results.tex": tex,
         "supplementary.tex": supp,
