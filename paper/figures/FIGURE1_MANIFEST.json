@@ -16,7 +16,7 @@
   "exports": [
     {
       "path": "paper/figures/architecture_panels_latest.pdf",
-      "blob": "936c74c206dde7db011230772943a7e39bc3db53",
+      "blob": "46e144b63e96173f306747caf680db058084b902",
       "note": "the file \\includegraphics pulls in at results.tex:23"
     },
     {
@@ -29,7 +29,7 @@
   "exports_generated_from_source_blob": "97a5472610a7a9203357131db3a207ea2c04314f",
   "exports_current": false,
 
-  "stale_reason": "Established from history, not assumed: the PNG and PDF were last committed at 90b3415, where the source blob was 97a5472. git log shows the source has been touched twice since: 236775a (F4c), which fixed the 'probapility' typo on the column-0 label, and the I3 commit, which added the panel-(b.1) caption. The shipped pixels therefore still read 'MC-mean catalytic probapility (uncalibrated)' and lack the panel-(b.1) caption. Two source changes are waiting on one manual re-export.",
+  "stale_reason": "Established from history, not assumed: the PNG was last committed at 90b3415, where the source blob was 97a5472. The PDF was re-exported by hand on 2026-10-07 (and cropped to its content so the page aspect matches the earlier file, h/w 1.570): it carries the corrected 'MC-mean catalytic probability (uncalibrated)' label and its numbers (0.481, 0.511 / 0.329) match reports/ground_truth, but it does not contain the panel-(b.1) note (cell audit-i3-b1-caption at x=1835, y=30 in the .drawio), so it is still not an export of the current source. The PNG has not been re-exported. Both exports remain stale until a re-export that shows the note and refreshes the PNG",
 
   "how_to_refresh": "Open the .drawio in draw.io, export PNG over paper/enzymeforge-architecture_panels_latest.png, convert to paper/figures/architecture_panels_latest.pdf, then set source.blob and all exports[].blob to `git hash-object <file>`, set exports_generated_from_source_blob equal to source.blob, and set exports_current to true -- in the same commit. Flatten the alpha before reviewing: the PNG is RGBA and the panel headers are dark on transparent, so they read as absent."
 }
