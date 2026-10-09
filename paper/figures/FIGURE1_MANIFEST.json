@@ -10,26 +10,26 @@
 
   "source": {
     "path": "paper/figures/architecture_panels_latest.drawio",
-    "blob": "3d58b0fe02a0a11baadd06c217d353e27887a4fe"
+    "blob": "69ac7d9472b7f2b4c780d9bd314d9f89cfddb9b0"
   },
 
   "exports": [
     {
       "path": "paper/figures/architecture_panels_latest.pdf",
-      "blob": "46e144b63e96173f306747caf680db058084b902",
+      "blob": "9b197c83b5edf3112976d81969693c3e7197b2be",
       "note": "the file \\includegraphics pulls in at results.tex:23"
     },
     {
       "path": "paper/enzymeforge-architecture_panels_latest.png",
-      "blob": "435ad1186d09b7e713904d0af53b80968ce15ade",
+      "blob": "e1dd0fb34617e3da7904ccecb503a97622d445a4",
       "note": "draw.io keeps the editable mxfile inside this PNG's metadata"
     }
   ],
 
-  "exports_generated_from_source_blob": "97a5472610a7a9203357131db3a207ea2c04314f",
-  "exports_current": false,
+  "exports_generated_from_source_blob": "69ac7d9472b7f2b4c780d9bd314d9f89cfddb9b0",
+  "exports_current": true,
 
-  "stale_reason": "Established from history, not assumed: the PNG was last committed at 90b3415, where the source blob was 97a5472. The PDF was re-exported by hand on 2026-10-07 (and cropped to its content so the page aspect matches the earlier file, h/w 1.570): it carries the corrected 'MC-mean catalytic probability (uncalibrated)' label and its numbers (0.481, 0.511 / 0.329) match reports/ground_truth, but it does not contain the panel-(b.1) note (cell audit-i3-b1-caption at x=1835, y=30 in the .drawio), so it is still not an export of the current source. The PNG has not been re-exported. Both exports remain stale until a re-export that shows the note and refreshes the PNG",
+  "stale_reason": "Exports refreshed from the current source; both files show the panel-(b.1) note and the corrected label",
 
   "how_to_refresh": "Open the .drawio in draw.io, export PNG over paper/enzymeforge-architecture_panels_latest.png, convert to paper/figures/architecture_panels_latest.pdf, then set source.blob and all exports[].blob to `git hash-object <file>`, set exports_generated_from_source_blob equal to source.blob, and set exports_current to true -- in the same commit. Flatten the alpha before reviewing: the PNG is RGBA and the panel headers are dark on transparent, so they read as absent."
 }
