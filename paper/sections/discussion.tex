@@ -131,7 +131,14 @@ control: 480 proteins resolve only effects above roughly 3\,pp, and disabling
 the branch removes a BridgeNet input rather than blanking one, so the
 comparison confounds cofactor information with 71{,}680 of 3{,}003{,}372
 trainable parameters (2.4\%). An input-zeroing control would separate the two,
-but it would face the same seed-level noise and we have not run it. The
+but it would face the same seed-level noise and we have not run it.
+Resolving the contribution is a question of sample size. Taking
+$\sigma_{\text{run}}$\,=\,3.70\,pp from the replicate pairs in Methods and
+treating the observed $+$3.37\,pp as the true effect, a two-arm comparison
+needs about 10 runs per arm to clear two standard errors and about 19 for
+80\% power, against the three per arm we have. These counts rest on a normal
+approximation and on a $\sigma_{\text{run}}$ measured on one configuration, so
+they are indicative rather than exact. The
 standard-split pair (\texttt{gated\_ar\_forgeas\_nocofactor} against
 \texttt{gated\_ar\_forgeas}) has not been run either; on that split only
 51.8\% of the 541 test proteins carry a descriptor, so it should be reported

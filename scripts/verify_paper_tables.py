@@ -2245,6 +2245,46 @@ def check_no_conflict_markers(verbose: bool) -> None:
 
 
 
+def check_cofactor_power(discussion: str, verbose: bool) -> None:
+    """The sample-size sentence in limitation (v), and the intro qualifier.
+
+    sigma_run comes from the matched-seed replicate pairs exactly as in
+    check_replicate_sd; the effect is the measured cofactor ON-OFF acc_L1
+    delta. For two arms of n runs the SE of the difference is
+    sigma*sqrt(2/n), so n = 2 sigma^2 (z/d)^2 with z = 2 (two SE) or 2.8
+    (80 percent power, two-sided 0.05).
+    """
+    import math
+    global checked
+    pub = load("mechsplit", "ar_scalar_forgeas")
+    on, off = {}, {}
+    for s in (42, 43, 44):
+        for store, name in ((on, "ar_scalar_forgeas"), (off, "ar_scalar_forgeas_nocofactor")):
+            p = COFACTOR_RUN_DIR / f"mechsplit_seed{s}" / name / "metrics.json"
+            if p.is_file():
+                store[s] = json.loads(p.read_text())["eval"]["mechsplit"]["acc_L1"]
+    if pub is None or len(on) != 3 or len(off) != 3:
+        skipped.append("cofactor power statement: replicate pairs or the ON/OFF "
+                       "runs absent; not checked")
+        return
+    diffs = [100 * (on[s] - pub[i]["acc_L1"]) for i, s in enumerate((42, 43, 44))]
+    sigma = statistics.stdev(diffs) / 2 ** 0.5
+    d = 100 * (statistics.mean(on.values()) - statistics.mean(off.values()))
+    n2 = math.ceil(2 * sigma ** 2 * (2.0 / d) ** 2)
+    n80 = math.ceil(2 * sigma ** 2 * (2.8 / d) ** 2)
+    w = _flat(_win(discussion, "Resolving the contribution", 700))
+    for want, what in ((f"{sigma:.2f}", "sigma_run"), (f"{d:.2f}", "cofactor ON-OFF acc_L1 delta"),
+                       (f"about {n2} runs per arm", "runs per arm to clear two SE"),
+                       (f"about {n80} for", "runs per arm for 80 percent power")):
+        _require("discussion.tex", w, want, what, verbose)
+    intro = _flat((ROOT / "paper/sections/introduction.tex").read_text())
+    _require("introduction.tex", _win(intro, "largest gains in cofactor-dependent classes", 260),
+             "do not attribute to the cofactor stream", "cofactor-dependent-class qualifier", verbose)
+    checked += 1
+    if not (n2 > 3 and n80 > n2):
+        failures.append(f"power statement implausible: n2={n2}, n80={n80}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--verbose", action="store_true")
@@ -2292,6 +2332,7 @@ def main() -> int:
     check_budget_matched(tex, (ROOT / "paper/sections/discussion.tex").read_text(), supp, args.verbose)
     check_run_scale(tex, (ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
     check_no_conflict_markers(args.verbose)
+    check_cofactor_power((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
     check_cited_paths_are_tracked({
         "results.tex": tex,
         "supplementary.tex": supp,
