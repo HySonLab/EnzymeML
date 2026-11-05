@@ -1083,6 +1083,31 @@ ROWS: list[AblationRow] = [
             "delta is the expected signature if the branch is doing work."
         ),
     ),
+    AblationRow(
+        index=39,
+        name="seq_only_ar",
+        description=(
+            "Frozen ESM-2 sequence stream only (no structure, cofactor or "
+            "ForgeAS) with the autoregressive EC head."
+        ),
+        v2_config_overrides={
+            "use_structure": False,
+            "use_cofactor": False,
+            "use_active_site": False,
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir=None,
+        required_artifacts=[],
+        enabled=False,
+        notes=(
+            "J-BHI review M2(a): tests whether structure, cofactor and "
+            "ForgeAS add anything over a PLM with the hierarchical head. "
+            "Same budget as ar_baseline (50 epochs, patience 8). Disabled "
+            "by default so the standard sweep is unchanged; run with --row."
+        ),
+    ),
 ]
 
 

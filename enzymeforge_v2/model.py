@@ -104,6 +104,7 @@ class EnzymeForgeV2Predictor(nn.Module):
         classifier_dropout: float = 0.1,
         use_cofactor: bool = True,
         use_active_site: bool = True,
+        use_structure: bool = True,
         autoregressive_head: bool = False,
         use_edl: bool = False,
         ec_tree: Optional[dict] = None,
@@ -111,7 +112,7 @@ class EnzymeForgeV2Predictor(nn.Module):
     ) -> None:
         super().__init__()
 
-        if not use_cofactor and not use_active_site:
+        if not use_cofactor and not use_active_site and use_structure:
             # The seq+struct-only baseline doesn't need v2; rely on v1's
             # ``baseline`` variant instead. Fail loudly rather than building
             # a degenerate model.
@@ -128,10 +129,16 @@ class EnzymeForgeV2Predictor(nn.Module):
         self.num_ec_classes = num_ec_classes
         self.use_cofactor = use_cofactor
         self.use_active_site = use_active_site
+        # use_structure=False drops the GearNet/backbone branch (sequence-only
+        # control for the J-BHI review). The default keeps module creation
+        # order, and therefore the RNG stream, identical to earlier runs.
+        self.use_structure = use_structure
 
         # --- Per-modality projections into the common hidden dim ---
         self.embedding_proj = nn.Linear(input_dim, embed_dim)
-        self.structure_proj = nn.Linear(5 * 3, embed_dim)  # 5 backbone atoms × 3 coords
+        self.structure_proj: Optional[nn.Linear] = (
+            nn.Linear(5 * 3, embed_dim) if use_structure else None
+        )  # 5 backbone atoms × 3 coords
         self.cofactor_proj: Optional[nn.Linear] = (
             nn.Linear(cofactor_dim, embed_dim) if use_cofactor else None
         )
@@ -159,7 +166,9 @@ class EnzymeForgeV2Predictor(nn.Module):
         # Equalizes activation magnitudes across modalities (seq ~0.16 std,
         # cofactor ~0.25 std, active-site ~0.10 std without this).
         self.seq_norm = nn.LayerNorm(embed_dim)
-        self.struct_norm = nn.LayerNorm(embed_dim)
+        self.struct_norm: Optional[nn.Module] = (
+            nn.LayerNorm(embed_dim) if use_structure else None
+        )
         self.cofactor_norm: Optional[nn.Module] = (
             nn.LayerNorm(embed_dim) if use_cofactor else None
         )
@@ -168,14 +177,18 @@ class EnzymeForgeV2Predictor(nn.Module):
         )
 
         # --- Structure encoder (GearNet, reused from v1) ---
-        self.gearnet = GearNet(
-            input_dim=embed_dim,
-            hidden_dim=embed_dim,
-            num_steps=gearnet_steps,
+        self.gearnet: Optional[nn.Module] = (
+            GearNet(
+                input_dim=embed_dim,
+                hidden_dim=embed_dim,
+                num_steps=gearnet_steps,
+            )
+            if use_structure
+            else None
         )
 
         # --- N-branch BridgeNet fusion ---
-        num_branches = 2  # seq + struct (gearnet output)
+        num_branches = 2 if use_structure else 1  # seq (+ struct via gearnet)
         if use_cofactor:
             num_branches += 1
         if use_active_site:
@@ -295,11 +308,12 @@ class EnzymeForgeV2Predictor(nn.Module):
         x_seq = self.seq_norm(self.embedding_proj(embeddings))   # [B, L, embed_dim]
 
         # --- Structure branch: flatten 5 × 3 → 15, project, then GearNet ---
-        struct_flat = structure_feats.reshape(B, L, -1)          # [B, L, 15]
-        x_struct = self.structure_proj(struct_flat)              # [B, L, embed_dim]
-        x_struct = self.struct_norm(self.gearnet(x_struct, adj_matrix))  # [B, L, embed_dim]
-
-        branches: list[torch.Tensor] = [x_seq, x_struct]
+        branches: list[torch.Tensor] = [x_seq]
+        if self.use_structure:
+            struct_flat = structure_feats.reshape(B, L, -1)      # [B, L, 15]
+            x_struct = self.structure_proj(struct_flat)          # [B, L, embed_dim]
+            x_struct = self.struct_norm(self.gearnet(x_struct, adj_matrix))
+            branches.append(x_struct)
 
         # --- Optional cofactor branch ---
         if self.use_cofactor:

@@ -106,6 +106,7 @@ class V2TrainingConfig:
     classifier_dropout: float = 0.1
     use_cofactor: bool = True
     use_active_site: bool = True
+    use_structure: bool = True
 
     # --- Optimizer ---
     lr: float = 1e-4
@@ -189,6 +190,7 @@ class V2TrainingConfig:
             classifier_dropout=self.classifier_dropout,
             use_cofactor=self.use_cofactor,
             use_active_site=self.use_active_site,
+            use_structure=self.use_structure,
             autoregressive_head=self.autoregressive_head,
             use_edl=self.use_edl,
             ec_tree=self.ec_tree,

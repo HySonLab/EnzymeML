@@ -265,3 +265,47 @@ class TestParameterBudget:
         assert m4.num_branches == 4
         assert m3a.num_branches == 3
         assert m3b.num_branches == 3
+
+
+class TestSequenceOnly:
+    """use_structure=False: the sequence-only control (J-BHI review M2a)."""
+
+    def _model(self, **kw):
+        torch.manual_seed(0)
+        return EnzymeForgeV2Predictor(
+            input_dim=INPUT_DIM, num_ec_classes=NUM_EC,
+            use_structure=False, use_cofactor=False, use_active_site=False, **kw,
+        ).eval()
+
+    def test_single_branch_and_no_structure_params(self):
+        model = self._model()
+        assert model.num_branches == 1
+        assert not any(
+            n.startswith(("structure_proj", "struct_norm", "gearnet"))
+            for n, _ in model.named_parameters()
+        )
+
+    def test_forward_shape_and_ignores_structure(self, tiny_inputs):
+        model = self._model()
+        kw = dict(tiny_inputs, cofactor_feats=None, active_site_feats=None)
+        out = model(**kw)
+        assert out.shape == (B, NUM_EC) and torch.isfinite(out).all()
+        kw2 = dict(kw, structure_feats=torch.randn(B, L, 5, 3) * 100)
+        assert torch.equal(out, model(**kw2))
+
+    def test_gated_single_branch_runs(self, tiny_inputs):
+        model = self._model(bridge_type="gated")
+        kw = dict(tiny_inputs, cofactor_feats=None, active_site_feats=None)
+        assert model(**kw).shape == (B, NUM_EC)
+
+    def test_default_still_builds_structure_branch(self):
+        model = EnzymeForgeV2Predictor(input_dim=INPUT_DIM, num_ec_classes=NUM_EC)
+        assert model.use_structure and model.num_branches == 4
+        assert any(n.startswith("gearnet") for n, _ in model.named_parameters())
+
+    def test_structure_plus_seq_only_still_raises(self):
+        with pytest.raises(ValueError, match="at least one of"):
+            EnzymeForgeV2Predictor(
+                input_dim=INPUT_DIM, num_ec_classes=NUM_EC,
+                use_cofactor=False, use_active_site=False,
+            )
