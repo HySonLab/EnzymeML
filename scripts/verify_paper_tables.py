@@ -1537,12 +1537,8 @@ def check_prose_numbers(supp: str, methods: str, results: str, verbose: bool) ->
         _require("methods", fmeth, f"{worst[0]:.3f}",
                  f"largest sweep SD ({worst[1]} {worst[2]})", verbose)
 
-    # i5: lambda = 1 maximises accuracy but not AUROC; both values are quoted.
-    if DIFFUSION.exists():
-        by = json.loads(DIFFUSION.read_text())["by_lambda"]
-        for lam in ("0.5", "1"):
-            _require("results", fres, f"{by[lam]['auroc_macro_ovr']:.4f}",
-                     f"GraphEC AUROC at lambda={lam}", verbose)
+    # i5 (GraphEC AUROC at lambda 0.5 and 1) retired: GraphEC is no longer
+    # quoted in results.tex (J-BHI revision); it is documented in S13 only.
 
 
 ESMFOLD_DIR = ROOT / "data/generated/esmfold_pdbs"
@@ -2355,7 +2351,7 @@ def main() -> int:
     check_table(tex, "tab:standard", STANDARD_ROWS, STANDARD_COLS, "standard", args.verbose)
     check_table(tex, "tab:mechsplit", MECHSPLIT_ROWS, MECHSPLIT_COLS, "mechsplit", args.verbose)
     check_ablation(tex, args.verbose)
-    check_graphec_row(tex, args.verbose)
+    # check_graphec_row retired with the GraphEC row of Table 1 (J-BHI revision)
     check_clean_rows(tex, args.verbose)
     check_trivial_floors(tex, args.verbose)
     check_abstract(args.verbose)

@@ -135,29 +135,25 @@ beyond binary catalytic residue classification, which we confirm in the
 ablation analysis below.
 
 % =====================================================================
-\subsection{EnzymeForge matches CLEAN in distribution and leads it on
+\subsection{EnzymeForge against retrained CLEAN on the standard split and
 MechSplit}
 \label{sec:main_results}
 % =====================================================================
 
-We compare EF against CLEAN~\cite{yu2023enzyme} and
-GraphEC~\cite{song2024graphec}. CLEAN is retrained on each split's own
-training partition; GraphEC (5-fold ensemble) is evaluated from its released
-pretrained checkpoints. We generated ESMFold structures and DSSP
-features for all 541 test proteins so that GraphEC can be evaluated on the
-\emph{same} test set as CLEAN and EF.
+We compare EF against CLEAN~\cite{yu2023enzyme}, retrained on each split's own
+training partition. A second published method, GraphEC~\cite{song2024graphec},
+is not compared: our reproduction fell far below its published performance for
+reasons we could not identify, so it supports no comparative claim
+(Supplementary Section~\ref{sec:supp_graphec}).
 
-\textbf{What is and is not matched.} All three methods are evaluated on
+\textbf{What is and is not matched.} Both methods are evaluated on
 identical test proteins and scored by one metric implementation, but the
 training sets are not equal, and not in EF's favour. CLEAN is retrained on
 every protein in the partition (74{,}487 on the standard split, 25{,}923 on
 MechSplit) because its recipe uses no validation set, whereas EF holds out
 10\% for early stopping and therefore trains on 66{,}735 and 23{,}331
 respectively --- 10.4\% and 10.0\% less data than the baseline it is compared
-against. GraphEC is not matched at all: its released model was pretrained on a
-different corpus, so per-class support on this test set differs from both other
-methods (Supplementary Section~\ref{sec:supp_graphec}), and we treat it as a
-reference point rather than a controlled comparison.
+against.
 
 \paragraph{Standard split (541 test proteins, 5{,}106 EC classes).}
 Table~\ref{tab:standard} compares all methods on the same 541 test
@@ -180,8 +176,9 @@ intervals reflect test-set sampling only and exclude run-to-run training
 variance. A 2\,pp margin here is roughly eleven proteins, so this test set
 cannot resolve differences of the size EF and CLEAN exhibit. We therefore do not claim an in-distribution advantage over CLEAN: the
 defensible reading of Table~\ref{tab:standard} is that EF matches CLEAN on the
-standard split, and that EF's advantage appears under distribution shift
-(Table~\ref{tab:mechsplit}).
+standard split, and that its point estimates are higher under distribution
+shift (Table~\ref{tab:mechsplit}), a difference the intervals below do not
+resolve.
 
 That pooled parity also conceals a split within the test set. Its two sources
 differ in exactly the inputs EF consumes: all 149~Price proteins carry ESMFold
@@ -199,51 +196,34 @@ Section~\ref{sec:supp_provenance}).
 
 On macro F1 the two are likewise close: the best EF variant reaches 0.331
 (EF\,+\,G\,+\,AR) against CLEAN's 0.332. AUROC is
-likewise even, and GraphEC in fact attains the highest value (0.950), above
-EF\,+\,G\,+\,FA (0.944) and the two AR variants (0.933). The AR head factorises the prediction as a
+reported for EF only, since CLEAN has no comparable value in
+Table~\ref{tab:standard}: 0.944 for EF\,+\,G\,+\,FA and 0.933 for the two AR
+variants. The AR head factorises the prediction as a
 parent-conditioned cascade, so probability mass off the predicted
 hierarchy path is suppressed; this sharpens top-1 and coarse-level
 decisions but discards the off-path ranking information that AUROC
 rewards, which is why the AR variants trail on that metric while leading
 on every hierarchical one.
 
-GraphEC's margin should not be read as an architecture gap alone. Unlike
-CLEAN and EF, it is evaluated from pretrained checkpoints trained on a
-different corpus, so per-class support on this test set is not matched: its
-errors concentrate almost entirely in sparsely supported EC classes
-(acc$_{\text{L1}}$\,=\,0.645 for the 197 test proteins whose EC appears one to
-four times in GraphEC's training set, versus 0.944 for the 107 with at
-least twenty occurrences, both at $\lambda = 1$; Supplementary
-Section~\ref{sec:supp_graphec}). Retraining EF on the reduced set
-for which GraphEC-style inputs can be generated shrinks the gap to
-$+$4.0\,pp accuracy and $+$2.5\,pp acc$_{\text{L1}}$, so most of the
-standard-split margin reflects training-set composition rather than
-architecture. The mechanism-aware comparison below, where CLEAN and EF are
+The mechanism-aware comparison below, where CLEAN and EF are
 retrained on identical data, is the more informative one.
 
 \begin{table}[htbp]
   \centering
   \caption{\textbf{Standard split results} (541 test proteins, 5{,}106
   EC classes). All methods evaluated on the \emph{same} test set.
-  GraphEC uses a 5-fold ensemble; all EF variants are single models.
+  All EF variants are single models.
   G\,=\,gated fusion, FA\,=\,ForgeAS, AR\,=\,autoregressive head.
-  EF variants are mean$\pm$std over 3 seeds (42, 43, 44); CLEAN and
-  GraphEC are single runs. Best EF mean in bold (ties bolded jointly).
+  EF variants are mean$\pm$std over 3 seeds (42, 43, 44); CLEAN is a
+  single run. Best EF mean in bold (ties bolded jointly).
   All methods are scored with a single metric implementation: macro F1
   averages over the classes present in $y_{\text{true}} \cup y_{\text{pred}}$
   (the \texttt{scikit-learn} default), and AUROC is macro one-vs-rest with
   mean ranks for tied scores (equivalent to
   \texttt{sklearn.metrics.roc\_auc\_score}). The EF baseline AUROC was
   recovered by re-evaluating the saved checkpoints, which reproduce their
-  logged accuracy and macro F1 exactly. Each method is run through its own
-  complete inference pipeline: CLEAN with MaxSep and its GMM, GraphEC with its
-  label diffusion ($\lambda = 1$, which maximises its accuracy, macro F1 and
-  acc$_{\text{L1}}$; its AUROC is marginally higher at $\lambda = 0.5$,
-  $0.9504$ against $0.9502$).
-  $^\ast$Our GraphEC reproduction substantially underperforms the published
-  model and we cannot account for the difference; these values are a lower
-  bound on GraphEC and should not be read as its capability
-  (Supplementary Section~\ref{sec:supp_graphec}).}
+  logged accuracy and macro F1 exactly. CLEAN is run through its complete
+  inference pipeline, with MaxSep and its GMM.}
   \label{tab:standard}
   \footnotesize
   \setlength{\tabcolsep}{4pt}
@@ -252,7 +232,6 @@ retrained on identical data, is the more informative one.
     Model & Acc & mF1 & AUROC & acc$_{\text{L1}}$ & f1$_{\text{L1}}$ \\
     \midrule
     CLEAN  & .490 & .332 & ---   & .950 & .950 \\
-    GraphEC (5-fold)$^\ast$ & .366 & .264 & .950  & .804 & .839 \\
     \midrule
     EF baseline        & .466$\pm$.012 & .297$\pm$.011 & .942$\pm$.006 & .930$\pm$.010 & .921$\pm$.020 \\
     EF + G + FA        & .503$\pm$.024 & .328$\pm$.014 & \textbf{.944}$\pm$.005 & .948$\pm$.019 & .927$\pm$.040 \\
@@ -306,16 +285,7 @@ the acc$_{\text{L2}}$ margin is therefore measured against a baseline
 performing at the trivial floor, and we report it as such. We therefore make no
 claim of superiority over CLEAN on MechSplit: we report the point estimates and
 intervals above, and treat the L3 numbers as indicative only.
-GraphEC is omitted from Table~\ref{tab:mechsplit}. Its pretrained release was
-fit on the full CLEAN label space (5{,}106 EC classes), which contains every
-MechSplit test class, so the pretrained model cannot be evaluated on a
-mechanism-disjoint split without EC leakage. Our attempt to retrain it instead
-did not produce a usable comparison: in that run GraphEC's structural features
-were generated for only 627 of 28{,}335 training and 168 of 6{,}309 test
-proteins (2.3\% overall), so the resulting model is undertrained rather than
-merely evaluated on a subset. We report it in Supplementary
-Section~\ref{sec:supp_graphec} for
-completeness and draw no comparative conclusion from it.
+
 
 \begin{table}[htbp]
   \centering

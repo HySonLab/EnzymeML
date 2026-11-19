@@ -745,36 +745,6 @@ acc$_{\text{L3}}$, with lower bounds of $0.46$ and $0.13$\,pp, at a level where
 accuracy does not exceed the trivial floor. The only resolved component effects
 are the AR head and gating over the flat baseline at acc$_{\text{L2}}$.
 
-\noindent
-\textbf{Standard split, vs.\ GraphEC.} With label diffusion enabled, every
-EnzymeForge variant still separates from our GraphEC in every seed at both
-levels, by $+$9.1 to $+$17.4\,pp with corrected $p \le 1.7\times10^{-3}$
-throughout (35 of the 36 comparisons are below $10^{-3}$; the exception is the
-smallest margin, EF baseline at seed~44). This
-should not be read as an architectural result, for two reasons. First,
-\emph{CLEAN separates from GraphEC by the same margin} ($+$12.4\,pp accuracy,
-$+$14.6\,pp acc$_{\text{L1}}$, likewise significant), so the gap does not
-distinguish EnzymeForge from CLEAN. Second, and decisively, our GraphEC
-reproduction falls well short of the published model for reasons we could not
-identify (Section~\ref{sec:supp_graphec}), so these tests establish only that
-our reproduction is weaker --- a statement about our setup, not about GraphEC.
-The Table~1 comparison also gives EnzymeForge roughly twice as many training
-proteins as GraphEC can generate structural features for (66{,}735 against
-34{,}467), although GraphEC's nominal training file is larger than ours
-(74{,}487); under matched training data the accuracy margin shrinks to $+$4.0\,pp and
-GraphEC leads on macro~F1. We base no claim on out-performing GraphEC.
-
-\noindent
-\textbf{MechSplit.} The picture is different on the 6{,}309-protein
-mechanism-disjoint split, where the autoregressive variants separate from CLEAN
-consistently and by large margins. The gains attributable to the AR head
-survive correction in every seed; the gated variants without the AR head do
-not, which matches the component ablation in main-text Table~3.
-Note that acc$_{\text{L3}}$ being significantly above CLEAN is
-compatible with the caveat in the main text that it sits below a
-most-frequent-class predictor: both statements are true, and the L3 numbers
-remain indicative.
-
 % =====================================================================
 \section{GraphEC fair comparison details}
 \label{sec:supp_graphec}
