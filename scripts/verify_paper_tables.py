@@ -675,6 +675,44 @@ def check_controls(results: str, verbose: bool) -> None:
         print("  ok  controls paragraph and Table 3 control rows")
 
 
+def check_new_abstract(verbose: bool) -> None:
+    """The J-BHI abstract: length, and each quoted number against its CSV.
+
+    Cluster-interval figures are compared by absolute value; signs are not
+    checked. Other quoted values (MechSplit size, homology shares) are checked
+    elsewhere in the verifier against their own artifacts.
+    """
+    global checked
+    import csv
+    import re
+    txt = ABSTRACT.read_text()
+    m = re.search(r"% ABSTRACT-BEGIN(.*?)% ABSTRACT-END", txt, re.S)
+    if not m:
+        failures.append("main.tex: ABSTRACT-BEGIN/END markers missing")
+        return
+    ab = m.group(1).replace("{,}", ",").replace("\\%", "%")
+    ab = re.sub(r"\\textbf\{Abstract---\}", "", ab)
+    plain = re.sub(r"\$[^$]*\$", "N", ab)
+    words = len(re.findall(r"\S+", re.sub(r"\\[a-z]+|[{}%]", " ", plain)))
+    checked += 1
+    if words > 250:
+        failures.append(f"abstract has {words} words (limit 250)")
+    rows = list(csv.DictReader(CLUSTER_CI.read_text().splitlines()))
+    def row(split, level, a, b):
+        return [x for x in rows if (x["split"], x["level"], x["a"], x["b"])
+                == (split, level, a, b)][0]
+    flat = _flat(ab)
+    for r in (row("mechsplit", "acc_L1", "ar_scalar_forgeas", "clean"),
+              row("mechsplit", "acc_L2", "ar_baseline", "baseline_no_forgeas")):
+        for key in ("delta_pp", "ci_lo_pp", "ci_hi_pp"):
+            checked += 1
+            if f"{abs(float(r[key])):.2f}".rstrip("0").rstrip(".") not in flat:
+                failures.append(f"abstract: {r['level']} {r['a']} {key}="
+                                f"{r[key]} not found")
+    if verbose:
+        print(f"  ok  abstract ({words} words)")
+
+
 def check_abstract(verbose: bool) -> None:
     """The abstract's numbers, against the same ground truth as the tables.
 
@@ -685,16 +723,12 @@ def check_abstract(verbose: bool) -> None:
     """
     global checked
     src = ABSTRACT.read_text()
-    i = src.index("Structured Abstract") if "Structured Abstract" in src else 0
-    abstract = src[i:src.index("Main text")] if "Main text" in src else src[i:]
-    abstract = _flat(abstract)
+    i = src.index("ABSTRACT-BEGIN")
+    abstract = _flat(src[i:src.index("ABSTRACT-END")])
 
-    want = [("standard", "gated_ar_forgeas", "accuracy"),
-            ("standard", "gated_ar_forgeas", "acc_L1"),
-            ("standard", "gated_ar_forgeas", "f1_L1_sklearn"),
-            ("standard", "gated_ar_forgeas", "macro_f1_sklearn"),
-            ("mechsplit", "ar_scalar_forgeas", "acc_L1"),
-            ("mechsplit", "ar_scalar_forgeas", "f1_L1_sklearn")]
+    # J-BHI abstract no longer quotes EF point estimates; only CLEAN's two
+    # acc_L1 values (the headline motivation) are checked here.
+    want: list = []
     for split, row, col in want:
         t = truth(split, row, col)
         if t is None:
@@ -707,8 +741,7 @@ def check_abstract(verbose: bool) -> None:
         elif verbose:
             print(f"  ok  abstract {split}/{row}/{col} = {exp}")
 
-    for art, cols in ((CLEAN_STD, ("accuracy", "acc_L1", "macro_f1")),
-                      (CLEAN_MS, ("acc_L1",))):
+    for art, cols in ((CLEAN_STD, ("acc_L1",)), (CLEAN_MS, ("acc_L1",))):
         m = json.loads(art.read_text())
         for col in cols:
             exp = fmt3(m[col])
@@ -718,24 +751,14 @@ def check_abstract(verbose: bool) -> None:
             elif verbose:
                 print(f"  ok  abstract CLEAN/{col} = {exp}")
 
-    # CLEAN's MechSplit collapse, the paper's headline motivation.
-    drop = (json.loads(CLEAN_STD.read_text())["acc_L1"]
-            - json.loads(CLEAN_MS.read_text())["acc_L1"]) * 100
-    checked += 1
-    if f"{drop:.1f}" not in abstract:
-        failures.append(f"abstract: CLEAN's MechSplit drop is {drop:.1f} pp; "
-                        f"not quoted")
-    elif verbose:
-        print(f"  ok  abstract CLEAN drop = {drop:.1f} pp")
-
-    # Canary: the withdrawal of the standard-split claim must survive edits.
-    checked += 1
-    if "no in-distribution advantage" not in abstract:
-        failures.append("abstract: the standard-split margins are not "
-                        "significant, so the abstract must still disclaim an "
-                        "in-distribution advantage; that sentence is gone")
-    elif verbose:
-        print("  ok  abstract still disclaims an in-distribution advantage")
+    # Canaries: the abstract must keep disclaiming a superiority claim and
+    # must keep stating that its intervals exclude run-to-run variance.
+    for phrase in ("matches CLEAN", "exclude run-to-run training variance"):
+        checked += 1
+        if phrase not in abstract:
+            failures.append(f"abstract: required statement '{phrase}' is gone")
+        elif verbose:
+            print(f"  ok  abstract keeps '{phrase}'")
 
 
 CONVERGENT = ROOT / "reports/convergent_controlled/summary.json"
@@ -2411,6 +2434,7 @@ def main() -> int:
     check_abstract(args.verbose)
     check_cluster_prose(tex, args.verbose)
     check_controls(tex, args.verbose)
+    check_new_abstract(args.verbose)
 
     supp = (ROOT / "paper/supplementary.tex").read_text()
     check_supp_table(supp, "tab:supp_sweep_standard", SUPP_STANDARD_COLS,

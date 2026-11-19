@@ -69,8 +69,8 @@
 % ---- Title ----
 \title{%
   \vspace{-1.2cm}
-  \textbf{EnzymeForge: Mechanism-grounded evaluation and active-site-aware
-  multimodal fusion for enzyme function prediction}%
+  \textbf{Entry-disjoint evaluation of enzyme function prediction:
+  hierarchical decoding is the robust gain}%
 }
 
 % ---- Authors (Bioinformatics style) ----
@@ -87,70 +87,35 @@
 
 \maketitle
 
-  % ---- Structured Abstract (Bioinformatics format) ----
+  % ABSTRACT-BEGIN
   \begin{center}
   \parbox{0.92\textwidth}{%
     \small
-    \textbf{Motivation:}
-    Enzyme Commission (EC) number prediction has advanced rapidly, yet on
-    standard benchmarks most test enzymes have a close training homolog, so
-    reported accuracy says little about catalytically novel
-    enzymes. Few methods explicitly encode cofactor
-    information as a dedicated input, and the extent to which models generalise across catalytic
-    mechanisms has not been systematically quantified.
-
-    \textbf{Results:}
-    We introduce \textbf{MechSplit}, an out-of-distribution benchmark built from
-    1{,}003 M-CSA entries expanded to 34{,}644 enzymes, partitioned so that no
-    M-CSA mechanism entry spans train and test. Retrained
-    under MechSplit, CLEAN drops from acc$_{\text{L1}}$\,=\,0.950 on the standard
-    split to 0.411 ($-$53.9\,pp); the split also strips train--test homology
-    (10.0\% of test proteins keep a full-length training homolog versus 83.2\%
-    on the standard split), so we read the drop as out-of-distribution
-    difficulty rather than mechanism novelty alone.
-    We present \textbf{EnzymeForge}, a multimodal architecture fusing protein
-    language model embeddings, GearNet structure features, and AlphaFill-derived
-    cofactor descriptors through gated fusion, augmented by
-    \textbf{ForgeAS}---a fourth-modality active-site predictor combining frozen
-    ESM-2, a geometric GNN, and EC-contrastive pretraining.
-    On MechSplit, EnzymeForge (autoregressive EC head with scalar ForgeAS
-    features) achieves acc$_{\text{L1}}$\,=\,0.481 and
-    f1$_{\text{L1}}$\,=\,0.428, surpassing retrained CLEAN by $+$7.0\,pp and
-    $+$7.8\,pp respectively; the acc$_{\text{L1}}$ and acc$_{\text{L2}}$
-    margins hold in every seed under paired McNemar testing (worst
-    Holm-corrected $p = 1.8\times10^{-9}$). On the standard CLEAN benchmark
-    (5{,}106 EC classes), EnzymeForge (gated fusion with autoregressive head
-    and ForgeAS) \emph{matches} retrained CLEAN rather than surpassing it:
-    0.511 accuracy, acc$_{\text{L1}}$\,=\,0.972 and
-    f1$_{\text{L1}}$\,=\,0.974 against CLEAN's 0.490, 0.950 and 0.950, and
-    macro F1 0.329 against 0.332. Neither the accuracy nor the
-    acc$_{\text{L1}}$ difference reaches significance on the 541 shared test
-    proteins (smallest Holm-corrected $p = 0.11$); f1$_{\text{L1}}$ and macro F1
-    are not amenable to the paired per-sample test and were not tested. We
-    therefore claim no in-distribution advantage. All methods are scored with
-    a single metric implementation, and we report the best-performing
-    configuration per benchmark.
-    ForgeAS embedding similarity is not a usable retrieval criterion for
-    shared catalysis; the ablation gains come from its catalytic-probability
-    channel, not the embedding.
-
-    \textbf{Availability and Implementation:}
-    Source code and the MechSplit split artifact are available at
-    \url{https://github.com/HySonLab/EnzymeML}; trained checkpoints and the
-    test-set feature caches are deposited at Zenodo
-    (\TODO{insert deposition DOI before submission}).
-
-    \textbf{Contact:} \texttt{sonht@hcmiu.edu.vn}
-
-    \textbf{Supplementary information:} Supplementary data are available at
-    \textit{Bioinformatics} online.
+    \textbf{Abstract---}Computational prediction of enzyme function is used to annotate the protein
+    sequences that lack experimental characterisation, but on standard benchmarks
+    most test enzymes have a close homologue in the training data, so accuracy may overstate performance on novel enzymes. We describe MechSplit, a
+    benchmark of 34{,}644 enzymes from 1{,}003 Mechanism and Catalytic Site
+    Atlas entries, assigning whole entries to training or test. Only
+    10.0\% of its 6{,}309 test proteins retain a full-length training homologue,
+    against 83.2\% on the standard split, and retrained on MechSplit, a leading method (CLEAN) falls from 0.950 on the standard split to 0.411 first-level accuracy. We evaluate
+    EnzymeForge, a multimodal classifier that combines protein language model
+    embeddings, structure, cofactor context and a predicted active-site feature,
+    using paired bootstrap resampling over enzyme classes. No configuration is distinguishable from CLEAN at the first or second
+    level (best: $+$6.96 percentage points, 95\% interval $-$3.37 to $+$15.42). The
+    one resolved component effect is an autoregressive hierarchical output head,
+    which raises second-level accuracy over a flat head by 6.65 points (2.23 to
+    11.75). A control using only the language model embedding with that head is not separable from two of three multimodal configurations, so we find no resolved benefit from structure or cofactor inputs, and an
+    active-site contribution remains unresolved. On the standard benchmark the
+    classifier matches CLEAN. The intervals exclude run-to-run training variance.
+    Evaluation separating homology from novelty, and hierarchical decoding, withstand scrutiny for annotating uncharacterised enzymes.
   }
   \end{center}
+  % ABSTRACT-END
   \vspace{0.5cm}
 
 % ---- Keywords ----
 \noindent\textbf{Keywords:} enzyme function prediction; EC number prediction;
-mechanism-based evaluation; catalytic-site prediction; multimodal fusion
+entry-disjoint evaluation; hierarchical classification; multimodal learning
 \vspace{0.4cm}
 
 % ---- Main text ----
