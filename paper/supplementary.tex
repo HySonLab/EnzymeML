@@ -653,63 +653,97 @@ between Dirichlet-based uncertainty and 5{,}106-class focal loss.
 % =====================================================================
 
 Reported margins are small relative to their seed spread, so we tested them
-rather than reading them off the tables. We use McNemar's exact test on paired
-correct/incorrect outcomes over the same test proteins: only discordant pairs
-carry information ($n_{10}$, A right and B wrong; $n_{01}$, A wrong and B
-right), tested against $\mathrm{Binomial}(n_{10}+n_{01}, 0.5)$. The exact test
-is used rather than the $\chi^2$ approximation because several comparisons have
-few discordant pairs.
+rather than reading them off the tables. Test proteins that share a target EC
+class share labels and largely share errors, so a protein-level test such as
+McNemar's overstates the effective sample size. We therefore resample
+\emph{clusters}: the test proteins are grouped by their target EC class (222
+groups on MechSplit, 203 on the standard split), groups are drawn with
+replacement 10{,}000 times, and the paired difference in accuracy between two
+configurations is recomputed on each resample, with the three seeds averaged
+inside the resample. We report the percentile 95\% interval
+(\path{scripts/cluster_bootstrap.py},
+\path{reports/jbhi_revision/cluster_bootstrap_results.csv}). CLEAN's
+per-protein predictions were recovered from its saved inference output and
+verified to reproduce its published aggregate metrics exactly before use
+(\path{scripts/extract_clean_predictions.py}).
 
-Each seed is tested separately and all three are reported. Pooling predictions
-across seeds would triple the apparent sample size while reusing the same 541
-(or 6{,}309) proteins, which is not a valid $n$. Holm--Bonferroni correction is
-applied across the whole family of comparisons within a split. We call a
-comparison \emph{consistent} only when all three seeds agree in sign and reach
-significance; a 2-of-3 result is reported as inconsistent, not as a win.
-CLEAN's per-protein predictions were recovered from its saved inference output
-and verified to reproduce its published aggregate metrics exactly before use
-(\path{scripts/extract_clean_predictions.py},
-\path{scripts/significance_tests.py},
-\path{reports/significance/mcnemar.json}).
+Two limitations apply to every interval below. They describe test-set sampling
+only and exclude run-to-run training variance ($\sigma_{\text{run}}=3.70$\,pp
+at acc$_{\text{L1}}$), so they understate the total uncertainty; and none is
+corrected for multiplicity (51 comparisons), so intervals whose lower bound is
+close to zero should not be read as established. Of the 51 intervals, five
+exclude zero.
 
 \begin{table}[!ht]
   \centering
-  \caption{\textbf{EnzymeForge vs.\ retrained CLEAN, paired McNemar.} Range of
-  the per-seed difference in percentage points across seeds 42/43/44, and the
-  worst (largest) Holm-corrected $p$ among the three. Bold marks the
-  comparisons where all three seeds are positive and significant at
-  $\alpha = 0.05$; a representative selection of rows is shown, with the full
-  set in \texttt{reports/significance/mcnemar.json}.}
+  \caption{\textbf{EnzymeForge variants vs.\ retrained CLEAN on MechSplit}, paired difference in accuracy (percentage points) with a cluster-bootstrap 95\% interval over 222 target-EC classes. Bold: interval excludes zero.}
   \label{tab:supp_significance}
-  \footnotesize
-  \begin{tabular}{lllcr}
+  \scriptsize
+  \begin{tabular}{lccc}
     \toprule
-    Split & Level & Variant & $\Delta$ range (pp) & worst $p_{\text{Holm}}$ \\
+    Variant & acc$_{\text{L1}}$ & acc$_{\text{L2}}$ & acc$_{\text{L3}}$ \\
     \midrule
-    \multirow{4}{*}{standard}
-      & accuracy & EF\,+\,G\,+\,AR\,+\,FA & $+$0.6 to $+$3.5 & 1.00 \\
-      & accuracy & EF\,+\,G\,+\,FA        & $-$1.1 to $+$3.7 & 1.00 \\
-      & acc$_{\text{L1}}$ & EF\,+\,G\,+\,AR\,+\,FA & $+$1.5 to $+$2.8 & 1.00 \\
-      & acc$_{\text{L1}}$ & EF\,+\,G\,+\,AR        & $+$0.9 to $+$2.0 & 1.00 \\
+    EF base & $-$1.60 [$-$12.07, $+$7.68] & $-$0.85 [$-$6.72, $+$4.96] & $+$1.31 [$-$2.35, $+$4.67] \\
+    EF\,+\,G & $+$2.57 [$-$7.10, $+$11.92] & $+$3.02 [$-$1.67, $+$7.64] & $+$1.69 [$-$1.95, $+$5.11] \\
+    EF\,+\,AR & $+$4.17 [$-$5.32, $+$12.66] & $+$5.80 [$-$1.02, $+$12.71] & $+$3.14 [$-$0.75, $+$7.05] \\
+    EF\,+\,AR\,+\,FA(sc) & $+$6.96 [$-$3.37, $+$15.42] & $+$7.14 [$-$0.26, $+$14.02] & $+$2.67 [$-$1.24, $+$6.47] \\
+    EF\,+\,G\,+\,FA & $+$0.07 [$-$8.23, $+$7.68] & $+$2.68 [$-$2.98, $+$8.44] & $+$2.72 [$-$1.14, $+$6.37] \\
+    EF\,+\,G\,+\,AR & $+$0.07 [$-$9.63, $+$8.44] & $+$4.92 [$-$1.46, $+$11.13] & \textbf{$+$4.44 [$+$0.46, $+$8.72]} \\
+    EF\,+\,G\,+\,AR\,+\,FA & $+$2.11 [$-$5.75, $+$9.79] & $+$4.27 [$-$0.91, $+$9.78] & \textbf{$+$4.07 [$+$0.13, $+$8.07]} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[!ht]
+  \centering
+  \caption{\textbf{EnzymeForge variants vs.\ retrained CLEAN on the standard split}, as in Table~\ref{tab:supp_significance}, over 203 target-EC classes.}
+  \label{tab:supp_significance_std}
+  \scriptsize
+  \begin{tabular}{lccc}
+    \toprule
+    Variant & acc$_{\text{L1}}$ & acc$_{\text{L2}}$ & acc$_{\text{L3}}$ \\
     \midrule
-    \multirow{5}{*}{MechSplit}
-      & acc$_{\text{L1}}$ & \textbf{EF\,+\,AR\,+\,FA(sc)} & $+$4.7 to $+$8.9 & $1.8{\times}10^{-9}$ \\
-      & acc$_{\text{L2}}$ & \textbf{EF\,+\,AR\,+\,FA(sc)} & $+$5.5 to $+$8.6 & $1.7{\times}10^{-18}$ \\
-      & acc$_{\text{L2}}$ & \textbf{EF\,+\,AR}            & $+$4.4 to $+$7.9 & $2.5{\times}10^{-12}$ \\
-      & acc$_{\text{L3}}$ & \textbf{EF\,+\,AR}            & $+$2.2 to $+$4.5 & $2.6{\times}10^{-6}$ \\
-      & acc$_{\text{L1}}$ & EF\,+\,G\,+\,FA               & $-$1.1 to $+$2.2 & 1.00 \\
+    EF base & $-$2.03 [$-$5.93, $+$1.71] & $-$3.64 [$-$8.11, $+$0.44] & \textbf{$-$4.74 [$-$9.51, $-$0.13]} \\
+    EF\,+\,G & $-$0.37 [$-$2.85, $+$2.42] & $-$0.62 [$-$3.87, $+$2.49] & $-$1.97 [$-$6.02, $+$1.96] \\
+    EF\,+\,G\,+\,FA & $-$0.25 [$-$3.67, $+$3.23] & $+$0.80 [$-$2.97, $+$4.28] & $-$0.92 [$-$5.28, $+$3.29] \\
+    EF\,+\,G\,+\,AR & $+$1.48 [$-$1.37, $+$4.62] & $+$1.73 [$-$2.52, $+$5.84] & $-$0.12 [$-$4.31, $+$4.07] \\
+    EF\,+\,G\,+\,AR\,+\,FA & $+$2.22 [$-$0.19, $+$5.12] & $+$0.99 [$-$3.67, $+$5.20] & $+$0.37 [$-$3.95, $+$4.37] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[!ht]
+  \centering
+  \caption{\textbf{Component effects on MechSplit}, paired difference in percentage points with a cluster-bootstrap 95\% interval (222 target-EC classes). Bold: interval excludes zero. Intervals exclude run-to-run training variance and are uncorrected for multiplicity.}
+  \label{tab:supp_cluster_components}
+  \scriptsize
+  \begin{tabular}{lccc}
+    \toprule
+    Comparison & acc$_{\text{L1}}$ & acc$_{\text{L2}}$ & acc$_{\text{L3}}$ \\
+    \midrule
+    AR head vs.\ EF base & $+$5.77 [$-$0.72, $+$12.49] & \textbf{$+$6.65 [$+$2.23, $+$11.75]} & $+$1.83 [$-$0.68, $+$4.66] \\
+    Gating vs.\ EF base & $+$4.16 [$-$1.10, $+$9.13] & \textbf{$+$3.86 [$+$0.28, $+$7.36]} & $+$0.39 [$-$1.11, $+$2.00] \\
+    ForgeAS scalars on AR head & $+$2.79 [$-$0.82, $+$6.53] & $+$1.34 [$-$2.02, $+$4.90] & $-$0.46 [$-$2.66, $+$1.38] \\
+    ForgeAS on gated & $-$2.49 [$-$7.12, $+$2.15] & $-$0.34 [$-$3.59, $+$3.02] & $+$1.02 [$-$0.40, $+$2.56] \\
+    Gating on AR head & $-$4.11 [$-$8.64, $+$0.37] & $-$0.88 [$-$4.67, $+$2.77] & $+$1.31 [$-$0.83, $+$3.74] \\
     \bottomrule
   \end{tabular}
 \end{table}
 
 \noindent
-\textbf{Standard split, vs.\ CLEAN.} No EnzymeForge variant is significantly
-different from CLEAN at either exact-match accuracy or acc$_{\text{L1}}$: 0 of
-15 seed-runs reach significance at each level, and the smallest corrected $p$
-anywhere is $0.11$. This is a statement about resolution, not equivalence --- a
-2\,pp margin on 541 proteins is about eleven proteins, well inside what this
-test set can distinguish. We accordingly make no claim of an in-distribution
-advantage over CLEAN.
+\textbf{Standard split, vs.\ CLEAN.} No EnzymeForge variant is separable from
+CLEAN at acc$_{\text{L1}}$ or acc$_{\text{L2}}$. At acc$_{\text{L3}}$ the flat
+baseline is $4.74$\,pp below CLEAN and no other variant is separable. This is a
+statement about resolution, not equivalence: a 2\,pp margin on 541 proteins is
+about eleven proteins, well inside what this test set can distinguish. We
+accordingly make no claim of an in-distribution advantage over CLEAN.
+
+\noindent
+\textbf{MechSplit, vs.\ CLEAN.} No variant is separable at acc$_{\text{L1}}$ or
+acc$_{\text{L2}}$. EF\,+\,G\,+\,AR and EF\,+\,G\,+\,AR\,+\,FA are separable at
+acc$_{\text{L3}}$, with lower bounds of $0.46$ and $0.13$\,pp, at a level where
+accuracy does not exceed the trivial floor. The only resolved component effects
+are the AR head and gating over the flat baseline at acc$_{\text{L2}}$.
 
 \noindent
 \textbf{Standard split, vs.\ GraphEC.} With label diffusion enabled, every

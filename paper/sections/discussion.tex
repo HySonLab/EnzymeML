@@ -123,7 +123,8 @@ cannot be informed by the branch, so they serve as a specificity control.
 Re-scoring both arms per protein (\path{reports/cofactor_stratified.csv})
 gives $+$3.19\,pp acc$_{\text{L1}}$ on the cofactor-bearing subset against
 $+$5.62\,pp on the cofactor-absent one---the gain is no smaller where no
-cofactor exists. Per-seed exact McNemar tests at L1 agree: at seed 43 the
+cofactor exists. Per-seed exact McNemar tests at L1, which are protein-level and so do not
+account for clustering by target EC, agree: at seed 43 the
 bearing subset is a tie (735 versus 738 discordant proteins, $p = 0.96$) while
 its absent subset favours the cofactor arm (91 versus 20, $p < 10^{-4}$), and
 at seed 44 the absent subset favours the ablated arm. Two caveats bound this

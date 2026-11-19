@@ -398,13 +398,13 @@ comparable freedom --- CLEAN was retrained once per split with its published
 hyperparameters, and GraphEC was evaluated as released. Selecting a winner from
 19 candidates on the same test set that reports the margin biases that margin
 upward, and a single-configuration baseline cannot benefit in the same way.
-This is why every EF-versus-CLEAN comparison in
-Section~\ref{sec:main_results} is Holm--Bonferroni corrected across the entire
-family of comparisons within a split, rather than tested in isolation
-(Supplementary Section~\ref{sec:supp_significance}): the correction is what
-makes the surviving MechSplit margins interpretable despite the selection, and
-it is also why we draw no conclusion from the standard-split differences, none
-of which survives it.
+This is why we make no claim of superiority over CLEAN
+from any single configuration. Every EF-versus-CLEAN comparison in
+Section~\ref{sec:main_results} is reported as a paired cluster-bootstrap
+interval (Supplementary Section~\ref{sec:supp_significance}). Those intervals
+do not correct for the selection itself: they describe test-set sampling only,
+so they are optimistic about the selected configuration as well as about
+run-to-run variance.
 
 Two further observations bound how much the selection can be worth. On the
 standard split it cannot manufacture the claim we make: selection can only

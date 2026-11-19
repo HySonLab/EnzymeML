@@ -565,6 +565,62 @@ def check_significance_prose(results: str, main: str, verbose: bool) -> None:
         print(f"  ok  smallest p = {smallest:.2f}")
 
 
+CLUSTER_CI = ROOT / "reports/jbhi_revision/cluster_bootstrap_results.csv"
+
+# (split, level, a, b): every paired interval quoted in results.tex prose.
+_CLUSTER_CLAIMS = [
+    ("mechsplit", "acc_L1", "ar_scalar_forgeas", "clean"),
+    ("mechsplit", "acc_L2", "ar_scalar_forgeas", "clean"),
+    ("mechsplit", "acc_L3", "gated_ar_baseline", "clean"),
+    ("mechsplit", "acc_L3", "gated_ar_forgeas", "clean"),
+    ("mechsplit", "acc_L2", "ar_baseline", "baseline_no_forgeas"),
+    ("mechsplit", "acc_L1", "ar_baseline", "baseline_no_forgeas"),
+    ("mechsplit", "acc_L2", "gated_baseline", "baseline_no_forgeas"),
+    ("mechsplit", "acc_L1", "ar_scalar_forgeas", "ar_baseline"),
+    ("mechsplit", "acc_L1", "gated_ar_baseline", "ar_baseline"),
+    ("standard", "acc_L1", "gated_ar_forgeas", "clean"),
+    ("standard", "acc_L3", "baseline_no_forgeas", "clean"),
+]
+
+
+def check_cluster_prose(results: str, verbose: bool) -> None:
+    """Cluster-bootstrap intervals quoted in results.tex, against the CSV.
+
+    Replaces the McNemar/Holm prose guard. Each claim's delta and both
+    interval endpoints must appear in the text by absolute value to two
+    decimals (the sign is written as $+$/$-$ in the prose and is not parsed
+    here, so a sign flip is not caught), and the cluster counts must match.
+    """
+    global checked
+    import csv
+    if not CLUSTER_CI.exists():
+        failures.append(f"{CLUSTER_CI.relative_to(ROOT)} missing")
+        return
+    rows = list(csv.DictReader(CLUSTER_CI.read_text().splitlines()))
+    txt = _flat(results)
+    for split, level, a, b in _CLUSTER_CLAIMS:
+        r = [x for x in rows if (x["split"], x["level"], x["a"], x["b"])
+             == (split, level, a, b)]
+        checked += 1
+        if len(r) != 1:
+            failures.append(f"cluster CI row missing: {split}/{level}/{a}/{b}")
+            continue
+        r = r[0]
+        for key in ("delta_pp", "ci_lo_pp", "ci_hi_pp"):
+            v = f"{abs(float(r[key])):.2f}"
+            if v not in txt:
+                failures.append(f"results.tex: {split} {level} {a} vs {b}: "
+                                f"{key}={r[key]} ({v}) not found in the text")
+        if verbose:
+            print(f"  ok  cluster CI {split}/{level}/{a} vs {b}")
+    for split, n in (("mechsplit", "222"), ("standard", "203")):
+        checked += 1
+        counts = {x["n_clusters"] for x in rows if x["split"] == split}
+        if counts != {n} or n not in txt:
+            failures.append(f"{split}: cluster count {sorted(counts)} vs "
+                            f"text '{n}'")
+
+
 def check_abstract(verbose: bool) -> None:
     """The abstract's numbers, against the same ground truth as the tables.
 
@@ -2303,7 +2359,7 @@ def main() -> int:
     check_clean_rows(tex, args.verbose)
     check_trivial_floors(tex, args.verbose)
     check_abstract(args.verbose)
-    check_significance_prose(tex, ABSTRACT.read_text(), args.verbose)
+    check_cluster_prose(tex, args.verbose)
 
     supp = (ROOT / "paper/supplementary.tex").read_text()
     check_supp_table(supp, "tab:supp_sweep_standard", SUPP_STANDARD_COLS,

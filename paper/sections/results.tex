@@ -168,18 +168,17 @@ acc$_{\text{L1}}$ to 0.965 and f1$_{\text{L1}}$ to 0.969, and combined with
 ForgeAS yields the best acc$_{\text{L1}}$ (0.972) and f1$_{\text{L1}}$ (0.974),
 $+$2.2 and $+$2.4\,pp over CLEAN.
 
-\emph{None of these margins over CLEAN is statistically significant.} Paired
-McNemar tests on the same 541 proteins, run per seed and Holm-corrected within
-the split, return no significant EF-vs-CLEAN difference for any variant at
-either exact-match accuracy or acc$_{\text{L1}}$ (0 of 15 seed-runs at each
-level; smallest corrected $p = 0.11$; Supplementary
-Section~\ref{sec:supp_significance}). We draw no comparative conclusion from
-GraphEC either: our reproduction of it falls well short of its published
-performance for reasons we could not identify
-(Section~\ref{sec:supp_graphec}), so the margins over it bound our
-reproduction, not the method. A 2\,pp margin here is roughly eleven
-proteins, so this test set cannot resolve differences of the size EF and CLEAN
-exhibit. We therefore do not claim an in-distribution advantage over CLEAN: the
+\emph{None of these margins over CLEAN is resolved.} Resampling the 203
+target-EC classes of the 541 test proteins (10{,}000 cluster-bootstrap
+resamples, seeds averaged within each resample), no EF variant differs from
+CLEAN with a 95\% interval that excludes zero at acc$_{\text{L1}}$ or
+acc$_{\text{L2}}$; the best, EF\,+\,G\,+\,AR\,+\,FA, differs by $+$2.22\,pp at
+acc$_{\text{L1}}$ ($-$0.19 to $+$5.12). At acc$_{\text{L3}}$ the flat baseline
+is $4.74$\,pp \emph{below} CLEAN ($-$9.51 to $-$0.13) and no other variant is
+separable (Supplementary Section~\ref{sec:supp_significance}). These
+intervals reflect test-set sampling only and exclude run-to-run training
+variance. A 2\,pp margin here is roughly eleven proteins, so this test set
+cannot resolve differences of the size EF and CLEAN exhibit. We therefore do not claim an in-distribution advantage over CLEAN: the
 defensible reading of Table~\ref{tab:standard} is that EF matches CLEAN on the
 standard split, and that EF's advantage appears under distribution shift
 (Table~\ref{tab:mechsplit}).
@@ -266,19 +265,35 @@ retrained on identical data, is the more informative one.
 \paragraph{MechSplit (6{,}309 test proteins, mechanism-disjoint split).}
 EF with the AR head and ForgeAS scalar features achieves the best
 acc$_{\text{L1}}$\,=\,0.481 and f1$_{\text{L1}}$\,=\,0.428 (the latter
-tied with the AR head alone), surpassing retrained CLEAN by $+$7.0\,pp
-and $+$7.8\,pp respectively. The AR head alone is strongest at deeper
+tied with the AR head alone), exceeding retrained CLEAN in point estimate by $+$7.0\,pp
+and $+$7.8\,pp respectively (not separable from CLEAN under cluster
+resampling; see below). The AR head alone is strongest at deeper
 levels (acc$_{\text{L3}}$\,=\,0.140, f1$_{\text{L2}}$\,=\,0.116,
 f1$_{\text{L3}}$\,=\,0.045).
 
-Unlike the standard-split margins, these hold under paired testing. On the
-6{,}309 MechSplit proteins, EF\,+\,AR\,+\,FA(sc) beats CLEAN at
-acc$_{\text{L1}}$ and acc$_{\text{L2}}$ in all three seeds
-($+$4.7 to $+$8.9\,pp; worst Holm-corrected $p = 1.8\times10^{-9}$), and
-EF\,+\,AR does so at acc$_{\text{L2}}$ and acc$_{\text{L3}}$
-($+$2.2 to $+$7.9\,pp; worst $p = 2.6\times10^{-6}$). The gated variants
-without the AR head are not consistently separable from CLEAN
-(Supplementary Section~\ref{sec:supp_significance}). We compare every level against a constant predictor that
+Test proteins that share a target EC class share labels and largely share
+errors, so protein-level tests overstate the effective sample size. We
+therefore resample the 222 target-EC classes of the test set (10{,}000
+cluster-bootstrap resamples, seeds averaged within each resample) and report
+percentile 95\% intervals for paired accuracy differences. These intervals
+capture test-set sampling only; they exclude run-to-run training variance
+($\sigma_{\text{run}}=3.70$\,pp at acc$_{\text{L1}}$), so they are optimistic,
+and no correction is applied across the 51 comparisons
+(Supplementary Section~\ref{sec:supp_significance}). Under this analysis no EF
+configuration is separable from CLEAN at acc$_{\text{L1}}$ or
+acc$_{\text{L2}}$: the best, EF\,+\,AR\,+\,FA(sc), differs by $+$6.96\,pp at L1
+(95\% CI $-$3.37 to $+$15.42) and $+$7.14\,pp at L2 ($-$0.26 to $+$14.02).
+Only EF\,+\,G\,+\,AR and EF\,+\,G\,+\,AR\,+\,FA are separable at
+acc$_{\text{L3}}$ ($+$4.44, 0.46 to 8.72; and $+$4.07, 0.13 to 8.07), with
+lower bounds close to zero, at a level where accuracy does not exceed the
+trivial floor (below). The component effect that is resolved is the AR head
+over the flat concatenation baseline: $+$6.65\,pp at acc$_{\text{L2}}$
+(2.23 to 11.75), and $+$5.77\,pp at acc$_{\text{L1}}$ ($-$0.72 to 12.49),
+whose interval includes zero. Gating over the baseline is resolved at
+acc$_{\text{L2}}$ ($+$3.86, 0.28 to 7.36) but not at acc$_{\text{L1}}$. The
+ForgeAS scalar features added to the AR head ($+$2.79\,pp at L1, $-$0.82 to
+6.53) and gating added to the AR head ($-$4.11\,pp at L1, $-$8.64 to 0.37) are
+not resolved. We compare every level against a constant predictor that
 always emits the modal test class at that level
 (\path{reports/trivial_floor/summary.json}): acc$_{\text{L1}}$\,=\,0.328,
 acc$_{\text{L2}}$\,=\,0.205 and acc$_{\text{L3}}$\,=\,0.147. At L3 the margins
@@ -288,9 +303,9 @@ $\pm$0.005, and acc$_{\text{L3}}$\,=\,0.140 against 0.147. At L1 and L2
 EF\,+\,AR\,+\,FA(sc) clears the floor by $+$15.3 and $+$6.9\,pp, but retrained
 CLEAN clears it by $+$8.3\,pp at L1 and falls $0.3$\,pp \emph{below} it at L2:
 the acc$_{\text{L2}}$ margin is therefore measured against a baseline
-performing at the trivial floor, and we report it as such. We base our claims
-on L1 and L2, where the EF margins are several times the seed spread and clear
-the floor, and treat the L3 numbers as indicative only.
+performing at the trivial floor, and we report it as such. We therefore make no
+claim of superiority over CLEAN on MechSplit: we report the point estimates and
+intervals above, and treat the L3 numbers as indicative only.
 GraphEC is omitted from Table~\ref{tab:mechsplit}. Its pretrained release was
 fit on the full CLEAN label space (5{,}106 EC classes), which contains every
 MechSplit test class, so the pretrained model cannot be evaluated on a
