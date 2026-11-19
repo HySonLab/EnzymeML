@@ -21,11 +21,21 @@ tier for enzymes outside M-CSA is implemented in the released code but was not
 used to build the published benchmark (Supplementary
 Section~\ref{sec:supp_mechsplit}).
 The final dataset contains 34{,}644 enzymes, with 6{,}309 test proteins
-across 293 test EC classes. Train and test are partitioned by
-catalytic mechanism: 256 of the 293 test EC classes are entirely unseen
+across 293 test EC classes. Train and test are disjoint at the level of M-CSA
+entries. This is not a measure of mechanistic similarity: entries are linked to
+proteins by EC number alone, and two entries with similar chemistry can fall in
+different partitions. 256 of the 293 test EC classes are entirely unseen
 in training and the remaining 37 recur only under distinct mechanisms
 (5.9\% of test proteins), so exact-match accuracy is near-zero by
 construction, necessitating hierarchical evaluation.
+
+\textbf{Provenance of the partition.} The script that originally drew the
+802/200 entry partition was not preserved. The repository holds the resulting
+partition (\path{mechsplit.pkl} and the derived ID lists under
+\path{enzymeforge_v2/ablation/ids/}) and code that expands or filters it, but no
+code that regenerates it from M-CSA with a recorded random seed. The split is
+therefore released as a fixed artifact that can be audited and reused, not as a
+procedure that can be rerun, and we have not re-derived it independently.
 
 % =====================================================================
 \subsection{Cofactor feature extraction}
@@ -248,7 +258,7 @@ only; remote homologs below its threshold survive by construction, so it
 reduces rather than eliminates the exposure.
 
 \textbf{The same filter also reduced the MechSplit downstream training set,
-and the standard split had no equivalent.} The mechanism-disjoint partition
+and the standard split had no equivalent.} The entry-disjoint partition
 contains 28{,}335 training proteins, but the shipped MechSplit training ID list
 is the intersection of that partition with the 30\%-identity-filtered set,
 i.e.\ 25{,}923 proteins; the 2{,}412 difference is homology-filtered, not

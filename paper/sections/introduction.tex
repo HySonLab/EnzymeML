@@ -21,7 +21,7 @@ information. Under a standard split, our own retrained
 CLEAN~\cite{yu2023enzyme} reaches 0.950 L1 accuracy
 (Table~\ref{tab:standard})---a level that might seem to leave little room
 for improvement. The released CLEAN checkpoint scores higher still on
-mechanism-disjoint test proteins, 0.955, but only because it was trained on
+entry-disjoint test proteins, 0.955, but only because it was trained on
 their EC classes; that gap is the subject of this paper.
 
 % --- Paragraph 3: Benchmark leakage problem ---
@@ -46,11 +46,11 @@ treating it as latent signal inferred indirectly from sequence or structure.
 
 % --- Paragraph 5: Our contributions ---
 In this work we make three complementary contributions.
-\textbf{First}, we construct \textbf{MechSplit}, a mechanism-aware benchmark
-that splits enzymes by M-CSA~\cite{ribeiro2018mechanism} catalytic mechanism
-entry, and show that our retrained CLEAN suffers a
+\textbf{First}, we construct \textbf{MechSplit}, an entry-disjoint benchmark
+that assigns whole M-CSA~\cite{ribeiro2018mechanism} entries to either training
+or test, and show that our retrained CLEAN suffers a
 53.9\,pp drop in acc$_{\text{L1}}$ (from 0.950 on the standard split to 0.411)
-when retrained under MechSplit's mechanism-disjoint partition
+when retrained under MechSplit's entry-disjoint partition
 (Fig.~\ref{fig:clean_collapse}).
 \textbf{Second}, we present \textbf{EnzymeForge} (EF), a multimodal architecture
 that fuses sequence (ESM-2 650M~\cite{lin2023evolutionary}), structure
@@ -70,6 +70,6 @@ catalytic-probability channel and not from the learned
 active-site embedding, whose pairwise similarity separates shared catalysis
 from background only weakly (AUROC 0.724) and not reliably enough to serve
 as a retrieval criterion.
-Together, these advances establish mechanism-aware evaluation and
+Together, these advances establish entry-disjoint evaluation and
 active-site-aware multimodal fusion as two complementary directions for
 reliable enzyme function prediction.

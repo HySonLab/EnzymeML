@@ -104,7 +104,7 @@ because it shaped the results reported in this paper.
 
 \textbf{Split statistics.} Of the 28{,}335 training proteins, 25{,}923 are
 retained: the shipped MechSplit training ID list is the intersection of the
-mechanism-disjoint partition with the 30\%-identity-filtered set described in
+entry-disjoint partition with the 30\%-identity-filtered set described in
 the main text's pretraining paragraph, and the 2{,}412 difference (8.5\%) is
 removed by that homology filter at ID-list construction, \emph{not} dropped at
 load time for missing features --- every reported MechSplit run logs 100\%
@@ -607,7 +607,7 @@ between Dirichlet-based uncertainty and 5{,}106-class focal loss.
 \begin{table}[!ht]
   \centering
   \caption{\textbf{Full MechSplit ablation} (6{,}309 test proteins,
-  mechanism-disjoint split). Sorted by acc$_{\text{L1}}$. Best per column in
+  M-CSA-entry-disjoint split). Sorted by acc$_{\text{L1}}$. Best per column in
   bold (excluding the non-converged EDL rows). As in
   Table~\ref{tab:supp_sweep_standard}, every cell is re-derived from the saved
   per-protein predictions, so the hierarchical macro F1 columns use the same
@@ -913,7 +913,7 @@ not ours.
 GraphEC is omitted from Table~2 of the main text for a reason that no amount of
 feature generation would fix: the pretrained GraphEC release is fit on the full
 CLEAN label space of 5{,}106 EC classes, which contains every MechSplit test
-class, so evaluating it on a mechanism-disjoint split would leak the test
+class, so evaluating it on an M-CSA-entry-disjoint split would leak the test
 labels it is meant to predict.
 
 We nonetheless attempted a retrained comparison (5-fold) so that the omission

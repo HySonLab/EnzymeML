@@ -60,7 +60,7 @@
 
 We first quantify the gap between perceived and actual model capability by
 comparing CLEAN~\cite{yu2023enzyme}---the current state of the art---under
-standard and mechanism-aware evaluation. On the standard split, where most
+standard and entry-disjoint evaluation. On the standard split, where most
 test EC classes also appear in training, our retrained CLEAN achieves
 acc$_{\text{L1}}$\,=\,0.950 (Table~\ref{tab:standard}), suggesting near-perfect
 coarse-level prediction. CLEAN's own paper reports precision, recall, F1 and AUC
@@ -86,9 +86,9 @@ isolation (Supplementary Section~\ref{sec:supp_seqid}).
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=0.95\textwidth]{clean_collapse.pdf}
-  \caption{\textbf{CLEAN collapses under mechanism-aware evaluation.}
+  \caption{\textbf{CLEAN collapses under entry-disjoint evaluation.}
   On the standard split, retrained CLEAN achieves acc$_{\text{L1}}$\,=\,0.950,
-  but when retrained on MechSplit (mechanism-disjoint), accuracy drops to
+  but when retrained on MechSplit (entry-disjoint), accuracy drops to
   0.411 ($-$53.9\,pp) and AUC falls to 0.504 (random chance).}
   \label{fig:clean_collapse}
 \end{figure}
@@ -205,7 +205,7 @@ decisions but discards the off-path ranking information that AUROC
 rewards, which is why the AR variants trail on that metric while leading
 on every hierarchical one.
 
-The mechanism-aware comparison below, where CLEAN and EF are
+The entry-disjoint comparison below, where CLEAN and EF are
 retrained on identical data, is the more informative one.
 
 \begin{table}[htbp]
@@ -241,7 +241,7 @@ retrained on identical data, is the more informative one.
   \end{tabular}
 \end{table}
 
-\paragraph{MechSplit (6{,}309 test proteins, mechanism-disjoint split).}
+\paragraph{MechSplit (6{,}309 test proteins, M-CSA-entry-disjoint split).}
 EF with the AR head and ForgeAS scalar features achieves the best
 acc$_{\text{L1}}$\,=\,0.481 and f1$_{\text{L1}}$\,=\,0.428 (the latter
 tied with the AR head alone), exceeding retrained CLEAN in point estimate by $+$7.0\,pp
@@ -306,7 +306,7 @@ intervals above, and treat the L3 numbers as indicative only.
 \begin{table}[htbp]
   \centering
   \caption{\textbf{MechSplit results} (6{,}309 test proteins,
-  mechanism-disjoint split). Exact-match accuracy is ${\sim}$0 by construction and omitted.
+  M-CSA-entry-disjoint split). Exact-match accuracy is ${\sim}$0 by construction and omitted.
   G\,=\,gated fusion, FA\,=\,ForgeAS, AR\,=\,autoregressive head,
   FA(sc)\,=\,scalar-only ForgeAS. EF variants are mean$\pm$std over 3
   seeds (42, 43, 44) except the sequence-only control (frozen ESM-2 stream and
