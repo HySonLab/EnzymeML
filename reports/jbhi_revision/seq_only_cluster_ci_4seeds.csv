@@ -1,0 +1,16 @@
+level,b,n_clusters,delta_pp,ci_lo_pp,ci_hi_pp,ci_excludes_0,seeds_in_seq_only
+acc_L1,clean,222,1.22,-7.51,8.62,False,4
+acc_L1,baseline_no_forgeas,222,2.82,-4.23,9.97,False,4
+acc_L1,ar_baseline,222,-2.95,-8.49,1.76,False,4
+acc_L1,ar_scalar_forgeas,222,-5.74,-10.28,-1.6,True,4
+acc_L1,gated_ar_forgeas,222,-0.89,-4.52,2.55,False,4
+acc_L2,clean,222,3.67,-2.3,9.75,False,4
+acc_L2,baseline_no_forgeas,222,4.51,0.72,8.57,True,4
+acc_L2,ar_baseline,222,-2.14,-6.12,1.41,False,4
+acc_L2,ar_scalar_forgeas,222,-3.48,-6.96,-0.18,True,4
+acc_L2,gated_ar_forgeas,222,-0.61,-3.28,1.87,False,4
+acc_L3,clean,222,3.13,-0.63,6.74,False,4
+acc_L3,baseline_no_forgeas,222,1.82,-0.47,4.45,False,4
+acc_L3,ar_baseline,222,-0.01,-1.95,1.67,False,4
+acc_L3,ar_scalar_forgeas,222,0.45,-2.11,3.01,False,4
+acc_L3,gated_ar_forgeas,222,-0.95,-2.42,0.49,False,4

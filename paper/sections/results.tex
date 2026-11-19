@@ -272,7 +272,23 @@ whose interval includes zero. Gating over the baseline is resolved at
 acc$_{\text{L2}}$ ($+$3.86, 0.28 to 7.36) but not at acc$_{\text{L1}}$. The
 ForgeAS scalar features added to the AR head ($+$2.79\,pp at L1, $-$0.82 to
 6.53) and gating added to the AR head ($-$4.11\,pp at L1, $-$8.64 to 0.37) are
-not resolved. We compare every level against a constant predictor that
+not resolved. \emph{Controls.} Two controls bound what the extra modalities add. A
+sequence-only model, which keeps the frozen ESM-2 stream and the AR head and
+drops structure, cofactor and ForgeAS (4 seeds), is not separable from
+EF\,+\,AR (acc$_{\text{L1}}$ $-$2.95\,pp, $-$8.49 to $+$1.76) nor from
+EF\,+\,G\,+\,AR\,+\,FA at any level. It exceeds the flat EF baseline at
+acc$_{\text{L2}}$ ($+$4.51, 0.72 to 8.57), so the AR head, not the added
+modalities, accounts for that gain. The one clear gap is to EF\,+\,AR\,+\,FA(sc),
+at acc$_{\text{L1}}$ ($-$5.74, $-$10.28 to $-$1.60) and acc$_{\text{L2}}$
+($-$3.48, $-$6.96 to $-$0.18); EF\,+\,G\,+\,AR\,+\,FA, which also uses ForgeAS,
+shows no such gap, so we regard a ForgeAS contribution as unresolved. A
+10-nearest-neighbour vote on mean-pooled ESM-2 embeddings reaches
+acc$_{\text{L1}}$\,=\,0.350 and is not separable from CLEAN ($-$6.05\,pp, $-$16.83
+to $+$4.64) or from the flat EF baseline ($-$4.46, $-$10.65 to $+$1.71), but it is
+below EF\,+\,AR ($-$10.23, $-$18.27 to $-$1.10); BLASTp top-hit transfer, which
+finds any hit for only 1{,}142 of 6{,}309 proteins, reaches 0.097. These
+intervals share the limitations stated above.
+We compare every level against a constant predictor that
 always emits the modal test class at that level
 (\path{reports/trivial_floor/summary.json}): acc$_{\text{L1}}$\,=\,0.328,
 acc$_{\text{L2}}$\,=\,0.205 and acc$_{\text{L3}}$\,=\,0.147. At L3 the margins
@@ -293,7 +309,11 @@ intervals above, and treat the L3 numbers as indicative only.
   mechanism-disjoint split). Exact-match accuracy is ${\sim}$0 by construction and omitted.
   G\,=\,gated fusion, FA\,=\,ForgeAS, AR\,=\,autoregressive head,
   FA(sc)\,=\,scalar-only ForgeAS. EF variants are mean$\pm$std over 3
-  seeds (42, 43, 44); CLEAN is a single run. Best EF mean in bold (ties
+  seeds (42, 43, 44) except the sequence-only control (frozen ESM-2 stream and
+  AR head only; no structure, cofactor or ForgeAS), which has 4 (42--45);
+  CLEAN is a single run. BLASTp top-hit transfer and a 10-nearest-neighbour
+  vote on mean-pooled ESM-2 embeddings use the training partition only, with
+  primary-EC scoring; F1 was not computed for these three rows. Best EF mean in bold (ties
   bolded jointly). As in Table~\ref{tab:standard}, every method is scored
   with one implementation: hierarchical macro F1 averages over the classes
   present in $y_{\text{true}} \cup y_{\text{pred}}$ (the
@@ -316,6 +336,10 @@ intervals above, and treat the L3 numbers as indicative only.
     EF + AR            & .453$\pm$.029 & .260$\pm$.019 & \textbf{.140}$\pm$.012 & \textbf{.428}$\pm$.015 & \textbf{.116}$\pm$.003 & \textbf{.045}$\pm$.005 \\
     EF + AR + FA(sc)   & \textbf{.481}$\pm$.021 & \textbf{.274}$\pm$.015 & .135$\pm$.021 & \textbf{.428}$\pm$.034 & .109$\pm$.014 & .042$\pm$.006 \\
     EF + G + FA        & .412$\pm$.019 & .229$\pm$.033 & .135$\pm$.029 & .375$\pm$.057 & .096$\pm$.021 & .044$\pm$.008 \\
+    EF seq-only + AR (4 seeds) & .423$\pm$.021 & .239$\pm$.014 & .140$\pm$.019 & --- & --- & --- \\
+    \midrule
+    BLASTp top hit     & .097 & .062 & .036 & --- & --- & --- \\
+    ESM-2 $k$-NN ($k$=10) & .350 & .139 & .082 & --- & --- & --- \\
     \bottomrule
   \end{tabular}
 \end{table}

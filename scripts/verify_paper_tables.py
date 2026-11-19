@@ -621,6 +621,60 @@ def check_cluster_prose(results: str, verbose: bool) -> None:
                             f"text '{n}'")
 
 
+SEQ_CSV = ROOT / "reports/jbhi_revision/seq_only_ar_per_seed.csv"
+SEQ_CI = ROOT / "reports/jbhi_revision/seq_only_cluster_ci_4seeds.csv"
+EXT_CI = ROOT / "reports/jbhi_revision/external_cluster_ci_results.csv"
+
+
+def check_controls(results: str, verbose: bool) -> None:
+    """Sequence-only row, kNN/BLAST rows and the Controls paragraph.
+
+    Table cells come from seq_only_ar_per_seed.csv (mean and sample SD);
+    quoted intervals come from the two CI CSVs, by absolute value.
+    """
+    global checked
+    import csv
+    import statistics
+    for f in (SEQ_CSV, SEQ_CI, EXT_CI):
+        if not f.exists():
+            failures.append(f"{f.relative_to(ROOT)} missing")
+            return
+    txt = _flat(results)
+    rows = list(csv.DictReader(SEQ_CSV.read_text().splitlines()))
+    cells = []
+    for k in ("acc_L1", "acc_L2", "acc_L3"):
+        xs = [float(r[k]) for r in rows]
+        cells.append(f"{statistics.mean(xs):.3f}"[1:] + "$\\pm$"
+                     + f"{statistics.stdev(xs):.3f}"[1:])
+    for c in cells:
+        checked += 1
+        if c not in txt:
+            failures.append(f"results.tex: seq-only cell {c} not in Table 3")
+    claims = [(SEQ_CI, "level", "b", ("acc_L1", "ar_baseline")),
+              (SEQ_CI, "level", "b", ("acc_L1", "ar_scalar_forgeas")),
+              (SEQ_CI, "level", "b", ("acc_L2", "ar_scalar_forgeas")),
+              (SEQ_CI, "level", "b", ("acc_L2", "baseline_no_forgeas"))]
+    for f, lk, bk, (lv, ref) in claims:
+        r = [x for x in csv.DictReader(f.read_text().splitlines())
+             if x[lk] == lv and x[bk] == ref][0]
+        for key in ("delta_pp", "ci_lo_pp", "ci_hi_pp"):
+            checked += 1
+            if f"{abs(float(r[key])):.2f}" not in txt:
+                failures.append(f"results.tex: seq-only {lv} vs {ref} {key}"
+                                f"={r[key]} not found")
+    for ref in ("clean", "baseline_no_forgeas", "ar_baseline"):
+        r = [x for x in csv.DictReader(EXT_CI.read_text().splitlines())
+             if x["method"] == "knn_esm2_k10" and x["level"] == "L1"
+             and x["ref"] == ref][0]
+        for key in ("delta_pp", "ci_lo", "ci_hi"):
+            checked += 1
+            if f"{abs(float(r[key])):.2f}" not in txt:
+                failures.append(f"results.tex: kNN L1 vs {ref} {key}"
+                                f"={r[key]} not found")
+    if verbose:
+        print("  ok  controls paragraph and Table 3 control rows")
+
+
 def check_abstract(verbose: bool) -> None:
     """The abstract's numbers, against the same ground truth as the tables.
 
@@ -2356,6 +2410,7 @@ def main() -> int:
     check_trivial_floors(tex, args.verbose)
     check_abstract(args.verbose)
     check_cluster_prose(tex, args.verbose)
+    check_controls(tex, args.verbose)
 
     supp = (ROOT / "paper/supplementary.tex").read_text()
     check_supp_table(supp, "tab:supp_sweep_standard", SUPP_STANDARD_COLS,
