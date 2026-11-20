@@ -1,75 +1,57 @@
 \section{Introduction}
 
-% --- Paragraph 1: EC prediction importance ---
-Accurate assignment of Enzyme Commission (EC) numbers enables genome
-annotation, metabolic pathway reconstruction, and the discovery of novel
-biocatalysts~\cite{webb1992enzyme}.
+Accurate assignment of Enzyme Commission (EC) numbers underpins genome
+annotation, metabolic reconstruction and biocatalyst discovery~\cite{webb1992enzyme}.
 Of the 250+ million sequences in UniProt (release 2024\_04), fewer than 0.5\%
-carry experimentally validated EC annotations, and the gap widens as
-metagenomics and \textit{de novo} protein design accelerate sequence discovery.
-Computational prediction of EC numbers is therefore essential to close this
-annotation gap.
+carry experimentally validated EC annotations, and metagenomics and
+\textit{de novo} protein design widen the gap.
 
-% --- Paragraph 2: Current approaches ---
-Recent methods treat EC prediction as a metric-learning task.
-CLEAN~\cite{yu2023enzyme}, for example, trains a contrastive encoder that
-clusters same-EC sequences in embedding space and assigns labels via
-nearest-prototype retrieval. Multimodal models such as
-ProTrek~\cite{su2024protrek} and structure-aware GNNs like
-GearNet~\cite{zhang2023protein} further incorporate three-dimensional
-information. Under a standard split, our own retrained
-CLEAN~\cite{yu2023enzyme} reaches 0.950 L1 accuracy
-(Table~\ref{tab:standard})---a level that might seem to leave little room
-for improvement. The released CLEAN checkpoint scores higher still on
-entry-disjoint test proteins, 0.955, but only because it was trained on
-their EC classes; that gap is the subject of this paper.
+\TODO{biomedical use case paragraph, about 120 words, citations pending}
 
-% --- Paragraph 3: Benchmark leakage problem ---
-However, these performance figures may be optimistic. Standard random or
-sequence-identity splits can place enzymes that share the same catalytic
-mechanism into both training and test partitions, allowing models to succeed
-by memorising mechanistic motifs rather than learning generalisable
-function--structure relationships.
-For example, two PLP-dependent aminotransferases from different structural
-folds (fold types I and IV) can share $<$30\% sequence identity yet catalyse
-the same half-reaction; under a 40\% identity cutoff, both land in the same
-split, and the model is never tested on truly novel mechanism classes.
-This \emph{mechanism leakage} has not been systematically quantified.
+Recent predictors treat EC prediction as retrieval or multimodal learning.
+CLEAN~\cite{yu2023enzyme} trains a contrastive encoder and assigns labels by
+nearest-prototype retrieval; ProTrek~\cite{su2024protrek} and
+GearNet~\cite{zhang2023protein} add multimodal and structural information.
+Under a standard split our retrained CLEAN reaches 0.950 L1 accuracy
+(Table~\ref{tab:standard}), which seems to leave little room for improvement.
+The released CLEAN checkpoint scores 0.955 on entry-disjoint test proteins, but
+only because it was trained on their EC classes; that gap motivates this paper.
 
-% --- Paragraph 4: Cofactor blind spot ---
-A related blind spot concerns cofactors. Many enzyme classes---including
-oxidoreductases (EC~1), transferases (EC~2), and ligases (EC~6)---depend on
-small-molecule cofactors (NAD$^+$, PLP, ATP, CoA) whose identity is
-essential for catalytic specificity~\cite{fischer2010ebi}. Yet most EC
-predictors do not encode cofactor identity as an explicit input, instead
-treating it as latent signal inferred indirectly from sequence or structure.
+Such figures may be optimistic. Random or sequence-identity splits can place
+enzymes with the same catalytic mechanism in both training and test sets, so a
+model can succeed by memorising mechanistic motifs. Two PLP-dependent
+aminotransferases from different fold types (I and IV) can share
+$<$30\% sequence identity yet catalyse the same half-reaction, and under a 40\%
+identity cutoff both fall in the same partition. We call this \emph{mechanism
+leakage}; to our knowledge it has not been systematically quantified. A related
+question is whether cofactor identity, essential for catalytic
+specificity in many classes~\cite{fischer2010ebi}, helps when supplied as an
+explicit input rather than left latent in sequence or structure.
 
-% --- Paragraph 5: Our contributions ---
-In this work we make three complementary contributions.
-\textbf{First}, we construct \textbf{MechSplit}, an entry-disjoint benchmark
-that assigns whole M-CSA~\cite{ribeiro2018mechanism} entries to either training
-or test, and show that our retrained CLEAN suffers a
-53.9\,pp drop in acc$_{\text{L1}}$ (from 0.950 on the standard split to 0.411)
-when retrained under MechSplit's entry-disjoint partition
+This paper is a benchmark and analysis study. We do not claim superiority over
+CLEAN: every interval below is a cluster-bootstrap interval that excludes
+run-to-run variance and is uncorrected for multiplicity. Our contributions are:
+\begin{enumerate}
+\item \textbf{An entry-disjoint benchmark.} MechSplit assigns whole
+M-CSA~\cite{ribeiro2018mechanism} entries to training or test. We report homology
+statistics for the partition, and disclose that the original builder script was
+lost, so the released split is a fixed artifact rather than the output of a
+reproducible build. Retrained under this partition, CLEAN falls from 0.950 on the
+standard split to 0.411 acc$_{\text{L1}}$, a 53.9\,pp drop
 (Fig.~\ref{fig:clean_collapse}).
-\textbf{Second}, we present \textbf{EnzymeForge} (EF), a multimodal architecture
-that fuses sequence (ESM-2 650M~\cite{lin2023evolutionary}), structure
-(GearNet~\cite{zhang2023protein}), and cofactor
-(AlphaFill~\cite{hekkelman2023alphafill}) features via gated fusion,
-recovering substantial performance on MechSplit with the largest gains in
-cofactor-dependent classes, a pattern we do not attribute to the cofactor
-stream (limitation~(v) in the Discussion).
-\textbf{Third}, we introduce \textbf{ForgeAS}, a fourth-modality
-active-site predictor that combines frozen ESM-2, a geometric GNN, and
-EC-contrastive pretraining to produce per-residue catalytic features. As
-scalar features, ForgeAS adds a modest further L1 gain on top of the
-autoregressive head ($+$2.8\,pp, 3-seed mean; within seed noise and
-confined to accuracy, with no change in macro F1). We further show, on 5{,}796
-same-EC pairs below 30\% sequence identity, that this gain comes from the
-catalytic-probability channel and not from the learned
-active-site embedding, whose pairwise similarity separates shared catalysis
-from background only weakly (AUROC 0.724) and not reliably enough to serve
-as a retrieval criterion.
-Together, these advances establish entry-disjoint evaluation and
-active-site-aware multimodal fusion as two complementary directions for
-reliable enzyme function prediction.
+\item \textbf{A controlled component evaluation.} We study EnzymeForge, a
+multimodal model fusing sequence (ESM-2 650M~\cite{lin2023evolutionary}),
+structure (GearNet~\cite{zhang2023protein}) and cofactor
+(AlphaFill~\cite{hekkelman2023alphafill}) features, plus ForgeAS, an active-site
+predictor used as a fourth modality. Under cluster bootstrap, the hierarchical
+autoregressive (AR) head is the one resolved gain
+(acc$_{\text{L2}}$ $+$6.65\,pp, 95\% interval 2.23 to 11.75, against the
+no-ForgeAS baseline). Structure, gating, the cofactor stream and ForgeAS remain
+unresolved. The largest gains in cofactor-dependent classes are a pattern we do
+not attribute to the cofactor stream, and ForgeAS's $+$2.8\,pp L1 change (3-seed
+mean) is within seed noise. On 5{,}796 same-EC pairs below 30\% identity, the
+ForgeAS active-site embedding separates shared catalysis from background only
+weakly (AUROC 0.724) and is not reliable as a retrieval criterion.
+\item \textbf{Controls.} Sequence-only, ESM-2 kNN and BLASTp top-hit transfer
+baselines place the model gains in context.
+\end{enumerate}

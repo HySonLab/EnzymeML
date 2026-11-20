@@ -746,198 +746,29 @@ accuracy does not exceed the trivial floor. The only resolved component effects
 are the AR head and gating over the flat baseline at acc$_{\text{L2}}$.
 
 % =====================================================================
-\section{GraphEC fair comparison details}
+\section{GraphEC exclusion note}
 \label{sec:supp_graphec}
-% =====================================================================
 
-GraphEC was trained on 74{,}487 UniProt proteins covering 5{,}106 EC
-classes (the same CLEAN benchmark dataset), evaluated via a 5-fold
-ensemble. The authors report 0.891~AUC and 0.799~recall on NEW-392.
+GraphEC is not part of the main-text comparisons. We attempted a reproduction
+on the 541-protein standard-split test set, running the released checkpoints
+through GraphEC's complete pipeline, including label diffusion at
+$\lambda = 1$, the setting most favourable to GraphEC. It reached an accuracy
+of 0.366, far below the numbers published for the method, and we could not
+identify the cause. Because the gap is unexplained, we treat our GraphEC
+numbers as a lower bound on the method rather than a measurement of it, and
+we base no claim in this paper on out-performing it; readers comparing the
+two methods should use the figures in the GraphEC publication, not ours.
 
-\textbf{Standard split.}
-To evaluate all methods on the same test set, we generated ESMFold-derived
-structure tensors and DSSP secondary-structure features for all
-541~standard-split test proteins (the original GraphEC release covered only
-276). All methods in Table~1 of the main text are therefore evaluated on
-the \emph{same} 541-protein test set. The training sets differ: EnzymeForge
-uses checkpoints trained on the full 67K CLEAN training set, whereas GraphEC
-was trained on 74K proteins from the same CLEAN benchmark. The only structural difference is that GraphEC averages
-predictions from 5~fold models, whereas EnzymeForge uses a single model.
+GraphEC was also never usable on MechSplit. The pretrained release is fit on
+the full CLEAN label space of 5{,}106 EC classes, which contains every
+MechSplit test class, so evaluating it on an entry-disjoint split would leak
+the labels it is meant to predict. A retrained alternative did not yield a
+usable model: structural features were generated for only 2.3\% of the data
+(795 of 34{,}644 proteins; \path{reports/graphec_featuregen_mechsplit.log}),
+so no MechSplit number for GraphEC is reported.
 
-On the full 541-protein test set (Table~1 in the main text), our GraphEC
-reproduction, run through its complete pipeline including label diffusion,
-achieves accuracy\,=\,0.366, macro~F1\,=\,0.264, AUROC\,=\,0.950, and
-acc$_{\text{L1}}$\,=\,0.804. EnzymeForge's best configuration
-(EF\,+\,G\,+\,AR\,+\,FA) sits above it on the point metrics
-(0.511 vs.\ 0.366 accuracy, 0.329 vs.\ 0.264 macro~F1; 3-seed means), but we
-do not present this as a result: see the reproduction gap documented at the end
-of this section. AUROC is even across methods --- GraphEC's 0.950 is the
-highest value in the table, above EF\,+\,G\,+\,FA (0.944) and the two AR-head
-variants (0.933). All values use the single metric implementation described in the
-Table~1 caption --- macro F1 averaged over
-$y_{\text{true}} \cup y_{\text{pred}}$, and tie-corrected macro one-vs-rest
-AUROC --- applied identically to every method.
-
-\textbf{Where GraphEC's errors fall.}
-GraphEC is the only method here evaluated from released pretrained
-checkpoints rather than retrained on our partition, so per-class support on
-this test set is not matched to it. Its accuracy tracks that support almost
-monotonically: stratifying the 541 test proteins by how often their true EC
-occurs in GraphEC's 74{,}487-protein training file gives
-acc$_{\text{L1}}$\,=\,0.524 for the 21 proteins whose EC is absent
-altogether, 0.645 for the 197 seen one to four times, 0.907 for the 216 seen
-five to nineteen times, and 0.944 for the 107 seen at least twenty times
-(exact-match accuracy 0.000, 0.102, 0.468 and 0.720 respectively; all at
-$\lambda = 1$, matching the rest of this section, from
-\path{reports/graphec_baseline/support_stratification.json}). Diffusion
-lifts every bucket that has any training support at all but leaves the
-absent-EC bucket unchanged at 0.524, which is the coverage limit this
-paragraph describes. Two
-fifths of the test set therefore falls in classes GraphEC saw at most four
-times. No test protein appears in its training file --- the intersection of GraphEC's
-74{,}487 training accessions with our 541 standard test proteins is empty
-(\path{reports/graphec_provenance/summary.json}) --- so this is coverage,
-not leakage. A discriminative 5{,}106-way classifier cannot learn a class
-from one or two examples, whereas CLEAN's contrastive retrieval degrades
-gracefully in that regime --- one plausible contributor to CLEAN's
-acc$_{\text{L1}}$ (0.950) exceeding our GraphEC's (0.804) on a seven-class
-decision, though the reproduction gap below is the larger factor.
-
-\textbf{Architecture-only comparison (reduced training set).}
-The standard-split comparison above uses each method's full training set
-(EnzymeForge 67K, GraphEC 74K). To separate architecture from training-set
-composition, we retrained EnzymeForge on only the 34{,}467 proteins for
-which GraphEC-style structural features are available (30{,}998 records
-after the validation split) and evaluated against the released pretrained
-GraphEC on the 276 shared test proteins. On matched-scale data the margin
-largely disappears: the gated\,+\,ForgeAS model reaches 0.366 accuracy and
-acc$_{\text{L1}}$\,=\,0.808 against GraphEC's 0.326 and 0.783, i.e.\
-$+$4.0\,pp and $+$2.5\,pp, and GraphEC is ahead on macro~F1 (0.355 vs.\
-0.343, $-$1.2\,pp). Most of the full-data margin in Table~1 therefore
-reflects training-set composition rather than architecture. Note that this
-particular comparison predates the label-diffusion correction and scores
-GraphEC without it, so it understates GraphEC further. Accuracy and
-acc$_{\text{L1}}$ are convention-free and directly comparable; the macro~F1
-values in this paragraph come from the earlier evaluation harness and are
-not on the same footing as Table~1. Per-row results are in
-\path{reports/fair_comparison_sweep/} (reduced training set) and
-\path{reports/fair_comparison/fair_comparison_standard.json} (full
-training set).
-
-\textbf{NEW-392 subset (matching GraphEC paper's test set).}
-The GraphEC paper reports AUC\,=\,0.891, recall\,=\,0.799 and
-F1\,=\,0.591 on the NEW-392 test set using a
-threshold-based multi-label evaluation protocol; it does not report a
-NEW-392 precision among those figures. To enable cross-referencing,
-Table~\ref{tab:supp_new392} evaluates all methods on the same NEW-392
-subset using our uniform evaluation protocol (argmax accuracy, macro~F1).
-
-\begin{table}[!ht]
-  \centering
-  \caption{\textbf{NEW-392 subset comparison} (matching GraphEC paper's
-  test set). GraphEC is run through its full pipeline including label diffusion
-  ($\lambda = 1$). GraphEC's paper-reported numbers use a different
-  (threshold-based, protein-centric multi-label) protocol and are far higher
-  than what we reproduce; see the reproduction gap discussed below.
-  EnzymeForge values are single-seed (seed-42); the multi-seed checkpoints were
-  evaluated only on the full 541-protein standard test set (main-text
-  Table~1). Macro F1 is omitted here: the EnzymeForge values available for this
-  subset were computed under the lenient averaging convention and are not
-  comparable to main-text Table~1, which uses the
-  $y_{\text{true}} \cup y_{\text{pred}}$ set. The columns shown are
-  convention-free.}
-  \label{tab:supp_new392}
-  \small
-  \begin{tabular}{lccccc}
-    \toprule
-    Model & Acc & AUROC & acc$_{\text{L1}}$ & top-3 & top-5 \\
-    \midrule
-    GraphEC (5-fold)   & .421 & \textbf{.958} & .811 & .566 & .607 \\
-    \midrule
-    EF baseline        & .531 & .953 & .967 & .640 & .671 \\
-    EF + G + FA        & \textbf{.577} & .949 & .974 & .630 & \textbf{.676} \\
-    EF + G + AR + FA   & .556 & .945 & \textbf{.982} & \textbf{.656} & .671 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\noindent
-On NEW-392, EnzymeForge (gated + ForgeAS) achieves 0.577~accuracy; our GraphEC
-reproduction with label diffusion reaches 0.421. All methods perform better on
-NEW-392 than on the full 541-protein set. We again make no claim from the
-margin, for the reason given below.
-
-\textbf{Our GraphEC reproduction does not match the published model.}
-We report this discrepancy rather than explain it away, because we were unable
-to resolve it and it bounds what any comparison against our GraphEC can mean.
-
-An earlier version of this section attributed the gap to \emph{label
-diffusion}, GraphEC's final inference stage, which propagates EC labels from
-training homologs. Our evaluation had omitted it, stopping at the network's
-sigmoid output --- the same line as GraphEC's own
-\path{EC_number/utils.py}, which then calls \texttt{LabelDiffusion}. That
-omission was a genuine asymmetry, because CLEAN was being run through
-\texttt{infer\_maxsep}, its complete native inference including homology
-retrieval. We have since run GraphEC's diffusion on its saved predictions
-(\path{scripts/run_graphec_label_diffusion.py}; $\lambda = 0$ reproduces
-the undiffused scores exactly, confirming the wiring), and all GraphEC numbers
-in this paper now use it at $\lambda = 1$, the setting most favourable to
-GraphEC. On the 541-protein standard split this raises GraphEC from
-0.320 to 0.366 accuracy, 0.213 to 0.264 macro~F1, and 0.749 to 0.804
-acc$_{\text{L1}}$.
-
-Diffusion accounts for part of the gap. The GraphEC
-paper reports AUC\,=\,0.891, recall\,=\,0.799 and F1\,=\,0.591 on
-NEW-392. Scoring our reproduction on NEW-392 with diffusion enabled
-\emph{and} with the protein-centric F1 convention that GraphEC and CLEAN both
-report --- per-protein precision and recall over predicted label sets, averaged
-across proteins, in the CAFA $F_{\max}$ form where precision is averaged over
-proteins carrying at least one prediction --- we obtain
-F1\,=\,0.481 (precision 0.422, recall 0.561) at a score threshold of 0.281
-(\path{reports/graphec_provenance/new392_protein_centric_diffused.json}).
-Our 0.481 therefore sits about 11\,pp below the published 0.591 rather than
-the ${\sim}$36\,pp an earlier version of this section reported, which compared
-against a mis-transcribed F1 of 0.841. On the same predictions, diffusion is
-worth roughly 6\,pp (top-1 accuracy 0.388 to 0.449 on NEW-392) and the change
-of metric convention a further ${\sim}$3\,pp, so most of the shortfall is
-accounted for and we do not attribute the residue. GraphEC's active-site
-predictions were present and loaded for these runs, so that input is not the
-cause. We could not identify it.
-
-We therefore treat our GraphEC as a lower bound on GraphEC rather than a
-measurement of it, and we base no claim in this paper on out-performing it.
-Readers comparing the two methods should use the numbers in the GraphEC paper,
-not ours.
-
-\textbf{MechSplit.}
-GraphEC is omitted from Table~2 of the main text for a reason that no amount of
-feature generation would fix: the pretrained GraphEC release is fit on the full
-CLEAN label space of 5{,}106 EC classes, which contains every MechSplit test
-class, so evaluating it on an M-CSA-entry-disjoint split would leak the test
-labels it is meant to predict.
-
-We nonetheless attempted a retrained comparison (5-fold) so that the omission
-does not rest on argument alone. That attempt did not yield a usable model. In
-the run reported here, GraphEC's structural features (ESMFold structures +
-DSSP secondary structure) were generated for only 795 of 34{,}644 proteins
-(2.3\%): 627 of 28{,}335 training proteins and 168 of 6{,}309 test proteins
-(\path{reports/graphec_featuregen_mechsplit.log}). The resulting model is
-therefore undertrained on 2.2\% of the available training data \emph{and}
-evaluated on 2.7\% of the test partition; neither number below should be read
-as GraphEC's capability on MechSplit.
-
-On the 168-protein subset, this retrained model achieves:
-acc$_{\text{L1}}$\,=\,0.470, acc$_{\text{L2}}$\,=\,0.268,
-acc$_{\text{L3}}$\,=\,0.179, f1$_{\text{L1}}$\,=\,0.209,
-f1$_{\text{L2}}$\,=\,0.048, f1$_{\text{L3}}$\,=\,0.030,
-AUROC\,=\,0.542.
-The high acc$_{\text{L1}}$ (0.470) alongside a very low f1$_{\text{L1}}$
-(0.209) is the signature of a model predicting only frequent L1 classes, and
-exact-match accuracy is 0.000. Given the 2.3\% feature coverage we attribute
-this collapse to the truncated training set, not to GraphEC's architecture or
-its contrastive objective; the CLEAN retrieval failure documented in
-Section~\ref{sec:supp_seqid} and Figure~2 of the main text is measured on a
-fully trained model and does not depend on these numbers.
+The earlier stratification, reduced-training-set and NEW-392 analyses of this
+section were removed together with the GraphEC comparison they supported.
 
 % =====================================================================
 \section{What the ForgeAS embedding encodes}
@@ -1159,5 +990,12 @@ $(1 - p)^\gamma$ term for rare classes with $p \approx 1$ at $>$1{,}000 classes.
 We state that as the reason the choice was made rather than as a measured
 result: no mixed-precision run was preserved, so we cannot demonstrate the
 failure it avoids.
+
+% ---- Material moved out of the main text (J-BHI page budget) ----
+\section{Extended methods (moved from the main text)}
+\label{sec:supp_extended_methods}
+\input{revision_jbhi/moved_from_methods}
+
+\input{revision_jbhi/moved_from_results}
 
 \end{document}

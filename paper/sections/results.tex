@@ -18,38 +18,32 @@
 % passes that way: "BridgeNetSquad" for BridgeNetQuad, and a (b.2) header
 % claiming the AR head was "used only in the AR ablation" when both reported
 % best configurations use it. Both are fixed as of 2026-08-24.
-\begin{figure}[htbp]
+\begin{figure*}[t]
   \centering
-  \includegraphics[width=0.62\textwidth]{architecture_panels_latest.pdf}
+  \includegraphics[width=0.8\textwidth]{architecture_panels_latest.pdf}
   \caption{\textbf{EnzymeForge architecture.}
-  \textbf{(a)} Overall pipeline: four \emph{per-residue} streams---sequence
-  (frozen ESM-2 650M, 1280-d), structure (backbone coordinates $\to$ GearNet on
-  the C$\alpha$ contact graph), cofactor (AlphaFill 21-d), and active site
-  (cached ForgeAS, 130-d)---are each projected to $d{=}256$ and
-  LayerNorm-normalised, fused by BridgeNetQuad, then passed through a
-  self-attention encoder and a single learned-query attention pooling to
-  $\mathbf{z}$, followed by a flat or autoregressive EC head. All four branches
-  stay at residue resolution until that pooling step.
-  \textbf{(b.1)} The two fusion variants: concat, and gated ($+$G), which learns
-  a per-residue softmax gate
-  $\boldsymbol{\pi}\!\in\!\mathbb{R}^{L\times4}$ over the branches before the
-  summation $\sum_i\pi_i\mathbf{H}_i$ --- a softmax over branches, not
-  independent sigmoids. The reported configurations use gated fusion on the
-  standard split (accuracy 0.511, macro F1 0.329) and \emph{concat} on MechSplit
-  (acc$_{\text{L1}}$ 0.481).
+  \textbf{(a)} Four \emph{per-residue} streams---sequence (frozen ESM-2 650M,
+  1280-d), structure (GearNet on the C$\alpha$ contact graph), cofactor
+  (AlphaFill 21-d) and active site (cached ForgeAS, 130-d)---are each projected
+  to $d{=}256$, LayerNorm-normalised, fused by BridgeNetQuad, passed through a
+  self-attention encoder and a learned-query attention pooling to
+  $\mathbf{z}$, then a flat or autoregressive EC head.
+  \textbf{(b.1)} Fusion variants: concat, and gated ($+$G), which learns a
+  per-residue softmax gate $\boldsymbol{\pi}\!\in\!\mathbb{R}^{L\times4}$ over
+  the branches (a softmax over branches, not independent sigmoids). The
+  reported configurations use gated fusion on the standard split (accuracy
+  0.511, macro F1 0.329) and \emph{concat} on MechSplit (acc$_{\text{L1}}$
+  0.481).
   \textbf{(b.2)} The autoregressive head factorises
-  $p(\mathrm{EC})=p(l_1\mid\mathbf{z})\prod_k p(l_k\mid l_{k-1},\mathbf{z})$ as a
-  parent-conditioned cascade; a parallel global flow predicts all four levels
-  independently and carries 0.6 of the loss.
-  \textbf{(c)} ForgeAS (pretrained separately): frozen ESM-2 and a geometric GNN
-  fused by dual cross-attention. Three heads train jointly (catalytic BCE,
-  EC-contrastive, MLM); the per-residue uncertainty comes from MC-dropout at
-  extraction, not a fourth head. The 130-d output is
-  $[\hat p;\sigma;\mathbf{e}]$ with $\hat p$ the raw MC-dropout mean catalytic
-  probability. ForgeAS features are cached offline, so ESM-2 does not run at
-  inference.}
+  $p(\mathrm{EC})=p(l_1\mid\mathbf{z})\prod_k p(l_k\mid l_{k-1},\mathbf{z})$; a
+  parallel global flow predicts all four levels independently and carries 0.6
+  of the loss.
+  \textbf{(c)} ForgeAS, pretrained separately: frozen ESM-2 and a geometric GNN
+  fused by dual cross-attention; its 130-d output is
+  $[\hat p;\sigma;\mathbf{e}]$ (MC-dropout mean catalytic probability,
+  uncertainty, embedding) and is cached offline.}
   \label{fig:architecture}
-\end{figure}
+\end{figure*}
 
 \section{Results}
 
@@ -85,7 +79,7 @@ isolation (Supplementary Section~\ref{sec:supp_seqid}).
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.95\textwidth]{clean_collapse.pdf}
+  \includegraphics[width=0.95\columnwidth]{clean_collapse.pdf}
   \caption{\textbf{CLEAN collapses under entry-disjoint evaluation.}
   On the standard split, retrained CLEAN achieves acc$_{\text{L1}}$\,=\,0.950,
   but when retrained on MechSplit (entry-disjoint), accuracy drops to
@@ -116,23 +110,8 @@ scalar-only variant (no embedding).
 (L1$\to$L2$\to$L3$\to$L4), enabling coarse predictions for unseen ECs.
 Tables use additive notation, e.g., ``EF + G + AR + FA'' = all four
 components enabled.
-
-% =====================================================================
-\subsection{ForgeAS active-site prediction quality}
-\label{sec:forgeas_quality}
-% =====================================================================
-
-Before evaluating ForgeAS as a feature extractor for EC prediction, we
-assessed its standalone catalytic residue prediction performance on a
-held-out set of 373~proteins (148{,}412~residues, 1{,}834~catalytic).
-ForgeAS achieves a per-residue ROC-AUC of 0.732 and average precision of
-0.097 (best F1\,=\,0.188 at threshold 0.9), reflecting the extreme class
-imbalance (1.2\% catalytic residues). For reference, GraphEC reports
-ROC-AUC\,=\,0.958 on its own test set with different proteins and evaluation
-protocol. The modest standalone AUC suggests that ForgeAS features carry
-complementary signal (active-site embeddings, uncertainty estimates)
-beyond binary catalytic residue classification, which we confirm in the
-ablation analysis below.
+ForgeAS's standalone catalytic-residue accuracy and an analysis of what its
+embedding encodes are reported in the Supplement.
 
 % =====================================================================
 \subsection{EnzymeForge against retrained CLEAN on the standard split and
@@ -180,50 +159,24 @@ standard split, and that its point estimates are higher under distribution
 shift (Table~\ref{tab:mechsplit}), a difference the intervals below do not
 resolve.
 
-That pooled parity also conceals a split within the test set. Its two sources
-differ in exactly the inputs EF consumes: all 149~Price proteins carry ESMFold
-structures and an identically-zero cofactor descriptor, whereas 387 of the
-392~NEW-392 proteins carry AlphaFold models and 280 carry measured cofactors.
-Scored separately, EF\,+\,G\,+\,AR\,+\,FA leads CLEAN on all four metrics on
-NEW-392 ($+$3.9\,pp accuracy) and trails it on the flat metrics on Price-149
-($-$2.7\,pp accuracy), while keeping its hierarchical lead on both. Every EF
-variant loses between 1.51 and 2.03 times more accuracy than sequence-only
-CLEAN across that shift, the widest being the baseline.
-Because Price-149 is also intrinsically harder, this does not isolate
-the effect of the degraded modalities, but it does show that the single pooled
-margin averages two different regimes (Supplementary
-Section~\ref{sec:supp_provenance}).
-
 On macro F1 the two are likewise close: the best EF variant reaches 0.331
-(EF\,+\,G\,+\,AR) against CLEAN's 0.332. AUROC is
-reported for EF only, since CLEAN has no comparable value in
-Table~\ref{tab:standard}: 0.944 for EF\,+\,G\,+\,FA and 0.933 for the two AR
-variants. The AR head factorises the prediction as a
-parent-conditioned cascade, so probability mass off the predicted
-hierarchy path is suppressed; this sharpens top-1 and coarse-level
-decisions but discards the off-path ranking information that AUROC
-rewards, which is why the AR variants trail on that metric while leading
-on every hierarchical one.
-
+(EF\,+\,G\,+\,AR) against CLEAN's 0.332. The per-source breakdown (NEW-392
+versus Price-149), which shows that the pooled margin averages two different
+regimes, and the AUROC discussion are in the Supplement.
 The entry-disjoint comparison below, where CLEAN and EF are
 retrained on identical data, is the more informative one.
 
-\begin{table}[htbp]
+\begin{table*}[t]
   \centering
   \caption{\textbf{Standard split results} (541 test proteins, 5{,}106
-  EC classes). All methods evaluated on the \emph{same} test set.
-  All EF variants are single models.
+  EC classes). All methods are evaluated on the \emph{same} test set.
   G\,=\,gated fusion, FA\,=\,ForgeAS, AR\,=\,autoregressive head.
-  EF variants are mean$\pm$std over 3 seeds (42, 43, 44); CLEAN is a
-  single run. Best EF mean in bold (ties bolded jointly).
-  All methods are scored with a single metric implementation: macro F1
+  EF variants are single models, mean$\pm$std over 3 seeds (42, 43, 44); CLEAN
+  is a single run. Best EF mean in bold (ties bolded jointly).
+  All methods are scored with one metric implementation: macro F1
   averages over the classes present in $y_{\text{true}} \cup y_{\text{pred}}$
-  (the \texttt{scikit-learn} default), and AUROC is macro one-vs-rest with
-  mean ranks for tied scores (equivalent to
-  \texttt{sklearn.metrics.roc\_auc\_score}). The EF baseline AUROC was
-  recovered by re-evaluating the saved checkpoints, which reproduce their
-  logged accuracy and macro F1 exactly. CLEAN is run through its complete
-  inference pipeline, with MaxSep and its GMM.}
+  (the \texttt{scikit-learn} default), and AUROC is macro one-vs-rest. CLEAN is
+  run through its complete inference pipeline, with MaxSep and its GMM.}
   \label{tab:standard}
   \footnotesize
   \setlength{\tabcolsep}{4pt}
@@ -239,8 +192,7 @@ retrained on identical data, is the more informative one.
     EF + G + AR + FA   & \textbf{.511}$\pm$.015 & .329$\pm$.009 & .933$\pm$.006 & \textbf{.972}$\pm$.007 & \textbf{.974}$\pm$.011 \\
     \bottomrule
   \end{tabular}
-\end{table}
-
+\end{table*}
 \paragraph{MechSplit (6{,}309 test proteins, M-CSA-entry-disjoint split).}
 EF with the AR head and ForgeAS scalar features achieves the best
 acc$_{\text{L1}}$\,=\,0.481 and f1$_{\text{L1}}$\,=\,0.428 (the latter
@@ -249,6 +201,7 @@ and $+$7.8\,pp respectively (not separable from CLEAN under cluster
 resampling; see below). The AR head alone is strongest at deeper
 levels (acc$_{\text{L3}}$\,=\,0.140, f1$_{\text{L2}}$\,=\,0.116,
 f1$_{\text{L3}}$\,=\,0.045).
+
 
 Test proteins that share a target EC class share labels and largely share
 errors, so protein-level tests overstate the effective sample size. We
@@ -272,7 +225,9 @@ whose interval includes zero. Gating over the baseline is resolved at
 acc$_{\text{L2}}$ ($+$3.86, 0.28 to 7.36) but not at acc$_{\text{L1}}$. The
 ForgeAS scalar features added to the AR head ($+$2.79\,pp at L1, $-$0.82 to
 6.53) and gating added to the AR head ($-$4.11\,pp at L1, $-$8.64 to 0.37) are
-not resolved. \emph{Controls.} Two controls bound what the extra modalities add. A
+not resolved.
+
+\emph{Controls.} Two controls bound what the extra modalities add. A
 sequence-only model, which keeps the frozen ESM-2 stream and the AR head and
 drops structure, cofactor and ForgeAS (4 seeds), is not separable from
 EF\,+\,AR (acc$_{\text{L1}}$ $-$2.95\,pp, $-$8.49 to $+$1.76) nor from
@@ -288,6 +243,7 @@ to $+$4.64) or from the flat EF baseline ($-$4.46, $-$10.65 to $+$1.71), but it 
 below EF\,+\,AR ($-$10.23, $-$18.27 to $-$1.10); BLASTp top-hit transfer, which
 finds any hit for only 1{,}142 of 6{,}309 proteins, reaches 0.097. These
 intervals share the limitations stated above.
+
 We compare every level against a constant predictor that
 always emits the modal test class at that level
 (\path{reports/trivial_floor/summary.json}): acc$_{\text{L1}}$\,=\,0.328,
@@ -303,24 +259,20 @@ claim of superiority over CLEAN on MechSplit: we report the point estimates and
 intervals above, and treat the L3 numbers as indicative only.
 
 
-\begin{table}[htbp]
+\begin{table*}[t]
   \centering
   \caption{\textbf{MechSplit results} (6{,}309 test proteins,
   M-CSA-entry-disjoint split). Exact-match accuracy is ${\sim}$0 by construction and omitted.
   G\,=\,gated fusion, FA\,=\,ForgeAS, AR\,=\,autoregressive head,
   FA(sc)\,=\,scalar-only ForgeAS. EF variants are mean$\pm$std over 3
   seeds (42, 43, 44) except the sequence-only control (frozen ESM-2 stream and
-  AR head only; no structure, cofactor or ForgeAS), which has 4 (42--45);
-  CLEAN is a single run. BLASTp top-hit transfer and a 10-nearest-neighbour
-  vote on mean-pooled ESM-2 embeddings use the training partition only, with
-  primary-EC scoring; F1 was not computed for these three rows. Best EF mean in bold (ties
-  bolded jointly). As in Table~\ref{tab:standard}, every method is scored
-  with one implementation: hierarchical macro F1 averages over the classes
-  present in $y_{\text{true}} \cup y_{\text{pred}}$ (the
-  \texttt{scikit-learn} default). Hierarchical \emph{accuracy} is
-  convention-independent.  The ``Modal class'' row is a constant predictor that always emits the most
-  frequent test class at that level (\texttt{reports/trivial\_floor/summary.json});
-  macro F1 for a constant predictor is not informative and is omitted.}
+  AR head only), which has 4 (42--45); CLEAN is a single run. BLASTp top-hit
+  transfer and a 10-nearest-neighbour vote on mean-pooled ESM-2 embeddings use
+  the training partition only, with primary-EC scoring; F1 was not computed for
+  these three rows. Best EF mean in bold (ties bolded jointly). Scoring as in
+  Table~\ref{tab:standard}. The ``Modal class'' row is a constant predictor that
+  always emits the most frequent test class at that level
+  (\texttt{reports/trivial\_floor/summary.json}).}
   \label{tab:mechsplit}
   \footnotesize
   \setlength{\tabcolsep}{3.5pt}
@@ -342,26 +294,21 @@ intervals above, and treat the L3 numbers as indicative only.
     ESM-2 $k$-NN ($k$=10) & .350 & .139 & .082 & --- & --- & --- \\
     \bottomrule
   \end{tabular}
-\end{table}
-
+\end{table*}
 % =====================================================================
 \subsection{Component ablation}
 \label{sec:ablation}
 % =====================================================================
 
-To disentangle the contributions of each component, we compare matched
-row pairs on MechSplit where exactly one factor varies
-(Table~\ref{tab:ablation}, Fig.~\ref{fig:waterfall}); all deltas are
-computed from 3-seed mean accuracies.
+Table~\ref{tab:ablation} compares matched row pairs on MechSplit where exactly one factor
+varies; all deltas are computed from 3-seed mean accuracies.
 
 Ranked by their effect on MechSplit acc$_{\text{L1}}$, the four factors order
 as follows: the autoregressive (AR) head first ($+$5.8\,pp), gated fusion
 second ($+$4.2\,pp), the ForgeAS scalar channel on top of the AR head third
 ($+$2.8\,pp), and the full 130-d ForgeAS feature under gated fusion last and
-negative ($-$2.5\,pp). Expressed against the seed noise of the two rows being
-differenced --- the pooled standard deviation
-$\sqrt{(s_1^2 + s_2^2)/2}$ over their 3-seed standard deviations, the same
-scale used in the Discussion --- those four deltas are 2.6, 1.5, 1.1 and
+negative ($-$2.5\,pp). Expressed against the pooled standard deviation
+$\sqrt{(s_1^2 + s_2^2)/2}$ of the two rows differenced, those four deltas are 2.6, 1.5, 1.1 and
 $-$0.9 pooled SD. Only the AR head clears two pooled SD, and only it does so
 at L2 as well (3.1); the remaining three factors are ordered consistently
 across seeds but individually within noise. The AR head's pair was not budget-matched in the original sweep: the AR rows
@@ -417,39 +364,27 @@ global generators (Methods, ``What the seed spread does and does not
 cover''), so a rerun differs from them by uncontrolled randomness as well as by
 data partition and, here, by budget.
 
-The metric matters as well. Carried to macro F1 the ordering is unchanged,
-but the AR head's margin widens to $+$8.2\,pp at 6.1 pooled SD, the only
-component effect in this study that is unambiguous on both metrics, while the
-ForgeAS scalar channel contributes 0.0\,pp. Its $+$2.8\,pp is an accuracy
-effect that does not survive class balancing. The full ForgeAS embedding
-likewise changes sign with the base it is added to ($-$2.5\,pp on gated
-fusion, $+$2.0\,pp on gated fusion plus the AR head), both within noise. The
-defensible summary is that the AR head is the one component with a
+Carried to macro F1 the ordering is unchanged, but the AR head's margin widens to
+$+$8.2\,pp at 6.1 pooled SD, the only component effect in this study that is
+unambiguous on both metrics, while the ForgeAS scalar channel contributes
+0.0\,pp. The defensible summary is that the AR head is the one component with a
 reproducible effect, that it and gated fusion overlap rather than accumulate,
 and that neither ForgeAS channel has yet earned a claim at this sample size.
-
-Averaged over three seeds, full ForgeAS features under gated fusion are
-approximately neutral on hierarchical accuracy ($-$2.5\,pp at L1,
-$-$0.3\,pp at L2, $+$1.0\,pp at L3): the large single-seed L2/L3 gains we
-had previously attributed to ForgeAS do not survive multi-seed averaging.
-The scalar catalytic-probability channel remains useful in combination with
-the AR head ($+$2.8\,pp at L1), but the aggregate effect of the full
-ForgeAS feature on hierarchical accuracy is within seed-to-seed noise.
+The cofactor stream is enabled in every row and is unresolved
+(Discussion, limitation~(v)).
 
 \begin{table}[htbp]
   \centering
   \caption{\textbf{Component isolation on MechSplit.} Each row pair
-  varies one architectural factor. $\Delta$ reports change in hierarchical
-  accuracy (pp), computed from 3-seed (42, 43, 44) mean accuracies.
-  The $+$AR-versus-baseline pair is \emph{not} matched on training budget in
-  these rows: the AR rows train for up to 50 epochs (patience 8) and used
-  37--50 of them, whereas the baseline ran under a 60-epoch ceiling at seed~42
-  and 30 at seeds~43 and~44, stopping at 35, 24 and 22. A rerun of the baseline
-  at 50/8 (main text) gives a larger margin, $+$7.1\,pp at L1, so this
-  $\Delta$ is conservative for the concat pair; on a gated base the AR head is
-  not detectable (main text). Of the other three pairs, two are
-  budget-matched and $+$G-versus-baseline is not matched at seed~42
-  (Supplementary Section~\ref{sec:supp_convergence}).}
+  varies one architectural factor; $\Delta$ is the change in hierarchical
+  accuracy (pp) between 3-seed (42, 43, 44) mean accuracies. The
+  $+$AR-versus-baseline pair is \emph{not} matched on training budget in these
+  rows (AR rows: up to 50 epochs, patience 8; baseline: a 60-epoch ceiling at
+  seed~42 and 30 at seeds~43 and~44); a rerun of the baseline at 50/8 gives a
+  larger margin, $+$7.1\,pp at L1, and on a gated base the AR head is not
+  detectable (main text). Of the other three pairs, two are budget-matched and
+  $+$G-versus-baseline is not matched at seed~42 (Supplementary
+  Section~\ref{sec:supp_convergence}).}
   \label{tab:ablation}
   \small
   \begin{tabular}{llrrr}
@@ -463,50 +398,3 @@ ForgeAS feature on hierarchical accuracy is within seed-to-seed noise.
     \bottomrule
   \end{tabular}
 \end{table}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=0.75\textwidth]{improvement_waterfall.pdf}
-  \caption{\textbf{Component contribution waterfall.} Cumulative
-  improvement in MechSplit acc$_{\text{L1}}$ along the best branch
-  (baseline $\to$ $+$AR head $\to$ $+$ForgeAS scalar); bars show
-  per-component gains and error bars the across-seed std (3 seeds). Full
-  component isolation is in Table~\ref{tab:ablation}.}
-  \label{fig:waterfall}
-\end{figure}
-
-% =====================================================================
-\subsection{Per-EC breakdown and what the ForgeAS embedding encodes}
-\label{sec:per_ec}
-% =====================================================================
-
-Per-EC-L1 hierarchical F1 analysis (Supplementary Fig.~\ref{fig:supp_heatmap}) reveals that the
-AR + ForgeAS scalar model achieves the highest F1 on oxidoreductases
-(EC~1, 0.56) and lyases (EC~4, 0.57)---both cofactor- and
-active-site-dependent classes. Gated fusion with ForgeAS shows the most
-balanced profile, with the strongest gains on isomerases (EC~5, $+$32\,pp
-relative to the no-ForgeAS baseline), suggesting
-that learned gating weights selectively upweight ForgeAS features for
-classes where active-site geometry is the primary discriminator.
-
-We also asked whether the ForgeAS embedding encodes catalytic function
-independently of sequence similarity, by testing whether it assigns higher
-similarity to distantly related enzymes that share an EC number than to
-unrelated enzyme pairs. We identified 5{,}796 pairs sharing an EC number at
-$<$30\% Smith--Waterman identity, spanning 1{,}477 EC classes, and compared
-their ForgeAS cosine similarity against 49{,}902 pairs from different EC~L1
-classes passing the \emph{same} sequence filter, so that neither set is
-advantaged by the identity cutoff. Pairs were selected on sequence and EC
-alone, never on ForgeAS similarity. The embedding separates the two sets
-weakly: median similarity 0.985 versus 0.967, and discrimination AUROC 0.724.
-Because the same-EC set still carries higher residual identity (mean 0.158
-versus 0.049), we also stratified by identity; the separation persists among
-pairs below 5\% identity (AUROC 0.639), so it is not purely a homology
-artefact. It is nonetheless too weak to act on: 29\% of \emph{different}-EC
-pairs also exceed cosine 0.98, so we make no claim that ForgeAS similarity
-identifies convergent catalysis. We attribute the ablation gains reported
-above to the catalytic-probability channel rather than to the 128-d
-embedding, consistent with the near-neutral effect of the full ForgeAS feature
-under gated fusion---the embedding carrying weak pairwise signal and the
-classifier gaining nothing from it are compatible findings.
-Supplementary Section~\ref{sec:supp_convergent} gives the full protocol.

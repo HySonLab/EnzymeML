@@ -1,0 +1,146 @@
+% =====================================================================
+% moved_from_results.tex
+%
+% Supplement-ready LaTeX cut from paper/sections/results.tex during the J-BHI
+% page-budget revision. Text is verbatim from the pre-revision results.tex
+% (git HEAD 05a2bf8) unless a NOTE says otherwise. Not compiled (no LaTeX engine
+% was available). To use: \input{revision_jbhi/moved_from_results} from
+% supplementary.tex, then check numbers against reports/.
+%
+% Labels that were defined in results.tex and now live here:
+%   sec:forgeas_quality, sec:per_ec, fig:waterfall
+% The revised main text and Discussion no longer \ref any of them.
+% Float moved: fig:waterfall (improvement_waterfall.pdf).
+% Kept in the main text: tab:standard, tab:mechsplit, tab:ablation,
+% fig:architecture, fig:clean_collapse.
+% Section-level \subsection commands below may need demoting to
+% \subsubsection depending on where this file is input.
+% =====================================================================
+
+\section{Material moved from the Results section}
+
+% =====================================================================
+\subsection{ForgeAS active-site prediction quality}
+\label{sec:forgeas_quality}
+% =====================================================================
+
+Before evaluating ForgeAS as a feature extractor for EC prediction, we
+assessed its standalone catalytic residue prediction performance on a
+held-out set of 373~proteins (148{,}412~residues, 1{,}834~catalytic).
+ForgeAS achieves a per-residue ROC-AUC of 0.732 and average precision of
+0.097 (best F1\,=\,0.188 at threshold 0.9), reflecting the extreme class
+imbalance (1.2\% catalytic residues). For reference, GraphEC reports
+ROC-AUC\,=\,0.958 on its own test set with different proteins and evaluation
+protocol. The modest standalone AUC suggests that ForgeAS features carry
+complementary signal (active-site embeddings, uncertainty estimates)
+beyond binary catalytic residue classification, which we confirm in the
+ablation analysis below.
+
+% ---------------------------------------------------------------------
+% Per-source breakdown and AUROC (verbatim; was in the standard-split text)
+% ---------------------------------------------------------------------
+\subsection{Standard split: per-source breakdown and AUROC}
+\label{sec:moved_std_breakdown}
+
+That pooled parity also conceals a split within the test set. Its two sources
+differ in exactly the inputs EF consumes: all 149~Price proteins carry ESMFold
+structures and an identically-zero cofactor descriptor, whereas 387 of the
+392~NEW-392 proteins carry AlphaFold models and 280 carry measured cofactors.
+Scored separately, EF\,+\,G\,+\,AR\,+\,FA leads CLEAN on all four metrics on
+NEW-392 ($+$3.9\,pp accuracy) and trails it on the flat metrics on Price-149
+($-$2.7\,pp accuracy), while keeping its hierarchical lead on both. Every EF
+variant loses between 1.51 and 2.03 times more accuracy than sequence-only
+CLEAN across that shift, the widest being the baseline.
+Because Price-149 is also intrinsically harder, this does not isolate
+the effect of the degraded modalities, but it does show that the single pooled
+margin averages two different regimes (Supplementary
+Section~\ref{sec:supp_provenance}).
+
+On macro F1 the two are likewise close: the best EF variant reaches 0.331
+(EF\,+\,G\,+\,AR) against CLEAN's 0.332. AUROC is
+reported for EF only, since CLEAN has no comparable value in
+Table~\ref{tab:standard}: 0.944 for EF\,+\,G\,+\,FA and 0.933 for the two AR
+variants. The AR head factorises the prediction as a
+parent-conditioned cascade, so probability mass off the predicted
+hierarchy path is suppressed; this sharpens top-1 and coarse-level
+decisions but discards the off-path ranking information that AUROC
+rewards, which is why the AR variants trail on that metric while leading
+on every hierarchical one.
+
+% NOTE: the main-text Table~\ref{tab:standard} caption was shortened. One
+% sentence removed from it (verbatim): ``The EF baseline AUROC was recovered by
+% re-evaluating the saved checkpoints, which reproduce their logged accuracy and
+% macro F1 exactly.''
+
+% ---------------------------------------------------------------------
+% Ablation text cut from the main text (verbatim)
+% ---------------------------------------------------------------------
+\subsection{Component ablation: additional text}
+\label{sec:moved_ablation}
+
+The metric matters as well. Carried to macro F1 the ordering is unchanged,
+but the AR head's margin widens to $+$8.2\,pp at 6.1 pooled SD, the only
+component effect in this study that is unambiguous on both metrics, while the
+ForgeAS scalar channel contributes 0.0\,pp. Its $+$2.8\,pp is an accuracy
+effect that does not survive class balancing. The full ForgeAS embedding
+likewise changes sign with the base it is added to ($-$2.5\,pp on gated
+fusion, $+$2.0\,pp on gated fusion plus the AR head), both within noise. The
+defensible summary is that the AR head is the one component with a
+reproducible effect, that it and gated fusion overlap rather than accumulate,
+and that neither ForgeAS channel has yet earned a claim at this sample size.
+
+Averaged over three seeds, full ForgeAS features under gated fusion are
+approximately neutral on hierarchical accuracy ($-$2.5\,pp at L1,
+$-$0.3\,pp at L2, $+$1.0\,pp at L3): the large single-seed L2/L3 gains we
+had previously attributed to ForgeAS do not survive multi-seed averaging.
+The scalar catalytic-probability channel remains useful in combination with
+the AR head ($+$2.8\,pp at L1), but the aggregate effect of the full
+ForgeAS feature on hierarchical accuracy is within seed-to-seed noise.
+
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.75\textwidth]{improvement_waterfall.pdf}
+  \caption{\textbf{Component contribution waterfall.} Cumulative
+  improvement in MechSplit acc$_{\text{L1}}$ along the best branch
+  (baseline $\to$ $+$AR head $\to$ $+$ForgeAS scalar); bars show
+  per-component gains and error bars the across-seed std (3 seeds). Full
+  component isolation is in Table~\ref{tab:ablation}.}
+  \label{fig:waterfall}
+\end{figure}
+
+% =====================================================================
+\subsection{Per-EC breakdown and what the ForgeAS embedding encodes}
+\label{sec:per_ec}
+% =====================================================================
+
+Per-EC-L1 hierarchical F1 analysis (Supplementary Fig.~\ref{fig:supp_heatmap}) reveals that the
+AR + ForgeAS scalar model achieves the highest F1 on oxidoreductases
+(EC~1, 0.56) and lyases (EC~4, 0.57)---both cofactor- and
+active-site-dependent classes. Gated fusion with ForgeAS shows the most
+balanced profile, with the strongest gains on isomerases (EC~5, $+$32\,pp
+relative to the no-ForgeAS baseline), suggesting
+that learned gating weights selectively upweight ForgeAS features for
+classes where active-site geometry is the primary discriminator.
+
+We also asked whether the ForgeAS embedding encodes catalytic function
+independently of sequence similarity, by testing whether it assigns higher
+similarity to distantly related enzymes that share an EC number than to
+unrelated enzyme pairs. We identified 5{,}796 pairs sharing an EC number at
+$<$30\% Smith--Waterman identity, spanning 1{,}477 EC classes, and compared
+their ForgeAS cosine similarity against 49{,}902 pairs from different EC~L1
+classes passing the \emph{same} sequence filter, so that neither set is
+advantaged by the identity cutoff. Pairs were selected on sequence and EC
+alone, never on ForgeAS similarity. The embedding separates the two sets
+weakly: median similarity 0.985 versus 0.967, and discrimination AUROC 0.724.
+Because the same-EC set still carries higher residual identity (mean 0.158
+versus 0.049), we also stratified by identity; the separation persists among
+pairs below 5\% identity (AUROC 0.639), so it is not purely a homology
+artefact. It is nonetheless too weak to act on: 29\% of \emph{different}-EC
+pairs also exceed cosine 0.98, so we make no claim that ForgeAS similarity
+identifies convergent catalysis. We attribute the ablation gains reported
+above to the catalytic-probability channel rather than to the 128-d
+embedding, consistent with the near-neutral effect of the full ForgeAS feature
+under gated fusion---the embedding carrying weak pairwise signal and the
+classifier gaining nothing from it are compatible findings.
+Supplementary Section~\ref{sec:supp_convergent} gives the full protocol.

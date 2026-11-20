@@ -1,16 +1,14 @@
-% For submission: \documentclass[10pt,twocolumn]{article}
-\documentclass[11pt]{article}
+% IEEE J-BHI submission (IEEEtran journal template). Converted from the
+% Bioinformatics single-column review layout; see revision_jbhi/template_notes.md.
+\documentclass[journal]{IEEEtran}
 
-% ---- Bioinformatics (Oxford) formatting ----
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage{mathptmx}                       % Times font
-% For submission: \usepackage[top=1.8cm,bottom=1.8cm,left=1.6cm,right=1.6cm]{geometry}
-\usepackage[top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.5cm]{geometry}
 \usepackage{graphicx}
-\usepackage{helvet}                          % Helvetica-like sans for diagrams
+\usepackage{helvet}                          % sans for diagrams
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows,fit,backgrounds,calc}
+\usepackage{xcolor}
 \definecolor{inC}{HTML}{10B981}              % architecture-figure palette
 \definecolor{enC}{HTML}{2563EB}
 \definecolor{fuC}{HTML}{7C3AED}
@@ -19,79 +17,41 @@
 \graphicspath{{figures/}}
 \usepackage{booktabs}
 \usepackage{amsmath,amssymb}
-\usepackage{xcolor}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{cite}                            % IEEE numeric citations, compressed ranges
 \usepackage{xurl}                            % \path{} breaks long file paths at any character
 \usepackage{hyperref}
-\usepackage[numbers,sort&compress]{natbib}
 \usepackage{xr}                              % cross-references into supplementary
 \externaldocument{supplementary}
-\usepackage{caption}
+\usepackage[font=footnotesize,labelsep=period]{caption}
 \usepackage{subcaption}
-\usepackage{multirow}
-\usepackage{array}
 \usepackage{float}
-\usepackage[section]{placeins}           % Keep floats within their section
-\usepackage{titlesec}
-\usepackage{authblk}
-\usepackage{fancyhdr}
-\usepackage{balance}                         % Balance final page columns (two-col only)
-\usepackage{setspace}                        % For single-column review mode
-\onehalfspacing
+\usepackage[section]{placeins}               % keep floats within their section
 
-% ---- Bioinformatics style tweaks ----
-% \setlength{\columnsep}{0.6cm}              % two-col only
-\captionsetup{font={small,singlespacing},labelfont=bf,labelsep=period}
-\titleformat{\section}{\normalfont\bfseries\large}{\thesection}{0.5em}{}
-\titleformat{\subsection}{\normalfont\bfseries}{\thesubsection}{0.5em}{}
-\titlespacing{\section}{0pt}{8pt}{3pt}
-\titlespacing{\subsection}{0pt}{6pt}{2pt}
-
-% Tighter float spacing (uncomment for two-col submission)
-% \setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
-% \setlength{\floatsep}{6pt plus 2pt minus 2pt}
-% \setlength{\intextsep}{6pt plus 2pt minus 2pt}
-% \setlength{\abovecaptionskip}{4pt}
-% \setlength{\belowcaptionskip}{2pt}
-
-% ---- Header ----
-\pagestyle{fancy}
-\fancyhf{}
-\renewcommand{\headrulewidth}{0pt}
-\fancyfoot[C]{\small\thepage}
-
-% ---- Compact lists ----
-\usepackage{enumitem}
-\setlist{nosep,leftmargin=1.2em}
-
-% ---- TODO command ----
 \newcommand{\TODO}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
 
-% ---- Title ----
-\title{%
-  \vspace{-1.2cm}
-  \textbf{Entry-disjoint evaluation of enzyme function prediction:
-  hierarchical decoding is the robust gain}%
-}
+\setlength{\emergencystretch}{2em}
 
-% ---- Authors (Bioinformatics style) ----
-\author[1]{Han Le Hoang Ngoc}
-\author[1]{Hieu Nguyen Van}
-\author[1,*]{Son Hy Truong}
-\affil[1]{HySonLab}
-\affil[*]{Corresponding author: \texttt{sonht@hcmiu.edu.vn}}
-
-\date{}
-
-\setlength{\emergencystretch}{2em}           % let TeX loosen lines instead of overrunning the margin
 \begin{document}
+
+\title{Entry-disjoint evaluation of enzyme function prediction:\\
+  hierarchical decoding is the robust gain}
+
+% Author--affiliation mapping not yet confirmed by the authors.
+% Known affiliations: Information Technology Faculty, Danang University of
+% Science and Technology; HySonLab, University of Alabama at Birmingham.
+\author{\IEEEauthorblockN{Han Le Hoang Ngoc,
+  Hieu Nguyen Van, and
+  Son Hy Truong}
+\IEEEauthorblockA{\TODO{author-affiliation mapping (which author belongs to which of: Information Technology Faculty, Danang University of Science and Technology; HySonLab, University of Alabama at Birmingham)}\\
+Corresponding author: \texttt{sonht@hcmiu.edu.vn}}}
 
 \maketitle
 
+\begin{abstract}
   % ABSTRACT-BEGIN
-  \begin{center}
-  \parbox{0.92\textwidth}{%
-    \small
-    \textbf{Abstract---}Computational prediction of enzyme function is used to annotate the protein
+Computational prediction of enzyme function is used to annotate the protein
     sequences that lack experimental characterisation, but on standard benchmarks
     most test enzymes have a close homologue in the training data, so accuracy may overstate performance on novel enzymes. We describe MechSplit, a
     benchmark of 34{,}644 enzymes from 1{,}003 Mechanism and Catalytic Site
@@ -108,15 +68,12 @@
     active-site contribution remains unresolved. On the standard benchmark the
     classifier matches CLEAN. The intervals exclude run-to-run training variance.
     Evaluation separating homology from novelty, and hierarchical decoding, withstand scrutiny for annotating uncharacterised enzymes.
-  }
-  \end{center}
   % ABSTRACT-END
-  \vspace{0.5cm}
+\end{abstract}
 
-% ---- Keywords ----
-\noindent\textbf{Keywords:} enzyme function prediction; EC number prediction;
-entry-disjoint evaluation; hierarchical classification; multimodal learning
-\vspace{0.4cm}
+\begin{IEEEkeywords}
+enzyme function prediction, EC number prediction, entry-disjoint evaluation, hierarchical classification, multimodal learning
+\end{IEEEkeywords}
 
 % ---- Main text ----
 \input{sections/introduction}
@@ -162,7 +119,7 @@ manuscript. H.N.V.\ and S.H.T.\ supervised the research, provided
 guidance on experimental design, and revised the manuscript.
 
 % ---- Acknowledgements ----
-\section*{Acknowledgements}
+\section*{Acknowledgment}
 We thank the developers of CLEAN, GraphEC, and Squidly for making their
 code publicly available. Computational resources were provided by the
 HySonLab cluster.
@@ -175,10 +132,7 @@ public, commercial, or not-for-profit sectors.
 The authors declare no competing interests.
 
 % ---- References ----
-% \balance  % two-col only
-\small
-% \setlength{\bibsep}{1pt plus 0.5pt}  % tight spacing for two-col only
-\bibliographystyle{plainnat}
+\bibliographystyle{IEEEtran}
 \bibliography{references}
 
 \end{document}

@@ -1,182 +1,117 @@
 \section{Discussion}
 
-% --- Paragraph 1: Summary of findings ---
-Our experiments reveal that conventional EC benchmarks overstate predictive
-capability: mechanistic similarity shared across partitions allows models to
-succeed through motif memorisation. MechSplit, our entry-disjoint splitting
-protocol, exposes a
-53.9\,pp drop in CLEAN's L1 accuracy, and the four-stream EnzymeForge model
-partially recovers this gap ($+$7\,pp acc$_{\text{L1}}$ over retrained CLEAN).
-Component isolation (Table~\ref{tab:ablation}, 3-seed means) attributes this
-recovery to the autoregressive EC head on the concat base, where it is the
-dominant contributor ($+$5.8\,pp at L1, largest gains at both L1 and L2; on a
-gated base its effect is not detectable, Section~\ref{sec:ablation}); adding
-scalar ForgeAS features on top gives a further L1 improvement ($+$2.8\,pp),
-together yielding the best MechSplit acc$_{\text{L1}}$ (0.481, 3-seed mean, with
-concat fusion). The full 130-d ForgeAS embedding adds nothing on top of those
-scalars and is slightly negative ($-$2.5\,pp at L1 under gated fusion), so the
-component ordering on MechSplit acc$_{\text{L1}}$ is: AR head, gated fusion,
-ForgeAS scalar channel, full ForgeAS embedding
-(Section~\ref{sec:ablation}). Only the first of the four clears two pooled
-standard deviations of seed noise. Matching its baseline's training budget
-raises rather than lowers its margin ($+$7.1\,pp, 3.2 pooled SD; 2.3 standard errors at the
-run-to-run scale of Methods), whereas the
-second, gated fusion, did not replicate cleanly ($+$1.1\,pp, 0.4 pooled SD in a
-rerun pair), so we present the ordering rather than the individual magnitudes
-as the result.
-This ordering does not cover the cofactor stream, which is enabled in every
-row of Table~\ref{tab:ablation}, the baseline included; a separate matched
-pair measures it and leaves its contribution unresolved (limitation~(v)).
-Gated fusion shows a gain on both splits,
-although on MechSplit it did not replicate cleanly in a rerun pair
-(Section~\ref{sec:ablation}): relative to the no-ForgeAS baseline it adds $+$4.2\,pp
-acc$_{\text{L1}}$ and $+$3.9\,pp acc$_{\text{L2}}$ on MechSplit
-(Table~\ref{tab:ablation}) and $+$3.5\,pp accuracy, $+$3.0\,pp
-acc$_{\text{L2}}$ on the standard split, both 3-seed means over seeds 42--44.
-These margins are between 1.35 and 1.66 pooled standard deviations
-($\sqrt{(s_1^2 + s_2^2)/2}$ over the two rows' 3-seed standard deviations), so
-we read them as consistent trends rather than established effects; per-run
-values for every configuration are in \path{reports/ground_truth/} and the
-margin-to-noise ratios in \path{reports/pooled_sd_margins/}. Gated fusion is
-nonetheless not part of the best-performing MechSplit configuration.
+% --- Summary of findings ---
+Conventional EC benchmarks overstate predictive capability when train and test
+share labels and homologous sequences. On MechSplit, our entry-disjoint split,
+retrained CLEAN loses 53.9\,pp of L1 accuracy relative to the standard split.
+That drop is not a clean measure of mechanism novelty: MechSplit also has far
+less train--test homology (10.0\% of test proteins with a full-length training
+homolog, against 83.2\% on the standard split). EnzymeForge's best MechSplit
+point estimate is $+$7\,pp acc$_{\text{L1}}$ over retrained CLEAN, but it is not
+separable from CLEAN under cluster resampling, and on the standard split EF
+matches CLEAN. We make no claim of superiority over CLEAN on either split.
 
-% --- Paragraph 2: Implications for the field ---
-These results have two practical implications. First, the community should
-supplement sequence-identity splits with entry-disjoint evaluation when
-reporting EC prediction accuracy, especially for applications such as novel
-pathway design where the target enzymes are mechanistically distant from
-training data. Second, cofactor information---already available at scale
-through AlphaFill~\cite{hekkelman2023alphafill} and experimental
-databases~\cite{fischer2010ebi}---is a low-cost, readily available signal
-that EnzymeForge incorporates as a dedicated input modality.
-For downstream applications in metabolic engineering, where enzyme candidates
-must function in non-native reaction contexts, entry-disjoint evaluation
-and cofactor-aware models provide a more reliable basis for candidate
-selection. Similarly, metagenomic annotation pipelines that encounter
-novel enzyme families will benefit from models trained and evaluated under
-MechSplit-like conditions.
+Component isolation (Table~\ref{tab:ablation}, 3-seed means) attributes the
+MechSplit gain to the autoregressive EC head on the concat base ($+$5.8\,pp at
+L1; on a gated base its effect is not detectable, Section~\ref{sec:ablation}).
+The component ordering on MechSplit acc$_{\text{L1}}$ is: AR head, gated fusion,
+ForgeAS scalar channel, full ForgeAS embedding. Only the first of the four
+clears two pooled standard deviations of seed noise. Matching its baseline's
+training budget raises rather than lowers its margin ($+$7.1\,pp, 3.2 pooled SD;
+2.3 standard errors at the run-to-run scale of Methods), whereas the second,
+gated fusion, did not replicate cleanly ($+$1.1\,pp, 0.4 pooled SD in a rerun
+pair). Relative to the no-ForgeAS baseline gated fusion adds $+$4.2\,pp
+acc$_{\text{L1}}$ and $+$3.9\,pp acc$_{\text{L2}}$ on MechSplit and $+$3.5\,pp
+accuracy, $+$3.0\,pp acc$_{\text{L2}}$ on the standard split (3-seed means over
+seeds 42--44). These margins are between 1.35 and 1.66 pooled standard
+deviations ($\sqrt{(s_1^2 + s_2^2)/2}$ over the two rows' 3-seed standard
+deviations), so we read them as consistent trends rather than established
+effects; per-run values are in \path{reports/ground_truth/} and the
+margin-to-noise ratios in \path{reports/pooled_sd_margins/}. ForgeAS is
+unresolved: its scalar channel is an accuracy effect that does not survive
+class balancing, the full embedding is slightly negative under gated fusion, and
+its pairwise similarity separates same-EC low-identity pairs from background
+only weakly (Supplement). We therefore present the ordering, not the individual
+magnitudes, as the result.
 
-% --- Paragraph 3: Limitations ---
-Several limitations should be noted.
-(i)~AlphaFill coverage is approximately 92\% of our dataset overall, but it is
-not uniform where it matters most: only 51.8\% of the 541 standard-split test
-proteins carry a cofactor descriptor, and all 149 Price proteins carry none.
-Those same 149 are evaluated on ESMFold rather than AlphaFold structures. Our
-standard-split results therefore rest on a test set a quarter of which
-exercises two of the four modalities in a degraded state, and the learned
-zero-descriptor fallback plus modality dropout ($p = 0.15$) carry
-correspondingly more weight there than the training-side coverage implies
-(Supplementary Sections~\ref{sec:supp_alphafill}
-and~\ref{sec:supp_provenance}). Future versions could incorporate predicted
-cofactor binding from docking or molecular dynamics, and evaluate on test sets
-with matched structural provenance.
-(ii)~MechSplit is built from M-CSA, which covers 1{,}003 entries across
-874~EC classes, expanded to 34{,}644 CLEAN entries whose M-CSA-entry-disjoint
-partition yields 293~test EC classes.
-While this provides meaningful coverage of well-characterised mechanisms,
-generalisation to the full EC tree ($>$8{,}000 classes) remains to be
-validated.
-The MechSplit margin over CLEAN is also not attributable to the added
-modalities alone. The multimodal baseline without the autoregressive head
-reaches acc$_{\text{L1}}$\,=\,0.395, \emph{below} retrained CLEAN's 0.411; the
-margin appears only once the hierarchical L1$\to$L4 head is added (0.453) and
-widens with the ForgeAS scalars (0.481). Because 256 of the 293 test EC classes
-are unseen in training, a hierarchical decoder can emit a coarse level for an
-unseen class whereas CLEAN's maxsep retrieval is confined to training classes.
-Part of the margin therefore measures output parameterisation rather than input
-modalities, and MechSplit is not a neutral arena for that particular
-comparison.
-(iii)~Our current evaluation is single-label; approximately 3\% of
-SwissProt enzymes have multiple EC annotations, and extending to
-multi-label prediction would better reflect biological reality.
-(iv)~EnzymeForge adds ${\sim}$4.5M trainable parameters
-atop the frozen 650M-parameter ESM-2 encoder. ForgeAS pretraining took
-${\sim}$12 hours on a single GPU (10 epochs; the shipped training log spans
-11\,h\,46\,min of continuous compute); downstream training time was not
-measured under controlled conditions and we do not quote a figure for it.
-While modest by foundation-model standards, this may limit adoption in
-resource-constrained settings.
-(v)~We present AlphaFill-derived cofactor descriptors as an explicit input
-modality, but the stream is enabled in every configuration of
+Reports of EC prediction accuracy should supplement sequence-identity splits with
+entry-disjoint evaluation, especially where targets are distant from training
+data. Cofactor information is available at scale through
+AlphaFill~\cite{hekkelman2023alphafill} and experimental
+databases~\cite{fischer2010ebi}; whether it helps is addressed in limitation~(v).
+
+% --- Limitations ---
+\textbf{Limitations.}
+(i)~\emph{Statistics.} All intervals are cluster-bootstrap intervals over
+target-EC classes; they capture test-set sampling only and exclude run-to-run
+training variance, which is $\sigma_{\text{run}}=3.70$\,pp at acc$_{\text{L1}}$.
+No correction is applied across the 51 MechSplit comparisons. EF variants have
+three seeds (four for the sequence-only control), and CLEAN was retrained once
+per split, so its own run-to-run variance is unknown.
+(ii)~\emph{Selection on the test set.} The variants reported in
+Tables~\ref{tab:standard} and~\ref{tab:mechsplit} were chosen from 19 candidates
+by their test-set performance, and the best configuration differs between the
+two benchmarks. This biases the reported margins upward; the bootstrap intervals
+do not correct for it. A selection-cost check on MechSplit (ten random
+2{,}000/4{,}309 splits) put the cost at about 0.2\,pp, which bounds but does not
+remove the concern (Supplement).
+(iii)~\emph{Split construction.} The script that drew the MechSplit entry
+partition was lost; the split is released as a fixed artifact that can be
+audited and reused, not as a procedure that can be rerun, and we have not
+re-derived it. Entries are linked to proteins by EC number alone, M-CSA covers
+1{,}003 entries across 874~EC classes, and generalisation to the full EC tree
+($>$8{,}000 classes) is untested. The two splits are also treated asymmetrically:
+the MechSplit training list is filtered at 30\% identity (25{,}923 proteins),
+whereas the standard-split list is the full 74{,}487 non-test records. The
+asymmetry makes MechSplit harder, so the CLEAN drop in the first paragraph mixes
+mechanism novelty, homology removal and training-set construction. A further
+confound: the multimodal baseline without the AR head (0.395) is \emph{below}
+retrained CLEAN (0.411), and because 256 of the 293 test EC classes are unseen
+in training, a hierarchical decoder can emit a coarse level where CLEAN's MaxSep
+retrieval is confined to training classes. Part of the margin therefore measures
+output parameterisation rather than input modalities.
+(iv)~\emph{Input provenance.} Only 51.8\% of the 541 standard-split test
+proteins carry a cofactor descriptor, and all 149 Price proteins carry none and
+are evaluated on ESMFold rather than AlphaFold structures, so the standard-split
+results mix two input regimes (Supplementary
+Sections~\ref{sec:supp_alphafill} and~\ref{sec:supp_provenance}).
+(v)~\emph{Cofactor stream.} It is enabled in every configuration of
 Tables~\ref{tab:standard}--\ref{tab:ablation}, so none of those deltas
-attributes anything to it; the per-EC result that the largest F1 values fall
-on cofactor-dependent classes (Section~\ref{sec:per_ec}) is consistent with a
-contribution but does not measure one. The controlled experiment holds the
-best-performing MechSplit configuration fixed and flips only
-\texttt{use\_cofactor}, pairing \texttt{ar\_scalar\_forgeas\_nocofactor}
-against \texttt{ar\_scalar\_forgeas} over seeds 42--44
-(\path{enzymeforge_v2/ablation/rows.py}; per-run metrics in
-\path{reports/cofactor_delta_20260927/}, reduced in
-\path{reports/cofactor_delta.csv}). It does not resolve a contribution.
-Enabling the stream moves acc$_{\text{L1}}$ by $+$3.37\,pp, acc$_{\text{L2}}$
-by $+$2.15\,pp and acc$_{\text{L3}}$ by $-$1.44\,pp as 3-seed means, which are
-1.10, 0.76 and 0.78 pooled standard deviations
-($\sqrt{(s_1^2 + s_2^2)/2}$); none clears the two-pooled-SD bar we apply
-elsewhere, and the per-seed acc$_{\text{L2}}$ deltas ($-$0.35, $-$0.32,
-$+$7.10\,pp) are not even sign-consistent. We therefore report the cofactor
-contribution as unresolved at three seeds rather than as absent.
+attributes anything to it. The controlled pair
+(\texttt{ar\_scalar\_forgeas\_nocofactor} against \texttt{ar\_scalar\_forgeas},
+seeds 42--44; \path{reports/cofactor_delta.csv}) does not resolve a
+contribution. Enabling the stream moves acc$_{\text{L1}}$ by $+$3.37\,pp,
+acc$_{\text{L2}}$ by $+$2.15\,pp and acc$_{\text{L3}}$ by $-$1.44\,pp as 3-seed
+means, which are 1.10, 0.76 and 0.78 pooled standard deviations; none clears two,
+and the per-seed acc$_{\text{L2}}$ deltas ($-$0.35, $-$0.32, $+$7.10\,pp) are not
+sign-consistent. A stratified reading argues against attributing the signal to
+cofactor information. Of the 6{,}309 MechSplit test proteins, 5{,}829 (92.4\%)
+carry a non-zero AlphaFill descriptor and 480 carry none; the gain is
+$+$3.19\,pp acc$_{\text{L1}}$ on the former against $+$5.62\,pp on the latter
+(\path{reports/cofactor_stratified.csv}). Per-seed exact McNemar tests at L1,
+which are protein-level and do not account for clustering by target EC, agree:
+at seed 43 the bearing subset is a tie (735 versus 738 discordant proteins,
+$p = 0.96$) while the absent subset favours the cofactor arm (91 versus 20,
+$p < 10^{-4}$). The 480 proteins resolve only effects above roughly 3\,pp, and
+disabling the branch removes a BridgeNet input rather than blanking one (71{,}680
+of 3{,}003{,}372 trainable parameters), so we have not separated cofactor
+information from capacity. Resolving the contribution is a question of sample
+size: taking $\sigma_{\text{run}}$\,=\,3.70\,pp and treating the observed
+$+$3.37\,pp as the true effect, a two-arm comparison needs about 10 runs per arm
+to clear two standard errors and about 19 for 80\% power, against the three we
+have (a normal approximation, with $\sigma_{\text{run}}$ measured on one
+configuration). The standard-split pair has not been run.
+(vi)~\emph{Scope.} Evaluation is single-label (about 3\% of SwissProt enzymes
+carry multiple EC annotations).
 
-A stratified reading argues against attributing what signal there is to
-cofactor information. Of the 6{,}309 MechSplit test proteins, 5{,}829
-(92.4\%) carry a non-zero AlphaFill descriptor and 480 carry none; the latter
-cannot be informed by the branch, so they serve as a specificity control.
-Re-scoring both arms per protein (\path{reports/cofactor_stratified.csv})
-gives $+$3.19\,pp acc$_{\text{L1}}$ on the cofactor-bearing subset against
-$+$5.62\,pp on the cofactor-absent one---the gain is no smaller where no
-cofactor exists. Per-seed exact McNemar tests at L1, which are protein-level and so do not
-account for clustering by target EC, agree: at seed 43 the
-bearing subset is a tie (735 versus 738 discordant proteins, $p = 0.96$) while
-its absent subset favours the cofactor arm (91 versus 20, $p < 10^{-4}$), and
-at seed 44 the absent subset favours the ablated arm. Two caveats bound this
-control: 480 proteins resolve only effects above roughly 3\,pp, and disabling
-the branch removes a BridgeNet input rather than blanking one, so the
-comparison confounds cofactor information with 71{,}680 of 3{,}003{,}372
-trainable parameters (2.4\%). An input-zeroing control would separate the two,
-but it would face the same seed-level noise and we have not run it.
-Resolving the contribution is a question of sample size. Taking
-$\sigma_{\text{run}}$\,=\,3.70\,pp from the replicate pairs in Methods and
-treating the observed $+$3.37\,pp as the true effect, a two-arm comparison
-needs about 10 runs per arm to clear two standard errors and about 19 for
-80\% power, against the three per arm we have. These counts rest on a normal
-approximation and on a $\sigma_{\text{run}}$ measured on one configuration, so
-they are indicative rather than exact. The
-standard-split pair (\texttt{gated\_ar\_forgeas\_nocofactor} against
-\texttt{gated\_ar\_forgeas}) has not been run either; on that split only
-51.8\% of the 541 test proteins carry a descriptor, so it should be reported
-on the NEW-392 and Price-149 subsets separately as well as pooled.
-
-% --- Paragraph 4: Future directions ---
-Looking ahead, entry-disjoint evaluation could be extended to other
-function-prediction tasks beyond EC numbers, including Gene Ontology
-molecular function and Pfam domain assignment. On the modelling side,
-integrating reaction-level descriptors (e.g., DRFP~\cite{probst2022reaction})
-directly as auxiliary supervision may further close the gap on
-MechSplit-hard examples. Our controlled analysis (Section~\ref{sec:per_ec})
-found that the ForgeAS embedding's pairwise cosine similarity does separate
-same-EC low-identity pairs from background, and does so even below 5\%
-sequence identity, but far too weakly to act as a ``functional fingerprint''
-for retrieval: nearly a third of different-EC pairs clear the same similarity
-threshold. That a genuine signal is present but unusable at the operating
-point points at the objective rather than the architecture---the embedding is
-trained as a by-product of residue-level prediction, and learning it with a
-loss that explicitly separates catalytic classes is the natural next step.
-Post-processing techniques such as label diffusion, which propagates
-training EC labels to test proteins via sequence similarity, are
-orthogonal to architectural design and could further improve any method;
-we report raw model predictions throughout to isolate architectural
-contributions.
-More broadly, the convergence of cofactor-aware models and independent
-active-site-focused methods
-(EasIFA~\cite{wang2024easifa}, EnzymeCAGE~\cite{wang2026enzymecage})
-suggests that catalytic mechanism, rather than global fold, may be the
-more predictive feature for enzyme classification. MechSplit provides a
-direct test of this hypothesis; the modest but consistent gains from
-ForgeAS's catalytic-probability features offer preliminary
-support, though the full active-site embedding is approximately neutral
-across seeds (Table~\ref{tab:ablation}).
-We expect MechSplit to outlast the particular architecture reported here.
-The model is one attempt at the problem the benchmark exposes, and on the
-standard split it is not distinguishable from CLEAN; the durable result is
-that a 53.9\,pp drop is available to any EC predictor that has only been
-scored on homology-based splits, and that the split which reveals it is
-released as a reusable artifact.
+% --- Future directions ---
+Entry-disjoint evaluation could be extended to other function-prediction tasks,
+and training the ForgeAS embedding with a loss that explicitly separates
+catalytic classes is the natural next test of whether active-site features help
+(cf.\ EasIFA~\cite{wang2024easifa}, EnzymeCAGE~\cite{wang2026enzymecage}; DRFP
+reaction descriptors~\cite{probst2022reaction} are another option). We report
+raw model predictions throughout, without label diffusion, to isolate
+architectural contributions. The durable contribution is the benchmark and its
+analysis: a released entry-disjoint split on which a retrained CLEAN scores far
+below its standard-split figure, and a component analysis in which only the
+hierarchical AR head is a resolved gain.

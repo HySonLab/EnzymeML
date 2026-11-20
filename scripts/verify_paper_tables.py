@@ -1171,7 +1171,9 @@ def check_replicate_sd(verbose: bool) -> None:
             "ar_scalar_forgeas_seed*.json and the three cofactor-arm "
             "metrics.json files; not all present in this checkout")
         return
-    txt = _flat(METHODS_TEX.read_text())
+    # The replicate-SD paragraph moved to the supplement (J-BHI page budget).
+    txt = _flat(METHODS_TEX.read_text()
+                + (ROOT / "paper/revision_jbhi/moved_from_methods.tex").read_text())
 
     by_seed = {int(r["seed"]): r["acc_L1"] for r in pub} if "seed" in pub[0] else None
     if by_seed is None:
@@ -1416,7 +1418,9 @@ def check_cofactor_coverage(supp: str, verbose: bool) -> None:
         print(f"  ok  S3 full-dataset coverage = {frac:.1f}%")
 
 
-STRATIFICATION = ROOT / "reports/graphec_baseline/support_stratification.json"
+# STRATIFICATION (graphec_baseline/support_stratification.json) retired with
+# S13's stratification paragraph; DIFFUSION is kept only as the artifact path
+# of the retired Table 1 GraphEC row (see check_graphec_row note below).
 MAGNITUDE = ROOT / "reports/magnitude_ratio/summary.json"
 SCALAR_VS_FULL = ROOT / "reports/scalar_vs_full_forgeas/summary.json"
 ATTENTION_3SEED = ROOT / "reports/attention_standard_gated/multiseed_summary.json"
@@ -1490,30 +1494,27 @@ def check_prose_numbers(supp: str, methods: str, results: str, verbose: bool) ->
     transposed between the JSON and the .tex would have survived every check in
     this file. These close that gap for the numbers that have an artifact.
     """
-    fsupp, fmeth, fres = _flat(supp), _flat(methods), _flat(results)
-    s_graphec = _section(supp, "sec:supp_graphec")     # S13
+    # Methods detail was moved to the supplement for the J-BHI page budget; the
+    # guarded numbers are now checked against methods.tex plus that moved text.
+    moved = (ROOT / "paper/revision_jbhi/moved_from_methods.tex").read_text()
+    fsupp, fmeth, fres = _flat(supp), _flat(methods + moved), _flat(results)
+    # S13 (sec:supp_graphec) is now an exclusion note with no guarded numbers.
     s_arch = _section(supp, "sec:supp_arch")           # S5
     s_lessons = _section(supp, "sec:supp_lessons")     # S17
     s_attn = _section(supp, "sec:supp_attention")      # S15
     # Tighter still: these sections run several unrelated numeric arguments
     # under one \\section, so scope to the sub-block that makes each claim.
-    b_strat = _subblock(s_graphec, "Where GraphEC's errors fall.")
+    # b_strat retired with S13's stratification paragraph (see below).
     b_layernorm = _subblock(s_lessons, "LayerNorm before fusion.")
     b_scalar = _subblock(s_lessons, "Scalar ForgeAS outperforms")
     b_arhead = _subblock(s_lessons, "AR head is essential")
 
-    # Section S13's GraphEC support stratification, at lambda = 1. The original
-    # numbers reproduced exactly from the *undiffused* predictions while the
-    # section reported lambda = 1 throughout.
-    if STRATIFICATION.exists():
-        s = json.loads(STRATIFICATION.read_text())["results"]["diffused (lambda=1)"]
-        for v in s["acc_L1"]:
-            _require("S13", b_strat, f"{v:.3f}", "stratified acc_L1", verbose)
-        for v in s["exact"]:
-            _require("S13", b_strat, f"{v:.3f}", "stratified exact-match", verbose)
-    else:
-        failures.append(f"{STRATIFICATION.relative_to(ROOT)} missing; "
-                        f"S13's stratification is unbacked")
+    # RETIRED (J-BHI revision): S13's GraphEC support-stratification guard
+    # (acc_L1 and exact-match per support bucket, from STRATIFICATION at
+    # lambda = 1). Section S13 was cut to a short exclusion note and the
+    # stratification paragraph and its numbers no longer exist in the paper,
+    # so there is nothing left to compare. The artifact
+    # reports/graphec_baseline/support_stratification.json stays in the repo.
 
     # Section S5 / methods: the per-branch magnitudes that replaced "75:1".
     if MAGNITUDE.exists():
@@ -1676,7 +1677,8 @@ def check_round5b_numbers(methods: str, supp: str, verbose: bool) -> None:
     it for the numbers that have an artifact or a code constant behind them.
     """
     global checked
-    fmeth, fsupp = _flat(methods), _flat(supp)
+    moved = (ROOT / "paper/revision_jbhi/moved_from_methods.tex").read_text()
+    fmeth, fsupp = _flat(methods + moved), _flat(supp)
     s_arch = _section(supp, "sec:supp_arch")
     s_freq = _section(supp, "sec:supp_freq")
     s_mech = _section(supp, "sec:supp_mechsplit")

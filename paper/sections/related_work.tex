@@ -1,122 +1,40 @@
 \section{Related Work}
 
-% =====================================================================
-\subsection{Protein language models for function prediction}
-% =====================================================================
+\textbf{Sequence and structure models.}
+Protein language models such as ESM-2~\cite{lin2023evolutionary} and
+ProtTrans~\cite{elnaggar2022prottrans} supply the sequence encoders for most
+recent predictors, after earlier feature-based and deep-learning methods
+(ECPred~\cite{dalkiran2018ecpred}, DEEPre~\cite{li2018deepre},
+ProteInfer~\cite{sanderson2023proteinfer}). CLEAN~\cite{yu2023enzyme} uses
+contrastive learning with nearest-prototype retrieval; CLEAN-Contact adds
+predicted contact maps~\cite{yu2024cleancontact}, and HIT-EC~\cite{chen2026hitec}
+applies a hierarchical interpretable transformer. MAPred~\cite{rong2025mapred}
+predicts EC digits sequentially, the closest precedent for our autoregressive
+head, which uses a parent-conditioned cascade. Foundation and structure-aware
+language models include ESM3~\cite{hayes2024esm3},
+ProstT5~\cite{heinzinger2024prostt5} and S-PLM~\cite{wu2025splm}. Structural
+approaches use graph networks on contact maps (DeepFRI~\cite{gligorijevic2021deepfri}),
+local 3D descriptors (TopEC~\cite{vanderweg2025topec}), domain-guided attention
+(DPFunc~\cite{wang2024dpfunc}) or the 3Di alphabet of
+Foldseek~\cite{vanKempen2024foldseek}. We use ESM-2 650M and
+GearNet~\cite{zhang2023protein} as encoders and do not contribute a new backbone.
 
-PLMs such as ESM-2 (650M parameters)~\cite{lin2023evolutionary} and
-ProtTrans~\cite{elnaggar2022prottrans} learn residue-level representations
-from large unannotated sequence corpora, capturing evolutionary and
-physicochemical signals as a byproduct of masked-token prediction.
-Earlier EC predictors used classical feature-based classifiers
-(ECPred~\cite{dalkiran2018ecpred}) or early deep-learning models
-(DEEPre~\cite{li2018deepre}, ProteInfer~\cite{sanderson2023proteinfer}).
-CLEAN~\cite{yu2023enzyme} trains a contrastive encoder that pulls same-EC
-sequences together in embedding space and predicts function via
-nearest-prototype retrieval, reporting $>$95\% accuracy on its own
-benchmark. CLEAN-Contact augments this with predicted contact
-maps~\cite{yu2024cleancontact}, and hierarchical interpretable transformers
-have also been applied to EC prediction (HIT-EC~\cite{chen2026hitec}).
-Most closely related to our autoregressive head, MAPred~\cite{rong2025mapred}
-predicts the digits of the EC number sequentially with a multi-scale,
-multi-modality network, exploiting the hierarchical structure of the EC
-system; our AR head adopts this digit-by-digit cascade in a
-parent-conditioned form.
-Large foundation models such as
-ESM3~\cite{hayes2024esm3} (98B parameters, jointly modelling sequence,
-structure, and function) and ProstT5~\cite{heinzinger2024prostt5}
-(bilingual sequence--3Di model) push the accuracy ceiling but remain
-compute-intensive; lighter structure-aware PLMs such as
-S-PLM~\cite{wu2025splm}, which adapter-tunes a frozen ESM-2 with
-sequence--structure contrastive learning, offer a more reproducible
-alternative.
-EnzymeForge uses ESM-2 650M as its sequence encoder; our contribution lies
-in downstream architecture and catalytic features, not the backbone.
+\textbf{Catalytic context.}
+Ligand information has long been used for function prediction; COFACTOR~\cite{zhang2017cofactor}
+matches ligand-binding sites against templates. EnzymeForge instead supplies
+AlphaFill~\cite{hekkelman2023alphafill} cofactor descriptors as a per-residue
+input, and our results do not establish that this stream helps.
+Active-site and reaction-aware models include EasIFA~\cite{wang2024easifa},
+EnzymeCAGE~\cite{wang2026enzymecage}, SCREEN~\cite{pan2024screen} and
+Squidly~\cite{riegs2025squidly}. ForgeAS borrows its design from Squidly (frozen
+ESM-2, contrastive learning) and SCREEN (EC-level triplet loss), and
+ProTrek~\cite{su2024protrek} motivates our multimodal fusion.
 
-% =====================================================================
-\subsection{Structure-aware enzyme classification}
-% =====================================================================
-
-Three-dimensional structural information improves EC prediction beyond
-sequence-only methods. GraphEC~\cite{song2024graphec} constructs
-multi-relational protein graphs from ESMFold-predicted structures and
-predicts both active sites and EC numbers, covering 5{,}106 classes.
-TopEC~\cite{vanderweg2025topec} introduces a localised 3D descriptor for
-message-passing GNNs.
-DeepFRI~\cite{gligorijevic2021deepfri} applied graph convolutional networks
-to contact maps and introduced gradient-weighted class activation mapping
-to highlight function-relevant residues.
-DPFunc~\cite{wang2024dpfunc} fuses domain-guided structure features via
-attention. The 3Di structural alphabet used by
-Foldseek~\cite{vanKempen2024foldseek} and encoded by
-ProstT5~\cite{heinzinger2024prostt5} offers a lightweight alternative to
-explicit GNN encoders. EnzymeForge employs GearNet~\cite{zhang2023protein}
-(edge message passing on C$\alpha$--C$\alpha$ graphs) as its structure
-stream, providing local geometric context at moderate computational cost.
-
-% =====================================================================
-\subsection{Catalytic context integration}
-% =====================================================================
-
-Several recent studies demonstrate that local catalytic features---active-site
-residues, bound cofactors, and reaction chemistry---carry stronger
-EC-discriminative signal than global fold descriptors.
-EnzymeForge takes \emph{cofactor} geometry as an explicit per-residue input to
-EC prediction, using ligand descriptors derived from
-AlphaFill~\cite{hekkelman2023alphafill}. Ligand information is not new to
-function prediction --- COFACTOR~\cite{zhang2017cofactor} assigns EC numbers by
-threading a query against a template library and matching ligand-binding sites,
-and sequence-based predictors have been shown post hoc to attend to
-cofactor-binding regions --- but in those methods the ligand signal enters as a
-template-matching channel or an emergent property rather than as a descriptor the
-model consumes. We are not aware of a prior EC predictor that ingests
-transplanted-cofactor distances and identities as a per-residue feature vector,
-which is what the cofactor stream here does.
-Concurrent work validates this hypothesis from the active-site direction:
-EasIFA~\cite{wang2024easifa} uses cross-attention to combine PLM embeddings
-with structural features, incorporating reaction-level supervision to focus
-on catalytically relevant residues;
-EnzymeCAGE~\cite{wang2026enzymecage} builds a geometric foundation model
-around catalytic pocket attention with evolutionary information.
-SCREEN~\cite{pan2024screen} (graph-based contrastive learning) and
-Squidly~\cite{riegs2025squidly} (contrastive PLM embeddings) predict
-catalytic residues.
-Our ForgeAS active-site predictor inherits design principles from Squidly
-(frozen ESM-2 + contrastive learning), GraphEC (geometric GNN), and SCREEN
-(EC-level triplet loss), and produces per-residue features that serve as a
-fourth modality in EnzymeForge.
-
-% =====================================================================
-\subsection{Evaluation benchmarks for enzyme function}
-% =====================================================================
-
-The CLEAN benchmark~\cite{yu2023enzyme} partitions enzymes by random
-assignment or annotation date, both of which allow most test EC classes
-to appear in training. The CARE
-benchmark~\cite{yang2024care} provides multi-protocol splits (sequence
-identity, taxonomy, time) for systematic robustness evaluation.
-ReactZyme~\cite{hua2024reactzyme} stratifies by reaction, testing
-generalisation to novel reaction types.
-MechSplit (this work) fills a complementary gap by clustering enzymes by
-\emph{catalytic mechanism} (M-CSA~\cite{ribeiro2018mechanism} annotations
-and Rhea~\cite{lombardot2019rhea} reaction fingerprints), directly testing
-whether models learn catalytic principles rather than sequence or fold
-similarity. CARE evaluates robustness to sequence divergence and ReactZyme
-to substrate novelty; MechSplit complements both by testing generalisation
-across catalytic mechanisms.
-
-% =====================================================================
-\subsection{Multimodal fusion for protein tasks}
-% =====================================================================
-
-Multimodal fusion strategies combine heterogeneous protein features.
-DPFunc~\cite{wang2024dpfunc} uses domain-guided attention to fuse sequence
-and structure with modality dropout for robustness.
-ProTrek~\cite{su2024protrek} aligns sequence, structure, and function
-descriptions in a shared embedding space.
-EnzymeForge's BridgeNet performs 3-way fusion (sequence + structure +
-cofactor) via gated fusion with a per-residue softmax over
-branches, and BridgeNetQuad extends this to 4-way fusion when ForgeAS
-features are available. The gated variant learns per-residue modality importance weights,
-enabling the model to selectively upweight active-site features for
-mechanism-discriminative EC classes.
+\textbf{Benchmarks.}
+The CLEAN benchmark~\cite{yu2023enzyme} splits by random assignment or
+annotation date, so most test EC classes appear in training.
+CARE~\cite{yang2024care} offers multi-protocol splits (sequence identity,
+taxonomy, time), and ReactZyme~\cite{hua2024reactzyme} stratifies by reaction.
+MechSplit partitions whole M-CSA~\cite{ribeiro2018mechanism} entries, testing
+generalisation across catalytic mechanisms rather than sequence divergence or
+substrate novelty; Rhea~\cite{lombardot2019rhea} reactions give the reaction context.
