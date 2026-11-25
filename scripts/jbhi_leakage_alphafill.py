@@ -115,6 +115,10 @@ def load_json(p: Path):
 def sources_from_json(obj, scope: str):
     """Return (set of lower-case PDB ids, diagnostic string)."""
     hits = obj.get("hits") if isinstance(obj, dict) else None
+    if isinstance(obj, dict) and "hits" in obj and hits is None:
+        # AlphaFill writes "hits": null when no template was found (116 of the
+        # 1,997 cached files on Cheaha). That is a valid file with zero sources.
+        return set(), ""
     if not isinstance(hits, list):
         return None, f"no 'hits' list; top-level keys={list(obj)[:12] if isinstance(obj, dict) else type(obj)}"
     out = set()
