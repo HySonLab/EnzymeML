@@ -65,6 +65,58 @@ from enzymeforge_v2.model import DEFAULT_ACTIVE_SITE_DIM, EnzymeForgeV2Predictor
 logger = logging.getLogger(__name__)
 
 
+def capture_rng_state(loader_generator: Optional[torch.Generator] = None) -> dict:
+    """Snapshot every generator a resumed run has to continue from.
+
+    Covers Python, NumPy, the PyTorch CPU and CUDA streams and, when given,
+    the training DataLoader's own generator. PyTorch draws a base seed from the
+    global stream whenever *any* DataLoader iterator is created, so even a
+    non-shuffling validation loader advances it each epoch; the snapshot must
+    therefore be taken at the point the next epoch would start from.
+    """
+    state: dict = {
+        "python": random.getstate(),
+        "numpy": np.random.get_state(),
+        "torch_cpu": torch.get_rng_state(),
+    }
+    if torch.cuda.is_available():
+        state["torch_cuda"] = torch.cuda.get_rng_state_all()
+    if loader_generator is not None:
+        state["loader_generator"] = loader_generator.get_state()
+    return state
+
+
+def restore_rng_state(
+    state: dict, loader_generator: Optional[torch.Generator] = None
+) -> list[str]:
+    """Restore a snapshot from :func:`capture_rng_state`.
+
+    Returns the names of the generators that could not be restored (empty when
+    everything was). A CUDA stream is skipped, not guessed, when the device
+    count differs from the one the checkpoint was written on.
+    """
+    skipped: list[str] = []
+    random.setstate(state["python"])
+    np.random.set_state(state["numpy"])
+    torch.set_rng_state(torch.as_tensor(state["torch_cpu"]).cpu())
+    cuda = state.get("torch_cuda")
+    if cuda is not None and torch.cuda.is_available():
+        if len(cuda) == torch.cuda.device_count():
+            torch.cuda.set_rng_state_all([torch.as_tensor(x).cpu() for x in cuda])
+        else:
+            skipped.append("torch_cuda (device count differs)")
+    elif cuda is not None:
+        skipped.append("torch_cuda (no CUDA device)")
+    gen = state.get("loader_generator")
+    if gen is not None and loader_generator is not None:
+        loader_generator.set_state(torch.as_tensor(gen).cpu())
+    elif gen is not None:
+        skipped.append("loader_generator (none supplied)")
+    elif loader_generator is not None:
+        skipped.append("loader_generator (not in checkpoint)")
+    return skipped
+
+
 def seed_everything(seed: int) -> None:
     """Set all random seeds for full reproducibility.
 
@@ -566,7 +618,18 @@ class EnzymeForgeV2Trainer:
         logger.info("Stage 2 complete, all params unfrozen")
         return history
 
-    def save_checkpoint(self, path: str | Path, *, epoch: int = 0) -> None:
+    def save_checkpoint(
+        self,
+        path: str | Path,
+        *,
+        epoch: int = 0,
+        loader_generator: Optional[torch.Generator] = None,
+    ) -> None:
+        """Write a checkpoint, including the RNG state a resume needs.
+
+        Pass the training loader's generator so the shuffle order of later
+        epochs can be continued rather than replayed from epoch 1.
+        """
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         torch.save(
@@ -579,12 +642,25 @@ class EnzymeForgeV2Trainer:
                 "best_val_metric": self.best_val_metric,
                 "epochs_without_improvement": self.epochs_without_improvement,
                 "best_model_state": self.best_model_state,
+                "rng_state": capture_rng_state(loader_generator),
             },
             path,
         )
 
-    def load_checkpoint(self, path: str | Path) -> dict:
-        """Load checkpoint and return the full dict (caller can read 'epoch')."""
+    def load_checkpoint(
+        self,
+        path: str | Path,
+        *,
+        restore_rng: bool = False,
+        loader_generator: Optional[torch.Generator] = None,
+    ) -> dict:
+        """Load checkpoint and return the full dict (caller can read 'epoch').
+
+        ``restore_rng=True`` also restores the saved generator states, which a
+        resumed *training* run needs; evaluation callers leave it False so the
+        global RNG is not touched. Checkpoints written before RNG state was
+        recorded cannot be resumed bit-identically; that is logged, not hidden.
+        """
         ckpt = torch.load(path, map_location=self.device, weights_only=False)
         self.model.load_state_dict(ckpt["model_state_dict"])
         self.optimizer.load_state_dict(ckpt["optimizer_state_dict"])
@@ -606,6 +682,19 @@ class EnzymeForgeV2Trainer:
                 "Checkpoint has no best_model_state; restore_best_model() will "
                 "use current weights. Consider re-running from scratch."
             )
+        if restore_rng:
+            if "rng_state" in ckpt:
+                skipped = restore_rng_state(ckpt["rng_state"], loader_generator)
+                if skipped:
+                    logger.warning("RNG state only partly restored; skipped: %s", skipped)
+                else:
+                    logger.info("Restored RNG state from checkpoint")
+            else:
+                logger.warning(
+                    "Checkpoint has no rng_state (written before it was recorded): "
+                    "shuffling and dropout will NOT continue the original run, so "
+                    "this resume is not bit-identical. Re-run from scratch for that."
+                )
         return ckpt
 
 

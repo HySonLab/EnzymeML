@@ -475,7 +475,10 @@ def run_single_row(
         resume_ckpt = row_output / "checkpoint_resume.pt"
         start_epoch = 0
         if resume_ckpt.exists():
-            ckpt = trainer.load_checkpoint(resume_ckpt)
+            ckpt = trainer.load_checkpoint(
+                resume_ckpt, restore_rng=True,
+                loader_generator=train_loader.generator,
+            )
             start_epoch = int(ckpt.get("epoch", 0)) + 1
             # Recompute total_steps for the *current* sweep run so the
             # cosine schedule uses the correct budget.  If the loaded
@@ -546,12 +549,24 @@ def run_single_row(
             tmp.write_text(json.dumps(epoch_history, indent=2))
             os.replace(tmp, dst)
 
+        def _save_resume(ep: int) -> None:
+            """Write the resume checkpoint at the END of epoch ``ep``.
+
+            It is written after validation and the early-stop update, not right
+            after training: the resume then carries the best-metric and
+            patience counters of the epoch it continues from, and the RNG state
+            includes the draw the (generator-less) validation loader makes from
+            the global stream each epoch.
+            """
+            trainer.save_checkpoint(
+                resume_ckpt, epoch=ep, loader_generator=train_loader.generator,
+            )
+
         for epoch in range(start_epoch, row_epochs):
             epoch_hist = trainer.train_epoch(
                 train_loader, total_steps=total_steps,
             )
             history.extend(epoch_hist)
-            trainer.save_checkpoint(resume_ckpt, epoch=epoch)
             if epoch_hist:
                 avg = sum(s.loss for s in epoch_hist if math.isfinite(s.loss)) / max(
                     sum(1 for s in epoch_hist if math.isfinite(s.loss)), 1
@@ -596,6 +611,7 @@ def run_single_row(
                         )
                         epoch_history.append(epoch_summary)
                         _flush_epoch_history()
+                        _save_resume(epoch)
                         break
                 else:
                     if trainer.check_early_stop(avg, higher_is_better=False):
@@ -605,10 +621,12 @@ def run_single_row(
                         )
                         epoch_history.append(epoch_summary)
                         _flush_epoch_history()
+                        _save_resume(epoch)
                         break
 
                 epoch_history.append(epoch_summary)
                 _flush_epoch_history()
+            _save_resume(epoch)
 
         # Restore best model before evaluation
         trainer.restore_best_model()
