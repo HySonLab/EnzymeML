@@ -2376,6 +2376,57 @@ def check_no_conflict_markers(verbose: bool) -> None:
 
 
 
+ALPHAFILL_SUMMARY = ROOT / "reports/jbhi_revision/alphafill_leakage_mechsplit_full_summary.txt"
+
+
+def check_alphafill_leakage(discussion: str, verbose: bool) -> None:
+    """Limitation (vi): every number must come from the committed audit summary.
+
+    The summary is copied verbatim from the Cheaha run of
+    scripts/jbhi_leakage_alphafill.py. Values are compared as absolute numbers;
+    a swap between the 'any' and 'null' columns is caught by checking each
+    level's pair, and the claim-level guard fails if the match rate does not
+    exceed the shuffled null at every level.
+    """
+    import re
+    global checked
+    if not ALPHAFILL_SUMMARY.is_file():
+        failures.append(f"alphafill: {ALPHAFILL_SUMMARY} missing")
+        return
+    s = ALPHAFILL_SUMMARY.read_text()
+    flat = _flat(discussion)
+    def grab(pat):
+        m = re.search(pat, s)
+        if not m:
+            failures.append(f"alphafill: pattern {pat!r} not found in summary")
+            return None
+        return m.groups()
+    cnt = grab(r"test proteins (\d+); with AlphaFill file (\d+); with >=1 source (\d+); "
+               r"with >=1 EC-annotated source (\d+)")
+    if cnt:
+        tot, f_, src, ec = map(int, cnt)
+        for v_, what in ((tot, "test proteins"), (f_, "with record"), (src, "with source"),
+                         (ec, "EC-annotated")):
+            _require("discussion", flat, f"{v_:,}".replace(",", "{,}"), f"AlphaFill {what}", verbose)
+        _require("discussion", flat, f"{100 * ec / tot:.1f}", "EC-annotated share of test set", verbose)
+        _require("discussion", flat, f"{100 - 100 * ec / tot:.1f}", "uncovered share", verbose)
+    pairs = re.findall(r"L(\d): any=([\d.]+)% null=([\d.]+)%", s)
+    if len(pairs) != 4:
+        failures.append(f"alphafill: expected 4 levels, found {len(pairs)}")
+        return
+    for lv, a, n in pairs:
+        _require("discussion", flat, a, f"AlphaFill L{lv} any-match rate", verbose)
+        _require("discussion", flat, n, f"AlphaFill L{lv} shuffled null", verbose)
+        checked += 1
+        if float(a) <= float(n):
+            failures.append(f"alphafill: L{lv} match rate {a} does not exceed null {n}; "
+                            "limitation (vi) wording is no longer supported")
+    for must in ("This does not show that the model uses it", "have not run"):
+        checked += 1
+        if must not in flat:
+            failures.append(f"discussion: limitation (vi) lost the caveat {must!r}")
+
+
 def check_cofactor_power(discussion: str, verbose: bool) -> None:
     """The sample-size sentence in limitation (v), and the intro qualifier.
 
@@ -2438,7 +2489,11 @@ def main() -> int:
     check_controls(tex, args.verbose)
     check_new_abstract(args.verbose)
 
-    supp = (ROOT / "paper/supplementary.tex").read_text()
+    # The full supplement now lives in paper/technical_report.tex (J-BHI page
+    # limit); the slim supplementary.tex is appended so section lookups hit
+    # the full text first.
+    supp = ((ROOT / "paper/technical_report.tex").read_text() + "\n"
+            + (ROOT / "paper/supplementary.tex").read_text())
     check_supp_table(supp, "tab:supp_sweep_standard", SUPP_STANDARD_COLS,
                      "standard", args.verbose)
     check_supp_table(supp, "tab:supp_sweep_mechsplit", SUPP_MECHSPLIT_COLS,
@@ -2466,6 +2521,7 @@ def main() -> int:
     check_run_scale(tex, (ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
     check_no_conflict_markers(args.verbose)
     check_cofactor_power((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
+    check_alphafill_leakage((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
     check_cited_paths_are_tracked({
         "results.tex": tex,
         "supplementary.tex": supp,
