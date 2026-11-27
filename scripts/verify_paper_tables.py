@@ -2379,6 +2379,56 @@ def check_no_conflict_markers(verbose: bool) -> None:
 ALPHAFILL_SUMMARY = ROOT / "reports/jbhi_revision/alphafill_leakage_mechsplit_full_summary.txt"
 
 
+HOMOLOGY_MATCHED = ROOT / "reports/jbhi_revision/homology_matched_stratum_accuracy.csv"
+
+
+def check_homology_matched(discussion: str, report: str, verbose: bool) -> None:
+    """Reweighting sentence in the Discussion and the technical-report paragraph.
+
+    Every figure is recomputed from the committed per-stratum CSV. The claim
+    that homology explains only part of the gap fails if the reweighted gap
+    reaches zero, and the two caveats are canaries against being edited out.
+    """
+    import csv
+    global checked
+    if not HOMOLOGY_MATCHED.is_file():
+        failures.append(f"homology-matched: {HOMOLOGY_MATCHED} missing")
+        return
+    rows = list(csv.DictReader(HOMOLOGY_MATCHED.open()))
+    def acc(split, row, group):
+        m = [r for r in rows if r["split"] == split and r["row"] == row
+             and r["level"] == "acc_L1" and r["group"] == group]
+        if len(m) != 1:
+            failures.append(f"homology-matched: {split}/{row}/{group} has {len(m)} rows")
+            return None
+        return float(m[0]["accuracy"])
+    dflat, rflat = _flat(discussion), _flat(report)
+    for row in ("ar_baseline", "clean"):
+        std = acc("standard", row, "ALL")
+        raw = acc("mechsplit", row, "ALL")
+        rw = acc("mechsplit", row, "REWEIGHTED_TO_STANDARD_SHARES")
+        if None in (std, raw, rw):
+            continue
+        for what, val in ((f"{row} raw gap", 100 * (std - raw)),
+                          (f"{row} reweighted gap", 100 * (std - rw))):
+            for where, flat in (("discussion", dflat), ("technical_report", rflat)):
+                _require(where, flat, f"{val:.1f}", what, verbose)
+        checked += 1
+        if std - rw <= 0:
+            failures.append(f"homology-matched: {row} reweighted gap is not positive; "
+                            "'homology explains part but not all' is no longer supported")
+    n = {g: int(r["n_proteins"]) for r in rows for g in [r["group"]]
+         if r["split"] == "mechsplit" and r["row"] == "ar_baseline" and r["level"] == "acc_L1"}
+    hi = sum(n[g] for g in ("40-50", "50-60", "60-70", "70-90", ">=90"))
+    _require("discussion", dflat, str(hi), "MechSplit proteins at >=40% identity", verbose)
+    _require("technical_report", rflat, str(hi), "MechSplit proteins at >=40% identity", verbose)
+    for where, flat, must in (("discussion", dflat, "does not control training-set size"),
+                              ("technical_report", rflat, "does not control training-set size")):
+        checked += 1
+        if must not in flat:
+            failures.append(f"{where}: homology-matched caveat {must!r} was removed")
+
+
 def check_alphafill_leakage(discussion: str, verbose: bool) -> None:
     """Limitation (vi): every number must come from the committed audit summary.
 
@@ -2522,6 +2572,8 @@ def main() -> int:
     check_no_conflict_markers(args.verbose)
     check_cofactor_power((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
     check_alphafill_leakage((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
+    check_homology_matched((ROOT / "paper/sections/discussion.tex").read_text(),
+                           (ROOT / "paper/technical_report.tex").read_text(), args.verbose)
     check_cited_paths_are_tracked({
         "results.tex": tex,
         "supplementary.tex": supp,

@@ -426,8 +426,32 @@ reduces the chance that any given test protein has a homolog present. We
 accordingly treat MechSplit as a hard out-of-distribution benchmark rather than
 as an isolated test of mechanism generalisation, and we do not attribute the
 drop to mechanism novelty alone. Disentangling the three would require a
-homology-matched control split at fixed training-set size, which we leave to
-future work.
+homology-matched control split at fixed training-set size, which we have not
+built.
+
+\textbf{Test-side homology reweighting.} Without retraining, we re-weighted the
+MechSplit test proteins so that their best-training-hit identity distribution
+matches the standard split's. BLASTp (BLOSUM62, $E\le10^{-3}$, local identity of
+the best-scoring hit, no coverage filter) of each test protein against its own
+split's training list defines eight strata: no hit, and identity below 30,
+30--40, 40--50, 50--60, 60--70, 70--90 and at least 90\%. By this measure 82\%
+of MechSplit test proteins (5{,}167 of 6{,}309) have no hit, against 2.8\% of the
+standard test set, and only 84 MechSplit proteins fall in the strata at 40\%
+identity and above, which carry 66.9\% of the standard-split weight. Existing
+per-protein predictions were averaged within strata and combined with the
+standard-split shares. For the AR baseline the acc$_{\text{L1}}$ gap to the
+standard split falls from 50.5 to 27.5\,pp, and for retrained CLEAN from 53.9 to
+37.9\,pp; reweighted MechSplit accuracies of all EnzymeForge rows lie between 0.63
+and 0.69 with overlapping intervals. Homology therefore accounts for part of the
+drop but not all of it. The reweighting controls the test-side identity mix only;
+it does not control training-set size or EC overlap (256 of 293 MechSplit test
+classes are unseen in training), so the remaining gap is not attributable to
+mechanism novelty. Intervals resample target-EC classes, exclude run-to-run
+variance and are uncorrected for multiplicity; the wide intervals (about
+$\pm$10\,pp) reflect the few high-identity MechSplit proteins. The
+\path{seq_only_ar} row uses three of its four seeds here, because the shared seed
+list is 42--44. Per-stratum values are in
+\path{reports/jbhi_revision/homology_matched_stratum_accuracy.csv}.
 
 % =====================================================================
 \section{The standard test set is not homogeneous}

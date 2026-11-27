@@ -64,7 +64,12 @@ re-derived it. Entries are linked to proteins by EC number alone, M-CSA covers
 the MechSplit training list is filtered at 30\% identity (25{,}923 proteins),
 whereas the standard-split list is the full 74{,}487 non-test records. The
 asymmetry makes MechSplit harder, so the CLEAN drop in the first paragraph mixes
-mechanism novelty, homology removal and training-set construction. A further
+mechanism novelty, homology removal and training-set construction.
+Re-weighting MechSplit's test proteins to the standard split's best-hit identity
+mix narrows the acc$_{\text{L1}}$ gap from 50.5 to 27.5\,pp for the AR baseline
+and from 53.9 to 37.9\,pp for CLEAN, so homology explains part of the drop; the
+re-weighting does not control training-set size or EC overlap, and rests on
+84 proteins at 40\% identity or above (technical report). A further
 confound: the multimodal baseline without the AR head (0.395) is \emph{below}
 retrained CLEAN (0.411), and because 256 of the 293 test EC classes are unseen
 in training, a hierarchical decoder can emit a coarse level where CLEAN's MaxSep
