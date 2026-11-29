@@ -1,0 +1,8 @@
+method,split,level,primary_acc,any_acc,note
+BLASTp top-hit transfer,mechsplit,L1,0.0973,0.1037,1142/6309 queries have a hit (e<=1e-3)
+BLASTp top-hit transfer,mechsplit,L2,0.0621,0.0724,
+BLASTp top-hit transfer,mechsplit,L3,0.0357,0.0458,
+ESM-2 650M mean-pool kNN k=10,mechsplit,L1,0.3505,0.3574,
+ESM-2 650M mean-pool kNN k=10,mechsplit,L2,0.1392,0.1438,
+ESM-2 650M mean-pool kNN k=10,mechsplit,L3,0.0808,0.0848,
+ESM-2 650M mean-pool kNN k=1,mechsplit,L1,0.3459,0.3536,
