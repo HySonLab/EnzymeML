@@ -27,7 +27,7 @@
 \usepackage[font=footnotesize,labelsep=period]{caption}
 \usepackage{subcaption}
 \usepackage{float}
-\usepackage[section]{placeins}               % keep floats within their section
+\usepackage{placeins}                        % \FloatBarrier only; no automatic barrier at \section (it blanked page 4)
 
 \newcommand{\TODO}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
 
@@ -35,7 +35,7 @@
 
 \begin{document}
 
-\title{Entry-disjoint evaluation of enzyme function prediction:\\
+\title{Entry-disjoint evaluation of enzyme function prediction:
   only the hierarchical output head shows a resolved gain}
 
 % Author--affiliation mapping not yet confirmed by the authors.
@@ -67,7 +67,7 @@ Computational enzyme function prediction annotates protein sequences that lack e
     which raises second-level accuracy over a flat head by 6.65 points (0.73 to 12.56), but not first-level accuracy. A control using only the language model embedding with that head is not separable from two of three multimodal configurations, so we find no resolved benefit from structure or cofactor inputs, and an
     active-site contribution remains unresolved. On the standard benchmark the
     classifier matches CLEAN. Of 66 comparisons, three exclude zero.
-    Entry-disjoint evaluation, and a hierarchical output head with a small resolved second-level gain, are the findings that withstand scrutiny for annotating uncharacterised enzymes.
+    For annotating pathogen and gut-microbiome enzymes, which often lack close homologues, entry-disjoint evaluation and a hierarchical output head are the findings that withstand scrutiny.
   % ABSTRACT-END
 \end{abstract}
 
@@ -94,7 +94,7 @@ large to distribute with the source and are deposited separately at Zenodo
 against its published SHA-256 checksum before extracting. The deposit
 contains what is needed to reproduce the reported evaluation: the processed
 dataset files, ESM-2 and ForgeAS tensors for the 6{,}799 held-out test
-proteins, every trained checkpoint including the two leakage controls, and
+proteins (541 standard-split and 6{,}309 MechSplit test proteins, 51 in both), every trained checkpoint including the two leakage controls, and
 the GraphEC auxiliary inputs. Training-set feature caches are not deposited;
 they are regenerated from the deposited ForgeAS checkpoint with the shipped
 extraction script, subject to the unseeded-extraction caveat noted in
