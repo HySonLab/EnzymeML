@@ -1,0 +1,13 @@
+level,control,n_seeds,delta_pp_control_minus_normal,ci_lo_pp,ci_hi_pp,n_clusters,ci_excludes_0
+acc_L1,zero,3,-2.58,-4.14,-1.05,222,True
+acc_L1,shuffle0,3,-2.35,-3.93,-0.96,222,True
+acc_L1,shuffle1,3,-2.39,-4.03,-0.97,222,True
+acc_L1,shuffle2,3,-2.0,-3.45,-0.72,222,True
+acc_L2,zero,3,-1.6,-3.05,-0.4,222,True
+acc_L2,shuffle0,3,-1.62,-2.66,-0.67,222,True
+acc_L2,shuffle1,3,-1.36,-2.46,-0.34,222,True
+acc_L2,shuffle2,3,-1.22,-2.11,-0.4,222,True
+acc_L3,zero,3,-0.77,-1.81,0.08,222,False
+acc_L3,shuffle0,3,-1.0,-1.88,-0.3,222,True
+acc_L3,shuffle1,3,-0.78,-1.73,-0.07,222,True
+acc_L3,shuffle2,3,-0.7,-1.5,-0.07,222,True

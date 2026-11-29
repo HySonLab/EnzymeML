@@ -117,12 +117,16 @@ an AlphaFill record, 5{,}834 have at least one transplant source and 5{,}795
 For 95.3\% of those 5{,}795 at least one source shares the protein's full
 four-digit EC, against 2.1\% when sources are shuffled across proteins (98.8,
 97.8 and 97.4\% at the first three levels, against 33.8, 14.2 and 6.2\%). Label
-information is therefore present in the sources. This does not show that the
-model uses it: the descriptor keeps only the distance to, and type of, each
-residue's nearest transplanted ligand, and limitation~(v) finds no resolved
-cofactor contribution. A shuffled-descriptor control, which we have not run,
-would test use directly, and the 8.1\% of proteins without an EC-annotated
-source are not covered.
+information is therefore present in the sources, and the trained model uses the
+input: on the three published ForgeAS-scalar checkpoints, zeroing the cofactor
+matrices at test time lowers first-level accuracy by 2.58\,pp (95\% interval
+$-$4.14 to $-$1.05), and shuffling them across proteins by 2.00 to 2.39\,pp, in
+all three seeds (\path{reports/jbhi_revision/cofactor_testtime_delta_ci.csv};
+intervals reflect test-set sampling only). This shows reliance, not benefit:
+limitation~(v) finds no resolved gain from the cofactor stream, and zeroed or
+shuffled inputs are also out of distribution. A retrained zero or shuffle
+control, which we have not run, would separate the two, and the 8.1\% of
+proteins without an EC-annotated source are not covered.
 (vii)~\emph{Scope.} Evaluation is single-label (about 3\% of SwissProt enzymes
 carry multiple EC annotations).
 

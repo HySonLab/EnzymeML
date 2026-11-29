@@ -2570,10 +2570,59 @@ def check_alphafill_leakage(discussion: str, verbose: bool) -> None:
         if float(a) <= float(n):
             failures.append(f"alphafill: L{lv} match rate {a} does not exceed null {n}; "
                             "limitation (vi) wording is no longer supported")
-    for must in ("This does not show that the model uses it", "have not run"):
+    for must in ("reliance, not benefit", "have not run"):
         checked += 1
         if must not in flat:
             failures.append(f"discussion: limitation (vi) lost the caveat {must!r}")
+
+
+COFACTOR_TT_SUMMARY = ROOT / "reports/jbhi_revision/cofactor_testtime_per_run.csv"
+COFACTOR_TT_DELTA = ROOT / "reports/jbhi_revision/cofactor_testtime_delta_ci.csv"
+
+
+def check_cofactor_testtime(discussion: str, verbose: bool) -> None:
+    """Test-time cofactor controls quoted in limitation (vi), against the committed CSVs.
+
+    The zero-control delta and interval, and the range of the three shuffle
+    deltas, are re-read from the CSV. The claim-level checks fail if the normal
+    pass no longer reproduces the stored predictions, or if any seed's zeroed or
+    shuffled accuracy is not below its normal accuracy at acc_L1.
+    """
+    import csv
+    global checked
+    for f in (COFACTOR_TT_SUMMARY, COFACTOR_TT_DELTA):
+        if not f.is_file():
+            failures.append(f"{f.relative_to(ROOT)} missing")
+            return
+    summ = list(csv.DictReader(COFACTOR_TT_SUMMARY.read_text().splitlines()))
+    dl = [r for r in csv.DictReader(COFACTOR_TT_DELTA.read_text().splitlines()) if r["level"] == "acc_L1"]
+    flat = _flat(discussion)
+    z = [r for r in dl if r["control"] == "zero"][0]
+    sh = [float(r["delta_pp_control_minus_normal"]) for r in dl if r["control"].startswith("shuffle")]
+    for val, what in ((abs(float(z["delta_pp_control_minus_normal"])), "zero delta"),
+                      (abs(float(z["ci_lo_pp"])), "zero CI lo"), (abs(float(z["ci_hi_pp"])), "zero CI hi"),
+                      (min(abs(a) for a in sh), "smallest shuffle delta"),
+                      (max(abs(a) for a in sh), "largest shuffle delta")):
+        _require("discussion", flat, f"{val:.2f}", f"test-time cofactor {what}", verbose)
+    seeds = sorted({r["seed"] for r in summ})
+    for sd in seeds:
+        rows = [r for r in summ if r["seed"] == sd]
+        norm = [r for r in rows if r["mode"] == "normal"][0]
+        checked += 1
+        if float(norm["matches_ground_truth_preds"] or 0) != 1.0:
+            failures.append(f"cofactor test-time: seed {sd} normal pass does not reproduce stored predictions")
+        n1 = float(norm["acc_L1"])
+        zero = [float(r["acc_L1"]) for r in rows if r["mode"] == "zero"][0]
+        shuf = [float(r["acc_L1"]) for r in rows if r["mode"].startswith("shuffle")]
+        checked += 1
+        if not (zero < n1 and sum(shuf) / len(shuf) < n1):
+            failures.append(f"cofactor test-time: seed {sd} zeroed/shuffled acc_L1 not below normal; "
+                            "'in all three seeds' is no longer supported")
+    checked += 1
+    if len(seeds) != 3 or not all(float(r["delta_pp_control_minus_normal"]) < 0 for r in dl):
+        failures.append("cofactor test-time: expected 3 seeds and all acc_L1 deltas negative")
+    if verbose:
+        print("  ok  cofactor test-time controls")
 
 
 def check_cofactor_power(discussion: str, verbose: bool) -> None:
@@ -2672,6 +2721,7 @@ def main() -> int:
     check_cofactor_power((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
     check_alphafill_leakage((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
     check_combined_statements(args.verbose)
+    check_cofactor_testtime((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
     check_homology_matched((ROOT / "paper/sections/discussion.tex").read_text(),
                            (ROOT / "paper/technical_report.tex").read_text(), args.verbose)
     check_cited_paths_are_tracked({
