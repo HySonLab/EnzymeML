@@ -36,7 +36,7 @@
 \begin{document}
 
 \title{Entry-disjoint evaluation of enzyme function prediction:\\
-  hierarchical decoding is the robust gain}
+  only the hierarchical output head shows a resolved gain}
 
 % Author--affiliation mapping not yet confirmed by the authors.
 % Affiliations as stated by the corresponding author.
@@ -53,8 +53,7 @@ Corresponding author: \texttt{sonht@hcmiu.edu.vn}}}
 
 \begin{abstract}
   % ABSTRACT-BEGIN
-Computational prediction of enzyme function is used to annotate the protein
-    sequences that lack experimental characterisation, but on standard benchmarks
+Computational enzyme function prediction annotates protein sequences that lack experimental characterisation, but on standard benchmarks
     most test enzymes have a close homologue in the training data, so accuracy may overstate performance on novel enzymes. We describe MechSplit, a
     benchmark of 34{,}644 enzymes from 1{,}003 Mechanism and Catalytic Site
     Atlas entries, assigning whole entries to training or test. Only
@@ -62,14 +61,13 @@ Computational prediction of enzyme function is used to annotate the protein
     against 83.2\% on the standard split, and retrained on MechSplit, a leading method (CLEAN) falls from 0.950 on the standard split to 0.411 first-level accuracy. We evaluate
     EnzymeForge, a multimodal classifier that combines protein language model
     embeddings, structure, cofactor context and a predicted active-site feature,
-    using paired bootstrap resampling over enzyme classes. No configuration is distinguishable from CLEAN at the first or second
-    level (best: $+$6.96 percentage points, 95\% interval $-$3.37 to $+$15.42). The
+    using paired intervals combining class resampling with run-to-run training variance. No configuration is distinguishable from CLEAN at the first or second
+    level (best: $+$6.96 percentage points, 95\% interval $-$2.89 to $+$16.81). The
     one resolved component effect is an autoregressive hierarchical output head,
-    which raises second-level accuracy over a flat head by 6.65 points (2.23 to
-    11.75). A control using only the language model embedding with that head is not separable from two of three multimodal configurations, so we find no resolved benefit from structure or cofactor inputs, and an
+    which raises second-level accuracy over a flat head by 6.65 points (0.73 to 12.56), but not first-level accuracy. A control using only the language model embedding with that head is not separable from two of three multimodal configurations, so we find no resolved benefit from structure or cofactor inputs, and an
     active-site contribution remains unresolved. On the standard benchmark the
-    classifier matches CLEAN. The intervals exclude run-to-run training variance.
-    Evaluation separating homology from novelty, and hierarchical decoding, withstand scrutiny for annotating uncharacterised enzymes.
+    classifier matches CLEAN. Of 66 comparisons, three exclude zero.
+    Entry-disjoint evaluation, and a hierarchical output head with a small resolved second-level gain, are the findings that withstand scrutiny for annotating uncharacterised enzymes.
   % ABSTRACT-END
 \end{abstract}
 

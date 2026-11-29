@@ -136,19 +136,24 @@ protein's primary EC gives 222 test classes of which 17 recur in training
 (Supplementary Section~\ref{sec:supp_mechsplit}). The BLASTp and nearest-neighbour
 baselines are scored with primary-EC scoring (Table~\ref{tab:mechsplit}).
 
-\textbf{Cluster bootstrap.} Test proteins sharing a target EC class share labels
+\textbf{Intervals.} Test proteins sharing a target EC class share labels
 and largely share errors, so protein-level tests overstate the effective sample
 size. We resample target-EC classes (222 on MechSplit, 203 on the standard
 split) with replacement 10{,}000 times, average seeds within each resample, and
-report percentile 95\% intervals for paired accuracy differences
-(Supplementary Section~\ref{sec:supp_significance}). CLEAN's per-protein
+take the standard deviation of the paired accuracy difference as the sampling
+error $\mathrm{se}_c$. Training variance enters as
+$\mathrm{se}_s=\sqrt{s_a^2/n_a+s_b^2/n_b}$, from the sample variance of each
+arm's per-seed accuracies (three seeds, four for the sequence-only control), and
+the 95\% interval is $\Delta\pm1.96\sqrt{\mathrm{se}_c^2+\mathrm{se}_s^2}$
+(Supplementary Section~\ref{sec:supp_significance}). A two-stage bootstrap that
+also resamples seeds gives intervals of similar width. CLEAN's per-protein
 predictions were recovered from its saved output and verified to reproduce its
-published aggregate metrics before use. Two limitations apply to every interval.
-First, intervals describe test-set sampling only and exclude run-to-run training
-variance ($\sigma_{\text{run}}=3.70$\,pp at acc$_{\text{L1}}$), so they
-understate total uncertainty. Second, none is corrected for multiplicity (51
-comparisons); intervals whose lower bound is close to zero should not be read as
-established. Of the 51 intervals, five exclude zero.
+published aggregate metrics before use. CLEAN was trained once per split, so
+comparisons against it carry no training-variance term and remain optimistic;
+the variance estimate from three seeds has two degrees of freedom; and none of
+the intervals is corrected for multiplicity. Intervals whose bound is close to
+zero should not be read as established. Of the 66 comparisons, eight exclude zero
+under sampling error alone and three once training variance is included.
 
 % =====================================================================
 \subsection{Reproducibility and limitations}

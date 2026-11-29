@@ -42,12 +42,13 @@ databases~\cite{fischer2010ebi}; whether it helps is addressed in limitation~(v)
 
 % --- Limitations ---
 \textbf{Limitations.}
-(i)~\emph{Statistics.} All intervals are cluster-bootstrap intervals over
-target-EC classes; they capture test-set sampling only and exclude run-to-run
-training variance, which is $\sigma_{\text{run}}=3.70$\,pp at acc$_{\text{L1}}$.
-No correction is applied across the 51 MechSplit comparisons. EF variants have
-three seeds (four for the sequence-only control), and CLEAN was retrained once
-per split, so its own run-to-run variance is unknown.
+(i)~\emph{Statistics.} Intervals combine cluster-bootstrap sampling over
+target-EC classes with run-to-run training variance, estimated from three seeds
+per EF configuration (four for the sequence-only control), which gives two
+degrees of freedom. CLEAN was retrained once per split, so comparisons with it
+carry no training-variance term and remain optimistic. No correction is applied
+across the 66 comparisons; eight exclude zero under sampling error alone and
+three once training variance is included.
 (ii)~\emph{Selection on the test set.} The variants reported in
 Tables~\ref{tab:standard} and~\ref{tab:mechsplit} were chosen from 19 candidates
 by their test-set performance, and the best configuration differs between the
@@ -134,5 +135,4 @@ reaction descriptors~\cite{probst2022reaction} are another option). We report
 raw model predictions throughout, without label diffusion, to isolate
 architectural contributions. The durable contribution is the benchmark and its
 analysis: a released entry-disjoint split on which a retrained CLEAN scores far
-below its standard-split figure, and a component analysis in which only the
-hierarchical AR head is a resolved gain.
+below its standard-split figure, and a component analysis in which only the hierarchical AR head is a resolved gain, at the second level.

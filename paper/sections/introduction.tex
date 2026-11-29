@@ -29,8 +29,7 @@ specificity in many classes~\cite{fischer2010ebi}, helps when supplied as an
 explicit input rather than left latent in sequence or structure.
 
 This paper is a benchmark and analysis study. We do not claim superiority over
-CLEAN: every interval below is a cluster-bootstrap interval that excludes
-run-to-run variance and is uncorrected for multiplicity. Our contributions are:
+CLEAN: every interval below combines test-set sampling with run-to-run variance (CLEAN has one run, so comparisons with it carry only the first) and is uncorrected for multiplicity. Our contributions are:
 \begin{enumerate}
 \item \textbf{An entry-disjoint benchmark.} MechSplit assigns whole
 M-CSA~\cite{ribeiro2018mechanism} entries to training or test. We report homology
@@ -43,10 +42,7 @@ standard split to 0.411 acc$_{\text{L1}}$, a 53.9\,pp drop
 multimodal model fusing sequence (ESM-2 650M~\cite{lin2023evolutionary}),
 structure (GearNet~\cite{zhang2023protein}) and cofactor
 (AlphaFill~\cite{hekkelman2023alphafill}) features, plus ForgeAS, an active-site
-predictor used as a fourth modality. Under cluster bootstrap, the hierarchical
-autoregressive (AR) head is the one resolved gain
-(acc$_{\text{L2}}$ $+$6.65\,pp, 95\% interval 2.23 to 11.75, against the
-no-ForgeAS baseline). Structure, gating, the cofactor stream and ForgeAS remain
+predictor used as a fourth modality. Under these intervals, the hierarchical autoregressive (AR) head is the one resolved component gain, at the second level only (acc$_{\text{L2}}$ $+$6.65\,pp, 95\% interval 0.73 to 12.56, against the no-ForgeAS baseline; first level unresolved). Structure, gating, the cofactor stream and ForgeAS remain
 unresolved. The largest gains in cofactor-dependent classes are a pattern we do
 not attribute to the cofactor stream, and ForgeAS's $+$2.8\,pp L1 change (3-seed
 mean) is within seed noise. On 5{,}796 same-EC pairs below 30\% identity, the

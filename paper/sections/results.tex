@@ -145,14 +145,14 @@ $+$2.2 and $+$2.4\,pp over CLEAN.
 
 \emph{None of these margins over CLEAN is resolved.} Resampling the 203
 target-EC classes of the 541 test proteins (10{,}000 cluster-bootstrap
-resamples, seeds averaged within each resample), no EF variant differs from
-CLEAN with a 95\% interval that excludes zero at acc$_{\text{L1}}$ or
-acc$_{\text{L2}}$; the best, EF\,+\,G\,+\,AR\,+\,FA, differs by $+$2.22\,pp at
-acc$_{\text{L1}}$ ($-$0.19 to $+$5.12). At acc$_{\text{L3}}$ the flat baseline
-is $4.74$\,pp \emph{below} CLEAN ($-$9.51 to $-$0.13) and no other variant is
-separable (Supplementary Section~\ref{sec:supp_significance}). These
-intervals reflect test-set sampling only and exclude run-to-run training
-variance. A 2\,pp margin here is roughly eleven proteins, so this test set
+resamples) and adding the run-to-run term described in Methods, no EF variant
+differs from CLEAN with a 95\% interval that excludes zero at acc$_{\text{L1}}$
+or acc$_{\text{L2}}$; the best, EF\,+\,G\,+\,AR\,+\,FA, differs by $+$2.22\,pp at
+acc$_{\text{L1}}$ ($-$0.54 to $+$4.98). At acc$_{\text{L3}}$ the flat baseline
+is $4.74$\,pp \emph{below} CLEAN ($-$9.49 to $+$0.00), a borderline difference
+that test-set sampling alone would resolve, and no other variant is separable
+(Supplementary Section~\ref{sec:supp_significance}). CLEAN has a single run, so
+its intervals carry no run-to-run term. A 2\,pp margin here is roughly eleven proteins, so this test set
 cannot resolve differences of the size EF and CLEAN exhibit. We therefore do not claim an in-distribution advantage over CLEAN: the
 defensible reading of Table~\ref{tab:standard} is that EF matches CLEAN on the
 standard split, and that its point estimates are higher under distribution
@@ -206,43 +206,44 @@ f1$_{\text{L3}}$\,=\,0.045).
 Test proteins that share a target EC class share labels and largely share
 errors, so protein-level tests overstate the effective sample size. We
 therefore resample the 222 target-EC classes of the test set (10{,}000
-cluster-bootstrap resamples, seeds averaged within each resample) and report
-percentile 95\% intervals for paired accuracy differences. These intervals
-capture test-set sampling only; they exclude run-to-run training variance
-($\sigma_{\text{run}}=3.70$\,pp at acc$_{\text{L1}}$), so they are optimistic,
-and no correction is applied across the 51 comparisons
+resamples, seeds averaged within each resample) and add run-to-run training
+variance from the per-seed accuracies (Methods), giving 95\% intervals for
+paired accuracy differences with no correction across the 66 comparisons
 (Supplementary Section~\ref{sec:supp_significance}). Under this analysis no EF
 configuration is separable from CLEAN at acc$_{\text{L1}}$ or
 acc$_{\text{L2}}$: the best, EF\,+\,AR\,+\,FA(sc), differs by $+$6.96\,pp at L1
-(95\% CI $-$3.37 to $+$15.42) and $+$7.14\,pp at L2 ($-$0.26 to $+$14.02).
-Only EF\,+\,G\,+\,AR and EF\,+\,G\,+\,AR\,+\,FA are separable at
-acc$_{\text{L3}}$ ($+$4.44, 0.46 to 8.72; and $+$4.07, 0.13 to 8.07), with
-lower bounds close to zero, at a level where accuracy does not exceed the
-trivial floor (below). The component effect that is resolved is the AR head
-over the flat concatenation baseline: $+$6.65\,pp at acc$_{\text{L2}}$
-(2.23 to 11.75), and $+$5.77\,pp at acc$_{\text{L1}}$ ($-$0.72 to 12.49),
-whose interval includes zero. Gating over the baseline is resolved at
-acc$_{\text{L2}}$ ($+$3.86, 0.28 to 7.36) but not at acc$_{\text{L1}}$. The
-ForgeAS scalar features added to the AR head ($+$2.79\,pp at L1, $-$0.82 to
-6.53) and gating added to the AR head ($-$4.11\,pp at L1, $-$8.64 to 0.37) are
-not resolved.
+(95\% CI $-$2.89 to $+$16.81) and $+$7.14\,pp at L2 ($-$0.22 to $+$14.51). At
+acc$_{\text{L3}}$ only EF\,+\,G\,+\,AR is separable ($+$4.44, 0.08 to 8.81),
+with a lower bound at zero, at a level where accuracy does not exceed the
+trivial floor (below); EF\,+\,G\,+\,AR\,+\,FA is not ($+$4.07, $-$0.58 to
+8.73). The one resolved component effect is the AR head over the flat
+concatenation baseline: $+$6.65\,pp at acc$_{\text{L2}}$ (0.73 to 12.56), with
+a lower bound under 1\,pp, while at acc$_{\text{L1}}$ ($+$5.77\,pp, $-$1.68 to
+13.22) it is not resolved. Gating over the baseline ($+$3.86\,pp at L2, $-$1.95
+to 9.68), the ForgeAS scalar features added to the AR head ($+$2.79\,pp at L1,
+$-$2.68 to 8.26) and gating added to the AR head ($-$4.11\,pp at L1, $-$10.12
+to 1.91) are not resolved. Test-set sampling alone would have resolved gating at
+L2 and EF\,+\,G\,+\,AR\,+\,FA at L3; the training-variance term removes both.
 
 \emph{Controls.} Two controls bound what the extra modalities add. A
 sequence-only model, which keeps the frozen ESM-2 stream and the AR head and
 drops structure, cofactor and ForgeAS (4 seeds), is not separable from
-EF\,+\,AR (acc$_{\text{L1}}$ $-$2.95\,pp, $-$8.49 to $+$1.76) nor from
-EF\,+\,G\,+\,AR\,+\,FA at any level. It exceeds the flat EF baseline at
-acc$_{\text{L2}}$ ($+$4.51, 0.72 to 8.57), so the AR head, not the added
-modalities, accounts for that gain. The one clear gap is to EF\,+\,AR\,+\,FA(sc),
-at acc$_{\text{L1}}$ ($-$5.74, $-$10.28 to $-$1.60) and acc$_{\text{L2}}$
-($-$3.48, $-$6.96 to $-$0.18); EF\,+\,G\,+\,AR\,+\,FA, which also uses ForgeAS,
-shows no such gap, so we regard a ForgeAS contribution as unresolved. A
-10-nearest-neighbour vote on mean-pooled ESM-2 embeddings reaches
-acc$_{\text{L1}}$\,=\,0.350 and is not separable from CLEAN ($-$6.05\,pp, $-$16.83
-to $+$4.64) or from the flat EF baseline ($-$4.46, $-$10.65 to $+$1.71), but it is
-below EF\,+\,AR ($-$10.23, $-$18.27 to $-$1.10); BLASTp top-hit transfer, which
-finds any hit for only 1{,}142 of 6{,}309 proteins, reaches 0.097. These
-intervals share the limitations stated above.
+EF\,+\,AR (acc$_{\text{L1}}$ $-$2.95\,pp, $-$9.33 to $+$3.43) nor from
+EF\,+\,G\,+\,AR\,+\,FA at any level. Its acc$_{\text{L2}}$ is $+$4.51\,pp above
+the flat EF baseline ($-$0.44 to $+$9.46), unresolved but the size of the
+AR-head effect, which is consistent with the AR head, not the added modalities,
+accounting for that gain. The one gap is to EF\,+\,AR\,+\,FA(sc), at
+acc$_{\text{L1}}$ ($-$5.74, $-$11.19 to $-$0.29), with an upper bound at zero;
+at acc$_{\text{L2}}$ it is not resolved ($-$3.48, $-$7.53 to $+$0.58).
+EF\,+\,G\,+\,AR\,+\,FA, which also uses ForgeAS, shows no such gap, so we
+regard a ForgeAS contribution as unresolved. A 10-nearest-neighbour vote on
+mean-pooled ESM-2 embeddings reaches acc$_{\text{L1}}$\,=\,0.350 and is not
+separable from CLEAN ($-$6.05\,pp, $-$16.83 to $+$4.64) or from the flat EF
+baseline ($-$4.46, $-$10.65 to $+$1.71), but it is below EF\,+\,AR ($-$10.23,
+$-$18.27 to $-$1.10); BLASTp top-hit transfer, which finds any hit for only
+1{,}142 of 6{,}309 proteins, reaches 0.097. The three nearest-neighbour
+intervals reflect test-set sampling only, since the EF run-to-run term is not
+included for them.
 
 We compare every level against a constant predictor that
 always emits the modal test class at that level

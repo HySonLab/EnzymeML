@@ -566,6 +566,68 @@ def check_significance_prose(results: str, main: str, verbose: bool) -> None:
 
 
 CLUSTER_CI = ROOT / "reports/jbhi_revision/cluster_bootstrap_results.csv"
+# Intervals quoted in the paper combine cluster sampling with run-to-run
+# training variance (scripts/combined_interval.py); the cluster-only CSV above
+# is kept for the sampling-only counts.
+COMBINED_CI = ROOT / "reports/jbhi_revision/combined_interval_results.csv"
+_NORMAL = ("delta_pp", "ci_normal_lo_pp", "ci_normal_hi_pp")
+_NUMWORD = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven",
+            8: "eight", 9: "nine", 10: "ten", 11: "eleven", 12: "twelve"}
+
+
+def _combined_rows():
+    import csv
+    return list(csv.DictReader(COMBINED_CI.read_text().splitlines()))
+
+
+def _excl(r, lo, hi):
+    return float(r[lo]) > 0 or float(r[hi]) < 0
+
+
+def combined_counts():
+    """(total, excl_cluster_only, excl_two_stage, excl_normal_combined)."""
+    rows = _combined_rows()
+    return (len(rows),
+            sum(_excl(r, "ci_cluster_lo_pp", "ci_cluster_hi_pp") for r in rows),
+            sum(_excl(r, "ci_boot2_lo_pp", "ci_boot2_hi_pp") for r in rows),
+            sum(_excl(r, "ci_normal_lo_pp", "ci_normal_hi_pp") for r in rows))
+
+
+def _sg(x):
+    return ("$+$" if x >= 0 else "$-$") + f"{abs(x):.2f}"
+
+
+def supp_cluster_table() -> str:
+    """The MechSplit contrast table of supplementary.tex, built from the combined CSV."""
+    rows = _combined_rows()
+    nm = {"baseline_no_forgeas": "EF base", "gated_baseline": "EF\\,+\\,G", "ar_baseline": "EF\\,+\\,AR",
+          "ar_scalar_forgeas": "EF\\,+\\,AR\\,+\\,FA(sc)", "gated_forgeas": "EF\\,+\\,G\\,+\\,FA",
+          "gated_ar_baseline": "EF\\,+\\,G\\,+\\,AR", "gated_ar_forgeas": "EF\\,+\\,G\\,+\\,AR\\,+\\,FA"}
+    def get(L, a, b):
+        m = [r for r in rows if (r["split"], r["level"], r["a"], r["b"]) == ("mechsplit", L, a, b)]
+        assert len(m) == 1, (L, a, b)
+        return m[0]
+    def cell(r):
+        s = f"{_sg(float(r['delta_pp']))} [{_sg(float(r['ci_normal_lo_pp']))}, {_sg(float(r['ci_normal_hi_pp']))}]"
+        return "\\textbf{" + s + "}" if _excl(r, "ci_normal_lo_pp", "ci_normal_hi_pp") else s
+    def line(label, a, b):
+        return label + " & " + " & ".join(cell(get(L, a, b)) for L in ("acc_L1", "acc_L2", "acc_L3")) + " \\\\\n"
+    body = "\\multicolumn{4}{l}{\\emph{MechSplit, EF minus CLEAN}} \\\\\n"
+    for a in nm:
+        body += line(nm[a], a, "clean")
+    body += "\\midrule\n\\multicolumn{4}{l}{\\emph{MechSplit, component contrasts}} \\\\\n"
+    for lab, a, b in (("AR head (AR $-$ base)", "ar_baseline", "baseline_no_forgeas"),
+                      ("Gating (G $-$ base)", "gated_baseline", "baseline_no_forgeas"),
+                      ("FA scalar on AR", "ar_scalar_forgeas", "ar_baseline"),
+                      ("FA on gated", "gated_forgeas", "gated_baseline"),
+                      ("Gating on AR", "gated_ar_baseline", "ar_baseline")):
+        body += line(lab, a, b)
+    return ("\\begin{table*}[t]\n\\centering\\footnotesize\n"
+            "\\caption{\\textbf{Paired differences in percentage points, with 95\\% intervals that combine target-EC cluster resampling (10{,}000 resamples of the 222 test classes) with run-to-run training variance.} "
+            "Bold: interval excludes zero. CLEAN has one run, so rows against it carry no training-variance term. No multiplicity correction. Generated from "
+            "\\texttt{reports/jbhi\\_revision/combined\\_interval\\_results.csv}.}\n\\label{tab:supp_cluster}\n"
+            "\\begin{tabular}{lccc}\n\\toprule\nComparison & acc$_{\\text{L1}}$ & acc$_{\\text{L2}}$ & acc$_{\\text{L3}}$ \\\\\n\\midrule\n"
+            + body + "\\bottomrule\n\\end{tabular}\n\\end{table*}\n")
 
 # (split, level, a, b): every paired interval quoted in results.tex prose.
 _CLUSTER_CLAIMS = [
@@ -584,7 +646,7 @@ _CLUSTER_CLAIMS = [
 
 
 def check_cluster_prose(results: str, verbose: bool) -> None:
-    """Cluster-bootstrap intervals quoted in results.tex, against the CSV.
+    """Intervals quoted in results.tex (cluster sampling plus training variance), against the CSV.
 
     Replaces the McNemar/Holm prose guard. Each claim's delta and both
     interval endpoints must appear in the text by absolute value to two
@@ -593,10 +655,10 @@ def check_cluster_prose(results: str, verbose: bool) -> None:
     """
     global checked
     import csv
-    if not CLUSTER_CI.exists():
-        failures.append(f"{CLUSTER_CI.relative_to(ROOT)} missing")
+    if not COMBINED_CI.exists():
+        failures.append(f"{COMBINED_CI.relative_to(ROOT)} missing")
         return
-    rows = list(csv.DictReader(CLUSTER_CI.read_text().splitlines()))
+    rows = _combined_rows()
     txt = _flat(results)
     for split, level, a, b in _CLUSTER_CLAIMS:
         r = [x for x in rows if (x["split"], x["level"], x["a"], x["b"])
@@ -606,7 +668,7 @@ def check_cluster_prose(results: str, verbose: bool) -> None:
             failures.append(f"cluster CI row missing: {split}/{level}/{a}/{b}")
             continue
         r = r[0]
-        for key in ("delta_pp", "ci_lo_pp", "ci_hi_pp"):
+        for key in _NORMAL:
             v = f"{abs(float(r[key])):.2f}"
             if v not in txt:
                 failures.append(f"results.tex: {split} {level} {a} vs {b}: "
@@ -650,14 +712,12 @@ def check_controls(results: str, verbose: bool) -> None:
         checked += 1
         if c not in txt:
             failures.append(f"results.tex: seq-only cell {c} not in Table 3")
-    claims = [(SEQ_CI, "level", "b", ("acc_L1", "ar_baseline")),
-              (SEQ_CI, "level", "b", ("acc_L1", "ar_scalar_forgeas")),
-              (SEQ_CI, "level", "b", ("acc_L2", "ar_scalar_forgeas")),
-              (SEQ_CI, "level", "b", ("acc_L2", "baseline_no_forgeas"))]
-    for f, lk, bk, (lv, ref) in claims:
-        r = [x for x in csv.DictReader(f.read_text().splitlines())
-             if x[lk] == lv and x[bk] == ref][0]
-        for key in ("delta_pp", "ci_lo_pp", "ci_hi_pp"):
+    claims = [("acc_L1", "ar_baseline"), ("acc_L1", "ar_scalar_forgeas"),
+              ("acc_L2", "ar_scalar_forgeas"), ("acc_L2", "baseline_no_forgeas")]
+    for lv, ref in claims:
+        r = [x for x in _combined_rows() if (x["split"], x["a"], x["level"], x["b"])
+             == ("mechsplit", "seq_only_ar", lv, ref)][0]
+        for key in _NORMAL:
             checked += 1
             if f"{abs(float(r[key])):.2f}" not in txt:
                 failures.append(f"results.tex: seq-only {lv} vs {ref} {key}"
@@ -697,14 +757,14 @@ def check_new_abstract(verbose: bool) -> None:
     checked += 1
     if words > 250:
         failures.append(f"abstract has {words} words (limit 250)")
-    rows = list(csv.DictReader(CLUSTER_CI.read_text().splitlines()))
+    rows = _combined_rows()
     def row(split, level, a, b):
         return [x for x in rows if (x["split"], x["level"], x["a"], x["b"])
                 == (split, level, a, b)][0]
     flat = _flat(ab)
     for r in (row("mechsplit", "acc_L1", "ar_scalar_forgeas", "clean"),
               row("mechsplit", "acc_L2", "ar_baseline", "baseline_no_forgeas")):
-        for key in ("delta_pp", "ci_lo_pp", "ci_hi_pp"):
+        for key in _NORMAL:
             checked += 1
             if f"{abs(float(r[key])):.2f}".rstrip("0").rstrip(".") not in flat:
                 failures.append(f"abstract: {r['level']} {r['a']} {key}="
@@ -752,8 +812,8 @@ def check_abstract(verbose: bool) -> None:
                 print(f"  ok  abstract CLEAN/{col} = {exp}")
 
     # Canaries: the abstract must keep disclaiming a superiority claim and
-    # must keep stating that its intervals exclude run-to-run variance.
-    for phrase in ("matches CLEAN", "exclude run-to-run training variance"):
+    # must keep stating that its intervals include run-to-run variance.
+    for phrase in ("matches CLEAN", "run-to-run training variance", "not first-level accuracy"):
         checked += 1
         if phrase not in abstract:
             failures.append(f"abstract: required statement '{phrase}' is gone")
@@ -2429,6 +2489,45 @@ def check_homology_matched(discussion: str, report: str, verbose: bool) -> None:
             failures.append(f"{where}: homology-matched caveat {must!r} was removed")
 
 
+def check_combined_statements(verbose: bool) -> None:
+    """Counts of resolved comparisons, and the supplement table, from the CSV.
+
+    The paper says how many of the 66 comparisons exclude zero under sampling
+    error alone and once training variance is included. Those counts are
+    recomputed here; the sentence fails to match if a CSV change moves them.
+    The supplement's contrast table must equal the one built from the CSV.
+    """
+    global checked
+    if not COMBINED_CI.is_file():
+        failures.append(f"{COMBINED_CI.relative_to(ROOT)} missing")
+        return
+    n, c, b2, nm = combined_counts()
+    w = lambda k: _NUMWORD.get(k, str(k))
+    src = {name: _flat((ROOT / p).read_text()) for name, p in (
+        ("methods", "paper/sections/methods.tex"), ("discussion", "paper/sections/discussion.tex"),
+        ("supplement", "paper/supplementary.tex"))}
+    ab = ABSTRACT.read_text()
+    ab = _flat(ab[ab.index("ABSTRACT-BEGIN"):ab.index("ABSTRACT-END")])
+    want = (("methods", src["methods"], f"Of the {n} comparisons"),
+            ("methods", src["methods"], f"{w(c)} exclude zero under sampling error alone and {w(nm)} once"),
+            ("discussion", src["discussion"], f"{w(c)} exclude zero under sampling error alone and {w(nm)} once"),
+            ("supplement", src["supplement"], f"Of {n} comparisons"),
+            ("supplement", src["supplement"], f"{w(c)} exclude zero under sampling error alone and {w(nm)} with"),
+            ("supplement", src["supplement"], f"keeps {w(b2)}"),
+            ("abstract", ab, f"Of {n} comparisons, {w(nm)} exclude zero"))
+    for where, txt, phrase in want:
+        checked += 1
+        if phrase not in txt:
+            failures.append(f"{where}: counts changed or text stale; expected '{phrase}' "
+                            f"(total {n}, cluster-only {c}, two-stage {b2}, combined {nm})")
+    checked += 1
+    if _flat(supp_cluster_table()) not in src["supplement"]:
+        failures.append("supplementary.tex: tab:supp_cluster differs from the table built "
+                        "from combined_interval_results.csv (regenerate it)")
+    if verbose:
+        print(f"  ok  counts {n}/{c}/{b2}/{nm} and supplement table")
+
+
 def check_alphafill_leakage(discussion: str, verbose: bool) -> None:
     """Limitation (vi): every number must come from the committed audit summary.
 
@@ -2572,6 +2671,7 @@ def main() -> int:
     check_no_conflict_markers(args.verbose)
     check_cofactor_power((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
     check_alphafill_leakage((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
+    check_combined_statements(args.verbose)
     check_homology_matched((ROOT / "paper/sections/discussion.tex").read_text(),
                            (ROOT / "paper/technical_report.tex").read_text(), args.verbose)
     check_cited_paths_are_tracked({

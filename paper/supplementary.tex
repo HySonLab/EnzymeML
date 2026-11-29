@@ -64,7 +64,7 @@ The 541-protein standard test set joins two sources that differ in the inputs En
 
 \section{Paired intervals against CLEAN}
 \label{sec:supp_significance}
-Test proteins that share a target EC class share labels and largely share errors, so protein-level tests overstate the effective sample size. We resample whole target-EC classes (222 on MechSplit, 203 on the standard split) with replacement, 10{,}000 times, averaging seeds within each resample. Table~\ref{tab:supp_cluster} gives the MechSplit contrasts; the full table has 51 comparisons, of which 5 exclude zero. Three limitations apply: the intervals cover test-set sampling only and exclude run-to-run variance (about 3.7\,pp); they are not corrected for multiplicity; and the configurations were selected on the test set. No EnzymeForge configuration is separable from CLEAN at acc$_{\text{L1}}$ or acc$_{\text{L2}}$.
+Test proteins that share a target EC class share labels and largely share errors, so protein-level tests overstate the effective sample size. We resample whole target-EC classes (222 on MechSplit, 203 on the standard split) with replacement, 10{,}000 times, averaging seeds within each resample, and add training variance as $\mathrm{se}_s=\sqrt{s_a^2/n_a+s_b^2/n_b}$ from per-seed accuracies; the interval is $\Delta\pm1.96\sqrt{\mathrm{se}_c^2+\mathrm{se}_s^2}$. Table~\ref{tab:supp_cluster} gives the MechSplit contrasts. Of 66 comparisons (51, plus 15 for the sequence-only control), eight exclude zero under sampling error alone and three with training variance; a two-stage bootstrap that also resamples seeds keeps two. Three limitations apply: CLEAN has one run, so comparisons with it carry no training-variance term; the variance from three seeds has two degrees of freedom; and the configurations were selected on the test set, with no correction for multiplicity. No EnzymeForge configuration is separable from CLEAN at acc$_{\text{L1}}$ or acc$_{\text{L2}}$. Sampling-only intervals are in \path{reports/jbhi_revision/cluster_bootstrap_results.csv}, and all three interval types in \path{reports/jbhi_revision/combined_interval_results.csv}.
 
 \section{GraphEC exclusion note}
 \label{sec:supp_graphec}
@@ -72,27 +72,27 @@ GraphEC is not part of the main-text comparisons. Our reproduction on the 541-pr
 
 \begin{table*}[t]
 \centering\footnotesize
-\caption{\textbf{Paired cluster-bootstrap differences in percentage points} (95\% percentile interval; 10{,}000 resamples of the 222 target-EC classes of the MechSplit test set, seeds averaged within each resample). Bold: interval excludes zero. The intervals cover test-set sampling only, exclude run-to-run training variance, and are not corrected for multiplicity. Generated from \texttt{reports/jbhi\_revision/cluster\_bootstrap\_results.csv}.}
+\caption{\textbf{Paired differences in percentage points, with 95\% intervals that combine target-EC cluster resampling (10{,}000 resamples of the 222 test classes) with run-to-run training variance.} Bold: interval excludes zero. CLEAN has one run, so rows against it carry no training-variance term. No multiplicity correction. Generated from \texttt{reports/jbhi\_revision/combined\_interval\_results.csv}.}
 \label{tab:supp_cluster}
 \begin{tabular}{lccc}
 \toprule
 Comparison & acc$_{\text{L1}}$ & acc$_{\text{L2}}$ & acc$_{\text{L3}}$ \\
 \midrule
 \multicolumn{4}{l}{\emph{MechSplit, EF minus CLEAN}} \\
-EF base & $-$1.60 [$-$12.07, $+$7.68] & $-$0.85 [$-$6.72, $+$4.96] & $+$1.31 [$-$2.35, $+$4.67] \\
-EF\,+\,G & $+$2.57 [$-$7.10, $+$11.92] & $+$3.02 [$-$1.67, $+$7.64] & $+$1.69 [$-$1.95, $+$5.11] \\
-EF\,+\,AR & $+$4.17 [$-$5.32, $+$12.66] & $+$5.80 [$-$1.02, $+$12.71] & $+$3.14 [$-$0.75, $+$7.05] \\
-EF\,+\,AR\,+\,FA(sc) & $+$6.96 [$-$3.37, $+$15.42] & $+$7.14 [$-$0.26, $+$14.02] & $+$2.67 [$-$1.24, $+$6.47] \\
-EF\,+\,G\,+\,FA & $+$0.07 [$-$8.23, $+$7.68] & $+$2.68 [$-$2.98, $+$8.44] & $+$2.72 [$-$1.14, $+$6.37] \\
-EF\,+\,G\,+\,AR & $+$0.07 [$-$9.63, $+$8.44] & $+$4.92 [$-$1.46, $+$11.13] & \textbf{$+$4.44 [$+$0.46, $+$8.72]} \\
-EF\,+\,G\,+\,AR\,+\,FA & $+$2.11 [$-$5.75, $+$9.79] & $+$4.27 [$-$0.91, $+$9.78] & \textbf{$+$4.07 [$+$0.13, $+$8.07]} \\
+EF base & $-$1.60 [$-$11.70, $+$8.51] & $-$0.85 [$-$7.29, $+$5.60] & $+$1.31 [$-$2.56, $+$5.17] \\
+EF\,+\,G & $+$2.57 [$-$7.85, $+$12.99] & $+$3.02 [$-$2.96, $+$8.99] & $+$1.69 [$-$3.00, $+$6.38] \\
+EF\,+\,AR & $+$4.17 [$-$5.40, $+$13.74] & $+$5.80 [$-$1.34, $+$12.94] & $+$3.14 [$-$1.03, $+$7.31] \\
+EF\,+\,AR\,+\,FA(sc) & $+$6.96 [$-$2.89, $+$16.81] & $+$7.14 [$-$0.22, $+$14.51] & $+$2.67 [$-$1.86, $+$7.20] \\
+EF\,+\,G\,+\,FA & $+$0.07 [$-$8.27, $+$8.42] & $+$2.68 [$-$4.14, $+$9.50] & $+$2.72 [$-$2.26, $+$7.69] \\
+EF\,+\,G\,+\,AR & $+$0.07 [$-$9.33, $+$9.47] & $+$4.92 [$-$1.83, $+$11.66] & \textbf{$+$4.44 [$+$0.08, $+$8.81]} \\
+EF\,+\,G\,+\,AR\,+\,FA & $+$2.11 [$-$5.71, $+$9.94] & $+$4.27 [$-$1.11, $+$9.66] & $+$4.07 [$-$0.58, $+$8.73] \\
 \midrule
 \multicolumn{4}{l}{\emph{MechSplit, component contrasts}} \\
-AR head (AR $-$ base) & $+$5.77 [$-$0.72, $+$12.49] & \textbf{$+$6.65 [$+$2.23, $+$11.75]} & $+$1.83 [$-$0.68, $+$4.66] \\
-Gating (G $-$ base) & $+$4.16 [$-$1.10, $+$9.13] & \textbf{$+$3.86 [$+$0.28, $+$7.36]} & $+$0.39 [$-$1.11, $+$2.00] \\
-FA scalar on AR & $+$2.79 [$-$0.82, $+$6.53] & $+$1.34 [$-$2.02, $+$4.90] & $-$0.46 [$-$2.66, $+$1.38] \\
-FA on gated & $-$2.49 [$-$7.12, $+$2.15] & $-$0.34 [$-$3.59, $+$3.02] & $+$1.02 [$-$0.40, $+$2.56] \\
-Gating on AR & $-$4.11 [$-$8.64, $+$0.37] & $-$0.88 [$-$4.67, $+$2.77] & $+$1.31 [$-$0.83, $+$3.74] \\
+AR head (AR $-$ base) & $+$5.77 [$-$1.68, $+$13.22] & \textbf{$+$6.65 [$+$0.73, $+$12.56]} & $+$1.83 [$-$1.58, $+$5.24] \\
+Gating (G $-$ base) & $+$4.16 [$-$2.53, $+$10.86] & $+$3.86 [$-$1.95, $+$9.68] & $+$0.39 [$-$3.47, $+$4.24] \\
+FA scalar on AR & $+$2.79 [$-$2.68, $+$8.26] & $+$1.34 [$-$3.05, $+$5.74] & $-$0.46 [$-$3.87, $+$2.94] \\
+FA on gated & $-$2.49 [$-$8.98, $+$4.00] & $-$0.34 [$-$6.55, $+$5.87] & $+$1.02 [$-$3.77, $+$5.82] \\
+Gating on AR & $-$4.11 [$-$10.12, $+$1.91] & $-$0.88 [$-$5.73, $+$3.96] & $+$1.31 [$-$1.73, $+$4.34] \\
 \bottomrule
 \end{tabular}
 \end{table*}
