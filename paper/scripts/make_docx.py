@@ -1,6 +1,7 @@
 """Build editable DOCX with real text, embedded figure PNGs, and formatted tables."""
 import re
 import os
+import unicodedata
 from docx import Document
 from docx.shared import Pt, Cm, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -85,20 +86,86 @@ def add_tbl(hdrs, rows, caption=""):
     doc.add_paragraph()
 
 
+TEX_ACCENTS = {"'": "\u0301", '"': "\u0308", "`": "\u0300", "^": "\u0302",
+               "~": "\u0303", "u": "\u0306", "v": "\u030c", "c": "\u0327", "=": "\u0304"}
+TEX_LETTERS = {"L": "\u0141", "l": "\u0142", "o": "\u00f8", "O": "\u00d8", "i": "\u0131", "ss": "\u00df"}
+
+
+def tex_accents_to_unicode(t):
+    t = re.sub(r"\{?\\([LlOoi]|ss)\}?(?![a-zA-Z])", lambda m: TEX_LETTERS[m.group(1)], t)
+    t = re.sub(
+        r"\{?\\([\'\"`^~=]|[uvc](?=[{ ]))\s*\{?([A-Za-z\u0131])\}?\}?",
+        lambda m: unicodedata.normalize("NFC", m.group(2) + TEX_ACCENTS[m.group(1)]),
+        t,
+    )
+    return t
+
+
+def load_bibliography(path="main.bbl"):
+    """Return {key: number} and [(number, text)] in \\bibitem order, as plainnat numbers them."""
+    with open(path) as f:
+        bbl = f.read()
+    items = re.split(r"\\bibitem\[", bbl)[1:]
+    numbers, entries = {}, []
+    for n, item in enumerate(items, 1):
+        depth, i = 1, 0
+        while depth:
+            depth += (item[i] == "[") - (item[i] == "]")
+            i += 1
+        key = re.match(r"\{([^}]+)\}", item[i:]).group(1)
+        body = item[i + len(key) + 2:].split("\\end{thebibliography}")[0]
+        body = re.sub(r"\\doi\{([^}]+)\}", r"doi:\1", body)
+        body = tex_accents_to_unicode(body)
+        body = body.replace("\\newblock", " ").replace("\\penalty0", "").replace("~", " ")
+        numbers[key] = n
+        entries.append((n, strip_latex(body)))
+    return numbers, entries
+
+
+def load_labels(*paths):
+    """Return {label: printed number} from LaTeX .aux files."""
+    labels = {}
+    for path in paths:
+        with open(path) as f:
+            for m in re.finditer(r"\\newlabel\{([^}]+)\}\{\{([^}]*)\}", f.read()):
+                labels[m.group(1)] = m.group(2)
+    return labels
+
+
+def cite_numbers(keys):
+    """Format citation numbers like natbib's numbers,sort&compress: [1, 3-5]."""
+    ns = sorted(CITE_NUMBERS[k.strip()] for k in keys.split(","))
+    runs, start = [], ns[0]
+    for a, b in zip(ns, ns[1:] + [None]):
+        if b != a + 1:
+            runs.append(str(start) if a == start else f"{start}\u2013{a}" if a > start + 1 else f"{start}, {a}")
+            start = b
+    return "[" + ", ".join(runs) + "]"
+
+
+CITE_NUMBERS, BIBLIOGRAPHY = {}, []
+LABELS = {}
+
+
 def strip_latex(t):
     t = re.sub(r"(?<!\\)%.*?$", "", t, flags=re.MULTILINE)
+    t = re.sub(r"\\TODO\{([^}]+)\}", r"[TODO: \1]", t)
     for cmd in ["textbf", "textit", "emph", "texttt"]:
         t = re.sub(rf"\\{cmd}\{{([^}}]+)\}}", r"\1", t)
-    t = re.sub(r"~?\\cite\{([^}]+)\}", r"[\1]", t)
-    t = re.sub(r"\\ref\{([^}]+)\}", r"[\1]", t)
+    t = re.sub(r"~?\\cite\{([^}]+)\}", lambda m: " " + cite_numbers(m.group(1)), t)
+    t = re.sub(r"\\ref\{([^}]+)\}", lambda m: LABELS[m.group(1)], t)
     t = re.sub(r"\\label\{[^}]+\}", "", t)
     t = re.sub(r"\\url\{([^}]+)\}", r"\1", t)
     t = t.replace("\\,", " ").replace("{,}", ",").replace("\\_", "_")
+    t = re.sub(r"\\[ ;:]", " ", t).replace("\\!", "")
     t = t.replace("\\&", "&").replace("\\%", "%").replace("$", "")
     t = re.sub(r"\\[a-zA-Z]+\[[^\]]*\]\{([^}]*)\}", r"\1", t)
     t = re.sub(r"\\[a-zA-Z]+\{([^}]*)\}", r"\1", t)
     t = re.sub(r"\\[a-zA-Z]+", "", t)
     t = t.replace("{", "").replace("}", "")
+    t = re.sub(r"(?<!\\)~", " ", t).replace("\\~", "~")
+    t = t.replace("---", "\u2014").replace("--", "\u2013")
+    t = unicodedata.normalize("NFC", t.replace("\u0131\u0301", "\u00ed"))
     t = re.sub(r" +", " ", t)
     return t.strip()
 
@@ -129,10 +196,11 @@ def add_section_text(filepath):
         if len(cl) < 5:
             i += 1
             continue
-        for pp in cl.split("\n\n"):
-            pp = pp.strip()
-            if pp and len(pp) > 5:
-                add_para(pp)
+        for block in cl.split("\n\n"):
+            for pp in re.split(r"\n(?=\s*- )", block):
+                pp = re.sub(r"\s*\n\s*", " ", pp.strip())
+                if pp and len(pp) > 5:
+                    add_para(pp)
         i += 1
 
 
@@ -162,13 +230,18 @@ r2.italic = True
 # ══════════════════════════════════════════════════════════════
 # ABSTRACT
 # ══════════════════════════════════════════════════════════════
+CITE_NUMBERS, BIBLIOGRAPHY = load_bibliography("main.bbl")
+LABELS = load_labels("main.aux", "supplementary.aux")
+
 h1("Abstract")
 with open("main.tex") as f:
     main = f.read()
 for label, pat in [
     ("Motivation", r"Motivation:(.*?)Results:"),
     ("Results", r"Results:(.*?)Availability and Implementation:"),
-    ("Availability", r"Availability and Implementation:(.*?)Contact:"),
+    ("Availability and Implementation", r"Availability and Implementation:(.*?)Contact:"),
+    ("Contact", r"Contact:(.*?)Supplementary information:"),
+    ("Supplementary information", r"Supplementary information:(.*?)\}\s*\\end\{center\}"),
 ]:
     m = re.search(pat, main, re.DOTALL)
     if m:
@@ -176,7 +249,7 @@ for label, pat in [
         rb = pp.add_run(f"{label}: ")
         rb.bold = True
         rb.font.size = Pt(10)
-        rt = pp.add_run(strip_latex(m.group(1)))
+        rt = pp.add_run(" ".join(strip_latex(m.group(1)).split()))
         rt.font.size = Pt(10)
 
 # ══════════════════════════════════════════════════════════════
@@ -278,21 +351,22 @@ add_fig(
 h1("5  Discussion")
 add_section_text("sections/discussion.tex")
 
-h1("6  Data and Code Availability")
-add_para(
-    "All code, checkpoints, MechSplit splits, and ForgeAS features: "
-    "https://github.com/HySonLab/EnzymeML"
-)
+back = main.split("\\input{sections/discussion}")[1].split("\\bibliographystyle")[0]
+numbered = 6
+for title, body in re.findall(r"\\section(\*?\{[^}]+\})(.*?)(?=\\section|\Z)", back, re.DOTALL):
+    heading = title.lstrip("*").strip("{}")
+    if not title.startswith("*"):
+        heading = f"{numbered}  {heading}"
+        numbered += 1
+    h1(heading)
+    for pp in strip_latex(body.replace("\\small", "")).split("\n\n"):
+        if pp.strip():
+            add_para(re.sub(r"\s*\n\s*", " ", pp.strip()))
 
-h1("Author Contributions")
-add_para(
-    "H.L.H.N. conceived the project, designed MechSplit, implemented "
-    "EnzymeForge and ForgeAS, ran all experiments, wrote the manuscript. "
-    "H.N.V. and S.H.T. supervised and revised."
-)
-
-h1("Funding")
-add_para("[FUNDING INFORMATION TO BE ADDED]", bold=True, color=RGBColor(200, 0, 0))
+h1("References")
+for n, text in BIBLIOGRAPHY:
+    rp = add_para(f"[{n}] " + " ".join(text.split()), size=9)
+    rp.paragraph_format.line_spacing = 1.0
 
 # Save
 out = "../paper_for_googledocs.docx"

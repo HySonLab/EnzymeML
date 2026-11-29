@@ -5,7 +5,10 @@ The DOCX files exist for a previous review round and for Google Docs sharing.
 This note records which are current, because two of them are not, and a stale
 DOCX is easy to submit by accident.
 
-Last reviewed: 2026-08-19, at branch `paper/correct-metric-conventions`.
+Last reviewed: 2026-09-30, on `main` at 06b3136 (`paper_for_googledocs.docx`
+regenerated from that commit plus the uncommitted `references.bib` and
+`scripts/make_docx.py` changes; `sections/results.tex` working-tree edits
+excluded).
 
 | file | status | how it is produced |
 |---|---|---|
@@ -42,7 +45,35 @@ literals** and must be synced by hand; `scripts/verify_paper_tables.py`
 GraphEC rows against `results.tex`, so a drifted table fails the pre-commit hook.
 
 It does **not** include the supplementary — `make_docx.py` never reads
-`supplementary.tex`.
+`supplementary.tex`. The supplementary deliverable is `supplementary.pdf`,
+uploaded as a separate file; there is no DOCX supplementary to keep current.
+`EnzymeForge_Supplementary_latest.docx` is an ignored file that no script in
+this repo produces. It is not a deliverable.
+
+Since 2026-09-30 `make_docx.py` reads the LaTeX build outputs, so compile
+`supplementary.tex` twice and `main.tex` (with `bibtex main`) first:
+
+- citations are numbered from `main.bbl` in `\bibitem` order and compressed as
+  natbib's `numbers,sort&compress` does, and a References list is rendered from
+  `main.bbl`;
+- `\ref` is resolved from `main.aux` and `supplementary.aux`. A label missing
+  from both raises `KeyError` instead of printing `[label]`;
+- the abstract carries the Contact and Supplementary information lines, and the
+  back matter (Data and Code Availability through Competing Interests) is read
+  from `main.tex`. `\TODO{}` renders as a visible `[TODO: ...]`.
+
+It still needs `figures/architecture_panels_for_docx.png`,
+`figures/clean_collapse.png` and `figures/improvement_waterfall.png`, which
+are not tracked. `scripts/prepare_docx_figures.sh` makes the last two.
+Figure 1 is the preserved asset, and its panel (c) still shows "Isotonic
+calibration" and a calibrated-probability output, which the manuscript
+no longer claims.
+
+`scripts/check_docx_parity.py` (run from `paper/`) checks the result against the
+build. It fails on raw cite keys, raw labels, `??`, leftover macros, a reference
+list that disagrees with `main.bbl`, cited numbers that disagree with the
+sources, and back matter that disagrees with `main.tex`. The 2026-08-19 DOCX
+failed it 67 times.
 
 ## The _revised.docx pair — superseded, and deliberately not repaired
 
