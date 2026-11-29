@@ -1108,6 +1108,64 @@ ROWS: list[AblationRow] = [
             "by default so the standard sweep is unchanged; run with --row."
         ),
     ),
+    AblationRow(
+        index=40,
+        name="ar_scalar_forgeas_cofzero",
+        description=(
+            "Row 22 with every cofactor matrix set to zero at train and test time (branch kept)."
+        ),
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "active_site_dim": 2,
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+            "cofactor_input_mode": "zero",
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=False,
+        notes=(
+            "J-BHI review M6: input-level cofactor control at matched capacity. "
+            "Identical to row 22 (ar_scalar_forgeas) except cofactor_input_mode; "
+            "the branch and its parameters are kept, unlike row 37 which removes "
+            "the branch. Run on MechSplit, seeds 42/43/44, with --row."
+        ),
+    ),
+    AblationRow(
+        index=41,
+        name="ar_scalar_forgeas_cofshuffle",
+        description=(
+            "Row 22 with cofactor matrices permuted across proteins at train and test time (branch kept)."
+        ),
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "active_site_dim": 2,
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+            "cofactor_input_mode": "shuffle",
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=False,
+        notes=(
+            "J-BHI review M6: input-level cofactor control at matched capacity. "
+            "Identical to row 22 (ar_scalar_forgeas) except cofactor_input_mode; "
+            "the branch and its parameters are kept, unlike row 37 which removes "
+            "the branch. Run on MechSplit, seeds 42/43/44, with --row."
+        ),
+    ),
 ]
 
 

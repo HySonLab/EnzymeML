@@ -159,6 +159,9 @@ class V2TrainingConfig:
     use_cofactor: bool = True
     use_active_site: bool = True
     use_structure: bool = True
+    # Cofactor input control (J-BHI review M6): "normal" | "zero" | "shuffle".
+    # Applied to records by the sweep driver; the model is unchanged.
+    cofactor_input_mode: str = "normal"
 
     # --- Optimizer ---
     lr: float = 1e-4

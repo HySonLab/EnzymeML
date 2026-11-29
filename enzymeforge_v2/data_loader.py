@@ -533,6 +533,46 @@ def build_records_from_pickles(
     return out
 
 
+COFACTOR_INPUT_MODES = ("normal", "zero", "shuffle")
+
+
+def apply_cofactor_input_mode(
+    records: list["V2Record"], mode: str, seed: int,
+) -> list["V2Record"]:
+    """Return records whose cofactor features are controlled for an ablation.
+
+    ``normal`` returns ``records`` unchanged (the same list object).
+    ``zero`` keeps every record's cofactor tensor shape and sets it to zero,
+    so the cofactor branch keeps its parameters but receives no information.
+    ``shuffle`` breaks the protein-to-cofactor link while keeping the marginal
+    distribution: record ``i`` receives the cofactor matrix of record
+    ``perm[i]`` (a seeded permutation over this list), truncated or zero-padded
+    to record ``i``'s own residue count, because cofactor features are
+    per-residue and the collate function pads by each record's own length.
+
+    Records are copied with :func:`dataclasses.replace`; inputs are not mutated.
+    """
+    from dataclasses import replace as _replace
+
+    if mode not in COFACTOR_INPUT_MODES:
+        raise ValueError(
+            f"cofactor_input_mode must be one of {COFACTOR_INPUT_MODES}, got {mode!r}")
+    if mode == "normal":
+        return records
+    if mode == "zero":
+        return [_replace(r, cofactor=torch.zeros_like(r.cofactor)) for r in records]
+    gen = torch.Generator().manual_seed(int(seed))
+    perm = torch.randperm(len(records), generator=gen).tolist()
+    out = []
+    for r, j in zip(records, perm):
+        donor = records[j].cofactor
+        new = torch.zeros_like(r.cofactor)
+        n = min(int(new.shape[0]), int(donor.shape[0]))
+        new[:n] = donor[:n].to(new.dtype)
+        out.append(_replace(r, cofactor=new))
+    return out
+
+
 def _default_ec_label_map(ec_by_uniprot: dict[str, str]) -> dict[str, int]:
     """Assign a stable integer index to each unique EC string, sorted.
 

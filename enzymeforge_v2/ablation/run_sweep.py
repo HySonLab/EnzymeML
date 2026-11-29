@@ -80,6 +80,7 @@ from enzymeforge_v2.ablation.rows import (
 from enzymeforge_v2.data_loader import (
     EnzymeForgeV2Dataset,
     V2Record,
+    apply_cofactor_input_mode,
     build_records_from_pickles,
     enzymeforge_v2_collate,
 )
@@ -417,6 +418,15 @@ def run_single_row(
                 f"directories. Aborting to prevent training on incomplete data."
             )
 
+        # --- Cofactor input control (J-BHI review M6) ---
+        # "normal" returns the same list; "zero"/"shuffle" keep the cofactor
+        # branch and its parameters but remove the protein-specific signal.
+        records = apply_cofactor_input_mode(
+            records, resolved_config.cofactor_input_mode, seed=sweep_config.seed)
+        if resolved_config.cofactor_input_mode != "normal":
+            logger.info("row %s: cofactor_input_mode=%s applied to %d training records",
+                        row.name, resolved_config.cofactor_input_mode, len(records))
+
         # --- Validation split (deterministic 90/10) ---
         import random
         val_frac = resolved_config.val_fraction
@@ -660,6 +670,11 @@ def run_single_row(
                 embeddings_pt_dir=sweep_config.embeddings_pt_dir,
                 ec_label_map=ec_label_map,
             )
+            # Same control at test time; a different seed so the test
+            # permutation is not tied to the training one.
+            split_records = apply_cofactor_input_mode(
+                split_records, resolved_config.cofactor_input_mode,
+                seed=sweep_config.seed + 1)
             split_loader = _build_loader(
                 split_records,
                 active_site_cache_dir=active_site_cache_dir,
