@@ -27,7 +27,7 @@ Needs reports/ground_truth/<split>/*_pred.npz and ec_mapping.pkl (Cheaha).
 
 Usage (Cheaha, repo root):
   python scripts/combined_interval.py --pairs reports/jbhi_revision/cluster_bootstrap_results.csv \
-      --pairs reports/jbhi_revision/seq_only_cluster_ci_4seeds.csv \
+      --pairs reports/jbhi_revision/seq_only_cluster_ci_4seeds.csv:split=mechsplit,a=seq_only_ar \
       --extra-seeds seq_only_ar=42,43,44,45 --out reports/jbhi_revision/combined_interval_results.csv
 """
 from __future__ import annotations
@@ -86,9 +86,32 @@ def combined_ci(Ya: np.ndarray, Yb: np.ndarray, clusters: np.ndarray, n_boot: in
     )
 
 
+def read_pairs(spec: str) -> list[tuple[str, str, str, str]]:
+    """Read (split, level, a, b) from ``FILE`` or ``FILE:split=mechsplit,a=seq_only_ar``.
+
+    The optional suffix supplies a column the file does not have (the 4-seed
+    sequence-only table was saved with only level and b). A column that is
+    neither in the file nor in the suffix is a hard error that names it.
+    """
+    path, _, extra = spec.partition(":")
+    defaults = dict(kv.split("=", 1) for kv in extra.split(",") if kv)
+    out = []
+    with open(path) as fh:
+        rd = csv.DictReader(fh)
+        cols = rd.fieldnames or []
+        missing = [c for c in ("split", "level", "a", "b") if c not in cols and c not in defaults]
+        if missing:
+            raise SystemExit(f"{path}: no column {missing}; columns are {cols}. "
+                             f"Supply a missing one as FILE:split=...,a=...")
+        for r in rd:
+            g = lambda c: r[c] if c in r and r[c] != "" else defaults[c]
+            out.append((g("split"), g("level"), g("a"), g("b")))
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--pairs", action="append", required=True, help="CSV with split,level,a,b")
+    ap.add_argument("--pairs", action="append", required=True, help="CSV with split,level,a,b; FILE:split=..,a=.. fills missing columns")
     ap.add_argument("--extra-seeds", action="append", default=[], help="row=42,43,44,45")
     ap.add_argument("--n-boot", type=int, default=10000)
     ap.add_argument("--out", required=True)
@@ -110,9 +133,8 @@ def main() -> int:
         return np.stack([np.asarray(v, dtype=float) for v in vs])
 
     pairs, seen = [], set()
-    for f in g.pairs:
-        for r in csv.DictReader(open(f)):
-            key = (r["split"], r["level"], r["a"], r["b"])
+    for spec in g.pairs:
+        for key in read_pairs(spec):
             if key not in seen:
                 seen.add(key)
                 pairs.append(key)

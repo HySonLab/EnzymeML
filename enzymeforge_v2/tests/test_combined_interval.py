@@ -56,3 +56,38 @@ def test_delta_is_difference_of_mean_accuracies():
     r = ci.combined_ci(Ya, Yb, cl, n_boot=500)
     assert abs(r["delta_pp"] - 100 * (Ya.mean() - Yb.mean())) < 1e-9
     assert r["n_seeds_a"] == 3 and r["n_seeds_b"] == 2
+
+
+def _csv(tmp_path, name, text):
+    f = tmp_path / name
+    f.write_text(text)
+    return str(f)
+
+
+def test_read_pairs_full_file(tmp_path):
+    f = _csv(tmp_path, "a.csv", "split,level,a,b,delta_pp\nmechsplit,acc_L1,x,clean,1.0\n")
+    assert ci.read_pairs(f) == [("mechsplit", "acc_L1", "x", "clean")]
+
+
+def test_read_pairs_fills_missing_columns_from_suffix(tmp_path):
+    # the layout of reports/jbhi_revision/seq_only_cluster_ci_4seeds.csv
+    f = _csv(tmp_path, "s.csv", "level,b,n_clusters\nacc_L1,clean,222\nacc_L2,ar_baseline,222\n")
+    got = ci.read_pairs(f + ":split=mechsplit,a=seq_only_ar")
+    assert got == [("mechsplit", "acc_L1", "seq_only_ar", "clean"),
+                   ("mechsplit", "acc_L2", "seq_only_ar", "ar_baseline")]
+
+
+def test_read_pairs_names_the_missing_column(tmp_path):
+    import pytest
+    f = _csv(tmp_path, "s.csv", "level,b\nacc_L1,clean\n")
+    with pytest.raises(SystemExit) as e:
+        ci.read_pairs(f)
+    assert "split" in str(e.value) and "['split', 'a']" in str(e.value)
+
+
+def test_repo_pairs_files_are_readable():
+    root = Path(__file__).resolve().parents[2] / "reports" / "jbhi_revision"
+    full = ci.read_pairs(str(root / "cluster_bootstrap_results.csv"))
+    seq = ci.read_pairs(str(root / "seq_only_cluster_ci_4seeds.csv") + ":split=mechsplit,a=seq_only_ar")
+    assert len(full) == 51 and len(seq) == 15
+    assert len(set(full) | set(seq)) == 66
