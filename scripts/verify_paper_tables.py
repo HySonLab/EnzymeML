@@ -2840,6 +2840,22 @@ def check_slim_supplement(verbose: bool) -> None:
              "claims the full model leads CLEAN on all four NEW-392 metrics; it does not",
              verbose, "S6 NEW-392 lead on all four metrics")
 
+    # Server-only evidence (data/enzymeforge/processed is not in this checkout).
+    # Recorded from paper/revision_jbhi/supp_server_evidence{,2,3}.py run on the
+    # server 2026-11-30; rerun those scripts if the processed pickles change.
+    for want, what in (("382", "NEW-392 proteins with AlphaFold-DB headers"),
+                       ("280", "NEW-392 proteins with a non-zero descriptor")):
+        _require(W + " S6 (server evidence)", s6, want, what, verbose)
+    _slim_ok(re.search(r"\b387 carry AlphaFold", s6) is None,
+             "says 387 NEW-392 proteins carry AlphaFold models; the server count is "
+             "382 (5 ESMFold, 5 of unrecorded source)", verbose, "S6 AlphaFold count")
+    prov = s1[s1.find("Provenance"):]
+    _require(W + " S1 (server evidence)", prov, "502",
+             "clusters from the surviving mechsplit.py at its default threshold", verbose)
+    _slim_ok("originally produced the split is not preserved" not in prov,
+             "says the split script is not preserved; a later uncommitted clustering "
+             "script survives and must be disclosed", verbose, "S1 provenance disclosure")
+
     # ---- S7 variance wording (counts/table are in check_combined_statements)
     s7 = sec("sec:supp_significance") + " " + _flat(
         slim[slim.find("\\begin{table*}"):])

@@ -5,7 +5,8 @@ Why this exists
 The 541-protein standard test set is not homogeneous. It is the union of two
 sources, and they differ in exactly the inputs EnzymeForge consumes:
 
-* **NEW-392** (392 proteins) — 387 carry AlphaFold models, 280 carry a non-zero
+* **NEW-392** (392 proteins) — 382 carry AlphaFold models (5 ESMFold, 5 of
+  unrecorded source; counted on the server 2026-11-30), 280 carry a non-zero
   AlphaFill cofactor descriptor.
 * **Price-149** (149 proteins) — *all* 149 are ESMFold predictions, and *all*
   149 carry an identically-zero cofactor descriptor.
