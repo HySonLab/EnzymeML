@@ -1,5 +1,5 @@
-# Data & model artifacts
-data/
+# Data & model artifacts (anchored: enzymeforge/data/ holds pipeline source code)
+/data/
 prot_t5_xl_uniref50/
 checkpoints/
 enzymeforge/checkpoints/

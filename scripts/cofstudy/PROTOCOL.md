@@ -104,19 +104,25 @@ detectable effect. That is expected, not assumed.
 ## Leakage-controlled descriptor (row 42)
 
 The original extractor (`enzymeforge/data/cofactor_extractor.py`, cited in the
-supplement) was never committed. `scripts/cofactor_descriptor_rebuild.py`
-re-implements the published definition. The paper leaves three choices open
-or states them inconsistently:
-* CA source: the AlphaFold model, or `all_structures.pkl`;
-* ligand scope: curated only (Methods) or any ligand for distance (Supplement);
-* whether the type block is kept beyond 20 A.
+supplement) had been excluded from git by an unanchored `data/` ignore rule.
+It was recovered and committed on 2026-11-30 (jbhi-seq-only 31d36b2) and is
+carried on this branch unchanged. `scripts/cofactor_descriptor_rebuild.py`
+calls it directly (variant `extractor`) and only filters out the HETATM records
+of excluded transplants. Per that code, the descriptor uses CA from
+`all_structures.pkl`, and every HETATM atom (any compound, hydrogens included)
+counts for the distance. The type block is set only for the 20 curated codes.
+This matches the Supplement; the Methods sentence about keeping only curated
+ligands is wrong and must be corrected. Seven re-implemented variants are
+scored alongside as diagnostics. The question is whether AlphaFill's current
+files still reproduce the shipped `all_cofactors.pkl`; the server has changed
+since the descriptors were built.
 
-All eight combinations are scored against the shipped `all_cofactors.pkl`
-(`verify`, 500 proteins, 90% descriptor-bearing).
+`verify` scores the variants against the shipped file (500 proteins, 90%
+descriptor-bearing).
 
 **Gate.** At least 95% of sampled proteins reproduced exactly (same shape,
 distance within 1e-4, identical type block). `build` refuses any variant that
-does not pass. If no variant passes, row 42 is not run and the protocol
+does not pass; the pre-registered choice is `extractor`. If no variant passes, row 42 is not run and the protocol
 reports the leakage question as unresolved.
 
 **Exclusion rule.** A transplant is dropped when its source PDB entry is

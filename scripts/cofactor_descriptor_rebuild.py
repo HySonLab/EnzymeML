@@ -14,7 +14,9 @@ test EC is removed, for training and test proteins alike.
 
 The module that built data/enzymeforge/processed/all_cofactors.pkl
 (enzymeforge/data/cofactor_extractor.py, cited by the supplement) was never
-committed. This script re-implements it from the paper's definition:
+committed. UPDATE: the module was found and committed on jbhi-seq-only (31d36b2) and is
+carried here unchanged. The default variant "extractor" calls it directly; the
+re-implementation below is kept only to diagnose mismatches. Its behaviour:
 
   dim 0     distance from each residue's CA to the nearest transplanted ligand
             heavy atom, divided by 20 A and clipped to [0, 1]
@@ -62,14 +64,19 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT))
 
 CURATED = ("HEM", "FAD", "FMN", "NAD", "NAP", "PLP", "TPP", "COA", "SAM", "ATP",
            "MG", "ZN", "FE", "FE2", "MN", "CU", "CA", "MO", "NI", "CO")
 TYPE_INDEX = {c: i for i, c in enumerate(CURATED)}
 CUTOFF = 20.0
 CA_ATOM_INDEX = 1
+# "extractor" calls the committed original code (enzymeforge/data/cofactor_extractor.py):
+# CA from all_structures.pkl, every HETATM atom of the AlphaFill file (hydrogens
+# included) counts for distance, type block only for the 20 curated codes.
+# The others are re-implementations kept as diagnostics.
 # name -> (CA source, ligand scope, type block only within the cutoff)
-VARIANTS = {
+VARIANTS = {"extractor": ("pkl", "extractor", False)} | {
     f"{ca}_{scope}{'_typecut' if cut else ''}": (ca, scope, cut)
     for ca in ("cif", "pkl") for scope in ("all", "curated") for cut in (False, True)
 }
@@ -245,10 +252,42 @@ def protein_inputs(uid, a, fetched_log):
     return jp, cp
 
 
+def dropped_asyms(obj: dict, exclude_pdb: Optional[set[str]]) -> set[str]:
+    """label_asym_ids of transplants whose source pdb_id is excluded."""
+    out = set()
+    for h in obj.get("hits") or []:
+        if exclude_pdb and str(h.get("pdb_id", "")).lower() in exclude_pdb:
+            out |= {str(t["asym_id"]) for t in (h.get("transplants") or [])}
+    return out
+
+
+def _build_extractor(cp, struct, drop: set[str]):
+    from enzymeforge.data.cofactor_extractor import (
+        compute_residue_cofactor_features, parse_transplanted_ligands)
+    if struct is None or cp is None:
+        return None
+    coords = struct[0] if isinstance(struct, (tuple, list)) else struct
+    coords = coords.numpy() if hasattr(coords, "numpy") else np.asarray(coords)
+    ca = coords[:, CA_ATOM_INDEX, :]
+    text = _open_text(cp).read()
+    if drop:
+        # HETATM id element atom alt comp asym ...: field 6 is label_asym_id
+        def _asym(ln):
+            t = _TOKEN.findall(ln)
+            return t[6] if len(t) > 6 else None
+        text = "\n".join(ln for ln in text.splitlines()
+                         if not (ln.startswith("HETATM") and _asym(ln) in drop))
+    return compute_residue_cofactor_features(ca, parse_transplanted_ligands(text)).numpy()
+
+
 def build_one(uid, jp, cp, variant, struct, exclude_pdb=None):
     ca_src, scope, type_cut = VARIANTS[variant]
     obj = json.loads(_open_text(jp).read()) if jp else {"hits": None}
     keep, n_hits, n_drop = transplant_asyms(obj, exclude_pdb)
+    if scope == "extractor":
+        if exclude_pdb and jp is None:
+            return None, n_hits, n_drop     # cannot tell which ligands to drop
+        return _build_extractor(cp, struct, dropped_asyms(obj, exclude_pdb)), n_hits, n_drop
     atoms = parse_atom_site(cp) if (cp and (keep or ca_src == "cif")) else None
     if ca_src == "cif":
         if atoms is None:

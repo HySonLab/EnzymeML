@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import pytest
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -24,28 +23,31 @@ _atom_site.label_atom_id
 _atom_site.label_alt_id
 _atom_site.label_comp_id
 _atom_site.label_asym_id
+_atom_site.label_entity_id
 _atom_site.label_seq_id
+_atom_site.pdbx_PDB_ins_code
 _atom_site.Cartn_x
 _atom_site.Cartn_y
 _atom_site.Cartn_z
 """
 
 
-def _cif(path: Path, uid: str, L: int, ligands: list[tuple[str, str, list]]):
+def _cif(path: Path, uid: str, L: int, ligands: list[tuple[str, str, list]], quoted=False):
     """Residue i has CA at (i*3.8, 0, 0); ligands: (comp, asym, [xyz,...])."""
     lines = [HEADER.format(uid=uid)]
     n = 1
     for i in range(L):
         for atom in ("N", "CA"):
             x = i * 3.8 + (0.0 if atom == "CA" else -1.0)
-            lines.append(f"ATOM {n} {atom[0]} {atom} . ALA A {i + 1} {x:.3f} 0.000 0.000")
+            lines.append(f"ATOM {n} {atom[0]} {atom} . ALA A 1 {i + 1} ? {x:.3f} 0.000 0.000")
             n += 1
     for comp, asym, xyzs in ligands:
         for j, (x, y, z) in enumerate(xyzs):
             el = comp[:2] if len(comp) <= 2 else "C"
-            lines.append(f"HETATM {n} {el} 'X{j} Y' . {comp} {asym} . {x:.3f} {y:.3f} {z:.3f}")
+            name = f"'X{j} Y'" if quoted else f"X{j}"   # AlphaFill names have no spaces
+            lines.append(f"HETATM {n} {el} {name} . {comp} {asym} 2 . ? {x:.3f} {y:.3f} {z:.3f}")
             n += 1
-        lines.append(f"HETATM {n} H H1 . {comp} {asym} . 0.0 0.0 0.0")  # hydrogen: ignored
+        lines.append(f"HETATM {n} H H1 . {comp} {asym} 2 . ? 0.0 0.0 0.0")  # hydrogen
         n += 1
     lines.append("#")
     path.write_text("\n".join(lines) + "\n")
@@ -58,7 +60,7 @@ def _json(path: Path, hits: list[tuple[str, list[str]]]):
 
 
 def test_parse_quoted_tokens_and_ca_order(tmp_path):
-    _cif(tmp_path / "a.cif", "A", 4, [("ZN", "B", [(0.0, 5.0, 0.0)])])
+    _cif(tmp_path / "a.cif", "A", 4, [("ZN", "B", [(0.0, 5.0, 0.0)])], quoted=True)
     at = r.parse_atom_site(tmp_path / "a.cif")
     assert at["label_atom_id"].count("X0 Y") == 1          # quoted token kept whole
     ca = r.model_ca(at)
@@ -147,6 +149,7 @@ def test_verify_identifies_generating_variant(tmp_path):
     assert rc == 0 and out["_passes"]
     assert out["cif_curated"]["exact_frac"] == 1.0
     assert out["cif_all"]["exact_frac"] < 1.0
+    assert out["extractor"]["n"] == out["cif_all"]["n"]
 
 
 def test_build_refuses_without_passing_verify(tmp_path):
@@ -183,3 +186,23 @@ def test_build_removes_excluded_source(tmp_path):
         # ZN came only from the excluded entry 1AAA; XYZ is uncurated -> nothing typed
         assert new[u][:, 1 + r.TYPE_INDEX["ZN"]].sum() == 0
     assert any(ref[u][:, 1 + r.TYPE_INDEX["ZN"]].sum() > 0 for u in ref)
+
+
+def test_extractor_variant_matches_original_and_drops_excluded(tmp_path):
+    from enzymeforge.data.cofactor_extractor import (
+        compute_residue_cofactor_features, parse_transplanted_ligands)
+    _cif(tmp_path / "P1.cif", "P1", 5, [("ZN", "B", [(0.0, 3.0, 0.0)]),
+                                         ("HEM", "C", [(15.2, 2.0, 0.0)])])
+    _json(tmp_path / "P1.json", [("1ABC", ["B"]), ("2XYZ", ["C"])])
+    st = torch.zeros(5, 5, 3)
+    st[:, 1, 0] = torch.arange(5) * 3.8
+    ref = compute_residue_cofactor_features(
+        st[:, 1, :].numpy(), parse_transplanted_ligands((tmp_path / "P1.cif").read_text())).numpy()
+    got, _, _ = r.build_one("P1", tmp_path / "P1.json", tmp_path / "P1.cif", "extractor", (st, "AAAAA"))
+    assert np.array_equal(got, ref)
+    cut, _, nd = r.build_one("P1", tmp_path / "P1.json", tmp_path / "P1.cif", "extractor", st,
+                             exclude_pdb={"1abc"})
+    assert ref[:, 1:].sum() > 0                       # the original code parsed the file
+    assert nd == 1 and cut[:, 1 + r.TYPE_INDEX["ZN"]].sum() == 0 and cut[:, 1:].sum() > 0
+    none, _, _ = r.build_one("P1", None, tmp_path / "P1.cif", "extractor", st, exclude_pdb={"1abc"})
+    assert none is None   # excluding without the JSON is refused, never silently kept
