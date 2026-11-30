@@ -624,7 +624,7 @@ def supp_cluster_table() -> str:
         body += line(lab, a, b)
     return ("\\begin{table*}[t]\n\\centering\\footnotesize\n"
             "\\caption{\\textbf{Paired differences in percentage points, with 95\\% intervals that combine target-EC cluster resampling (10{,}000 resamples of the 222 test classes) with run-to-run training variance.} "
-            "Bold: interval excludes zero. CLEAN has one run, so rows against it carry no training-variance term. No multiplicity correction. Generated from "
+            "Bold: interval excludes zero. CLEAN has one run, so its own training variance is not represented. No multiplicity correction. Generated from "
             "\\texttt{reports/jbhi\\_revision/combined\\_interval\\_results.csv}.}\n\\label{tab:supp_cluster}\n"
             "\\begin{tabular}{lccc}\n\\toprule\nComparison & acc$_{\\text{L1}}$ & acc$_{\\text{L2}}$ & acc$_{\\text{L3}}$ \\\\\n\\midrule\n"
             + body + "\\bottomrule\n\\end{tabular}\n\\end{table*}\n")
@@ -2665,6 +2665,231 @@ def check_cofactor_power(discussion: str, verbose: bool) -> None:
         failures.append(f"power statement implausible: n2={n2}, n80={n80}")
 
 
+
+# --- Slim supplement (paper/supplementary.tex ALONE) ------------------------
+# main() concatenates technical_report.tex + supplementary.tex, and _section()
+# returns the FIRST match, so every section-scoped "supplementary.tex" guard
+# above actually reads the technical report. The 2026-11-29 audit found four
+# defects in the slim supplement that passed for that reason (an "exact-match"
+# label on an acc_L1 drop, a misdescribed CLEAN variance term, an AR-run count
+# of 22 against 24 scored runs, and a cited source file git does not track).
+# Everything below reads supplementary.tex only and re-derives each number
+# from a tracked artifact.
+
+SLIM = ROOT / "paper/supplementary.tex"
+MCSA_ENTRIES = ROOT / "data/processed/mechsplit/mcsa_entries.json"
+EPOCH_BUDGET = ROOT / "reports/epoch_budget/summary.json"
+GRAPHEC_DIFF = ROOT / "reports/graphec_baseline/graphec_standard_diffusion.json"
+GRAPHEC_LOG = ROOT / "reports/graphec_featuregen_mechsplit.log"
+# Paths under these prefixes are distributed by scripts/download_data.sh, not
+# committed, and the supplement says so where it cites them.
+SLIM_PATH_EXEMPT = ("data/enzymeforge/processed/",)
+
+
+def _thou(n: int) -> str:
+    """LaTeX thousands separator as the paper writes it: 28{,}335."""
+    return f"{n:,}".replace(",", "{,}")
+
+
+def _slim_fail(msg: str) -> None:
+    global checked
+    checked += 1
+    failures.append("supplementary.tex (slim): " + msg)
+
+
+def _slim_ok(cond: bool, msg: str, verbose: bool, ok_msg: str) -> None:
+    global checked
+    if not cond:
+        _slim_fail(msg)
+        return
+    checked += 1
+    if verbose:
+        print(f"  ok  slim {ok_msg}")
+
+
+def check_slim_supplement(verbose: bool) -> None:
+    """Every number and canary in the 3-page supplement, from that file alone."""
+    import subprocess
+    from collections import Counter
+
+    slim = SLIM.read_text()
+    W = "supplementary.tex (slim)"
+    sec = lambda lab: _section(slim, lab)
+
+    # ---- S1 MechSplit construction ------------------------------------
+    s1 = sec("sec:supp_mechsplit")
+    ents = json.loads(MCSA_ENTRIES.read_text())
+    ecs = Counter(e["ec_number"] for e in ents)
+    multi = {k: v for k, v in ecs.items() if v > 1}
+    sole = sum(1 for v in ecs.values() if v == 1)
+    hom = json.loads(HOMOLOGY.read_text())["regimes"]
+    ms = hom["full_length"]["splits"]["mechsplit"]
+    st_ = hom["full_length"]["splits"]["standard"]
+    ntr = json.loads((ROOT / "reports/ablation_sweep_mechsplit/baseline_no_forgeas/"
+                      "metrics.json").read_text())["num_train_records"]
+    for want, what in ((_thou(len(ents)), "M-CSA entries"),
+                       (str(len(ecs)), "EC classes of M-CSA entries"),
+                       (str(len(multi)), "ECs with more than one entry"),
+                       (str(sum(multi.values())), "entries in multi-entry ECs"),
+                       (str(sole), "sole-entry entries"),
+                       (f"{100 * sole / len(ents):.1f}", "sole-entry share"),
+                       (_thou(ms["n_train"] + ms["n_test"]), "expanded proteins"),
+                       (_thou(ms["n_train"]), "MechSplit training proteins"),
+                       (_thou(ms["n_test"]), "MechSplit test proteins"),
+                       (_thou(ntr), "post-filter training records")):
+        _require(W + " S1", s1, want, what, verbose)
+
+    # ---- S4 training convergence ----------------------------------------
+    s4 = sec("sec:supp_convergence")
+    eb = json.loads(EPOCH_BUDGET.read_text())["runs"]
+    ar_cfg, nonar = 0, Counter()
+    for split in eb.values():
+        for row, d in split.items():
+            for s, r in d["seeds"].items():
+                if not r or r.get("config_epochs") is None:
+                    continue
+                if d["has_ar_head"]:
+                    ar_cfg += 1
+                else:
+                    nonar[(r["config_epochs"], r["config_patience"])] += 1
+    ar_scored = sum(1 for sp in ("standard", "mechsplit")
+                    for p in (GT / sp).glob("*_seed4?.json")
+                    if p.name.startswith(("ar_", "gated_ar_")))
+    _require(W + " S4", s4, str(ar_cfg), "AR runs with a preserved config", verbose)
+    if ar_scored != ar_cfg:
+        # The section must state the scored total too, not imply ar_cfg is all.
+        # Anchored: a bare "24" already occurs in "35, 24 and 22".
+        _slim_ok(f"{ar_scored} in total" in s4,
+                 f"does not state that {ar_scored} AR runs are scored in total",
+                 verbose, f"S4 {ar_scored} AR runs in total")
+        _slim_ok(f"All {ar_cfg} AR runs train" not in s4,
+                 f"says 'All {ar_cfg} AR runs' but {ar_scored} AR runs are scored",
+                 verbose, "AR run count qualified")
+    _require(W + " S4", s4, str(sum(nonar.values())), "non-AR runs", verbose)
+    words = {1: "one", 6: "six", 11: "11"}
+    for (ep, _pat), n in nonar.items():
+        _require(W + " S4", s4, str(ep), f"non-AR ceiling {ep}", verbose)
+        _slim_ok(re.search(rf"\b{words.get(n, n)}\b", s4) is not None,
+                 f"non-AR count {n} at {ep} epochs not stated", verbose,
+                 f"S4 {n} non-AR runs at {ep}")
+    msr = eb["mechsplit"]
+    for row in ("ar_baseline", "baseline_no_forgeas"):
+        for s in SEEDS:
+            _require(W + " S4", s4, str(msr[row]["seeds"][str(s)]["last_epoch"]),
+                     f"{row} seed {s} last epoch", verbose)
+    bc = _bm_load("concat")
+    if bc is None:
+        skipped.append("slim S4: budget-matched concat rerun files absent")
+    else:
+        for s, r in zip(SEEDS, bc):
+            _require(W + " S4", s4, str(r["last"]), f"concat rerun seed {s} stop", verbose)
+            _require(W + " S4", s4, f"{r['acc']:.3f}", f"concat rerun seed {s} acc_L1", verbose)
+        for s in SEEDS:
+            v = json.loads((GT / "mechsplit" / f"baseline_no_forgeas_seed{s}.json")
+                           .read_text())["acc_L1"]
+            _require(W + " S4", s4, f"{v:.3f}", f"original concat seed {s} acc_L1", verbose)
+
+    # ---- S5 homology table and prose -----------------------------------
+    s5 = sec("sec:supp_seqid")
+    tab = _flat(tabular(slim, "tab:supp_homology"))
+    for rkey in ("full_length", "local"):
+        for split in ("standard", "mechsplit"):
+            d = hom[rkey]["splits"][split]
+            for key in ("frac_test_with_hit", "frac_test_identity_ge_30",
+                        "frac_test_identity_ge_50"):
+                _require(W + " Table S1", tab, f"{100 * d[key]:.1f}",
+                         f"{rkey}/{split}/{key}", verbose)
+            _require(W + " Table S1", tab, f"{100 * d['median_identity_of_hits']:.1f}",
+                     f"{rkey}/{split}/median identity", verbose)
+    for want, what in ((hom.get("mmseqs_version", ""), "MMseqs2 release"),
+                       (str(hom.get("sensitivity", "")), "MMseqs2 sensitivity"),
+                       (_thou(st_["n_train"]), "standard training size")):
+        _require(W + " S5", s5, want, what, verbose)
+    cs = json.loads(CLEAN_STD.read_text())["acc_L1"]
+    cm = json.loads(CLEAN_MS.read_text())["acc_L1"]
+    drop = f"{100 * (cs - cm):.1f}"
+    _require(W + " S5", s5, drop, "CLEAN acc_L1 drop standard->MechSplit", verbose)
+    i = s5.find(drop)
+    near = s5[max(0, i - 40): i + 80] if i >= 0 else ""
+    _slim_ok("exact-match" not in near and "exact match" not in near,
+             f"the {drop} pp drop is CLEAN's acc_L1 drop, but it is labelled exact-match",
+             verbose, f"S5 {drop} pp labelled as acc_L1")
+
+    # ---- S6 provenance --------------------------------------------------
+    s6 = sec("sec:supp_provenance")
+    res = json.loads(SUBSETS.read_text())["results"]
+    N_, P_ = "NEW-392 (AlphaFold + cofactors)", "Price-149 (ESMFold + zero cofactors)"
+    g = lambda r, sub, m: res[r][sub][m]["mean"] if isinstance(res[r][sub][m], dict) \
+        else res[r][sub][m]
+    cd = g("CLEAN", N_, "accuracy") - g("CLEAN", P_, "accuracy")
+    ratios = [(g(r, N_, "accuracy") - g(r, P_, "accuracy")) / cd
+              for r in res if r != "CLEAN"]
+    full = "EF + G + AR + FA"
+    for want, what in (
+            (f"{100 * cd:.1f}", "CLEAN subset drop"),
+            (f"{min(ratios):.2f}", "smallest EF/CLEAN drop ratio"),
+            (f"{max(ratios):.2f}", "largest EF/CLEAN drop ratio"),
+            (f"{abs(100 * (g(full, P_, 'accuracy') - g('CLEAN', P_, 'accuracy'))):.1f}",
+             "full model Price-149 accuracy gap"),
+            (f"{abs(100 * (g(full, P_, 'macro_f1') - g('CLEAN', P_, 'macro_f1'))):.1f}",
+             "full model Price-149 macro-F1 gap")):
+        _require(W + " S6", s6, want, what, verbose)
+    lead = all(g(full, N_, m) > g("CLEAN", N_, m)
+               for m in ("accuracy", "macro_f1", "acc_L1", "f1_L1"))
+    _slim_ok(lead or "all four metrics" not in s6,
+             "claims the full model leads CLEAN on all four NEW-392 metrics; it does not",
+             verbose, "S6 NEW-392 lead on all four metrics")
+
+    # ---- S7 variance wording (counts/table are in check_combined_statements)
+    s7 = sec("sec:supp_significance") + " " + _flat(
+        slim[slim.find("\\begin{table*}"):])
+    _slim_ok(re.search(r"carr(y|ies) no training-variance term", s7) is None,
+             "says comparisons with CLEAN carry no training-variance term; the "
+             "EnzymeForge arm's seed variance is included, only CLEAN's is absent",
+             verbose, "S7 CLEAN variance wording")
+
+    # ---- S8 GraphEC -------------------------------------------------------
+    s8 = sec("sec:supp_graphec")
+    gacc = json.loads(GRAPHEC_DIFF.read_text())["by_lambda"]["1"]["accuracy"]
+    m_ = re.search(r"Feature coverage: (\d+)/(\d+) \(([\d.]+)%\)", GRAPHEC_LOG.read_text())
+    _require(W + " S8", s8, f"{gacc:.3f}", "GraphEC accuracy at lambda=1", verbose)
+    ncls = json.loads((ROOT / "reports/ablation_sweep_mechsplit/baseline_no_forgeas/"
+                       "metrics.json").read_text())["num_ec_classes"]
+    _require(W + " S8", s8, _thou(ncls), "CLEAN label space", verbose)
+    if m_:
+        for want, what in ((m_.group(1), "GraphEC feature coverage n"),
+                           (_thou(int(m_.group(2))), "GraphEC feature coverage N"),
+                           (m_.group(3), "GraphEC feature coverage %")):
+            _require(W + " S8", s8, want, what, verbose)
+    else:
+        _slim_fail("GraphEC feature-coverage line not found in the log")
+
+    # ---- Every supplement table is cited --------------------------------
+    cite_src = slim + "".join(p.read_text() for p in (ROOT / "paper/sections").glob("*.tex")) \
+        + (ROOT / "paper/main.tex").read_text()
+    for lab in re.findall(r"\\label\{(tab:[^}]+)\}", slim):
+        _slim_ok(re.search(r"\\ref\{" + re.escape(lab) + r"\}", cite_src) is not None,
+                 f"Table {lab} is never cited (IEEE requires every table to be cited)",
+                 verbose, f"{lab} cited")
+
+    # ---- Every \path{} in the supplement is tracked (any directory) ------
+    paths = sorted({p.replace("\\_", "_") for p in re.findall(r"\\path\{([^}]+)\}", slim)})
+    paths = [p for p in paths if not p.startswith(SLIM_PATH_EXEMPT)]
+    try:
+        out = subprocess.run(["git", "ls-files", "--", *paths], cwd=ROOT,
+                             capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        skipped.append(f"slim cited-path check: git unavailable ({exc})")
+        return
+    if out.returncode != 0:
+        skipped.append("slim cited-path check: not a git work tree")
+        return
+    tracked = out.stdout.split()
+    for p in paths:
+        hit = any(t == p or t.startswith(p.rstrip("/") + "/") for t in tracked)
+        _slim_ok(hit, f"cites {p}, which git does not track", verbose, f"path {p} tracked")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--verbose", action="store_true")
@@ -2721,6 +2946,7 @@ def main() -> int:
     check_cofactor_power((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
     check_alphafill_leakage((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
     check_combined_statements(args.verbose)
+    check_slim_supplement(args.verbose)
     check_cofactor_testtime((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
     check_homology_matched((ROOT / "paper/sections/discussion.tex").read_text(),
                            (ROOT / "paper/technical_report.tex").read_text(), args.verbose)
