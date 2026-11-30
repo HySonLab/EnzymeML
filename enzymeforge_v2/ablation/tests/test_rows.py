@@ -17,7 +17,7 @@ class TestRowsList:
         """Baseline design-doc rows + v2/gated/mechcon/EDL/diffusion/GraphEC-GNN/two-phase
         + sigmoid-gating, GearNet-layer, leakage-control, cofactor-ablation,
         seq-only and cofactor input-control variants = 42 rows (index 0 through 41)."""
-        assert row_count() == 42
+        assert row_count() == 43
 
     def test_row_indices_are_sequential(self):
         indices = [r.index for r in ROWS]

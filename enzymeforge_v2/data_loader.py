@@ -33,6 +33,8 @@ from typing import Any, Iterable, Optional
 import torch
 from torch.utils.data import Dataset
 
+from enzymeforge_v2.packed_store import load_tensor, tensor_exists
+
 logger = logging.getLogger(__name__)
 
 
@@ -114,7 +116,7 @@ class V2Record:
             return self.embedding
         if self.embedding_path is None:
             raise ValueError(f"V2Record {self.uniprot_id}: no embedding or embedding_path")
-        emb = torch.load(self.embedding_path, map_location="cpu", weights_only=True)
+        emb = load_tensor(self.embedding_path)
         L = self.length
         if emb.shape[0] != L and self.sequence and self.pdb_seq:
             from enzymeforge.utils.features_extractors import align_embedding_to_structure
@@ -221,7 +223,7 @@ class EnzymeForgeV2Dataset(Dataset):
         if missing_policy == "skip":
             self.records = [
                 r for r in records
-                if (self.cache_dir / f"{r.uniprot_id}.pt").exists()
+                if tensor_exists(self.cache_dir / f"{r.uniprot_id}.pt")
             ]
             logger.info(
                 "EnzymeForgeV2Dataset: %d/%d records have cached features "
@@ -236,7 +238,7 @@ class EnzymeForgeV2Dataset(Dataset):
         if n_total > 0:
             n_cached = sum(
                 1 for r in self.records
-                if (self.cache_dir / f"{r.uniprot_id}.pt").exists()
+                if tensor_exists(self.cache_dir / f"{r.uniprot_id}.pt")
             )
             n_zero = n_total - n_cached
             pct = 100.0 * n_cached / n_total
@@ -279,7 +281,7 @@ class EnzymeForgeV2Dataset(Dataset):
         cache_path = self.cache_dir / f"{record.uniprot_id}.pt"
         target_length = record.length
 
-        if not cache_path.exists():
+        if not tensor_exists(cache_path):
             if self.missing_policy == "zero":
                 return torch.zeros(target_length, self.active_site_dim, dtype=torch.float32)
             # "skip" is handled at construction time, so this path should not
@@ -288,7 +290,7 @@ class EnzymeForgeV2Dataset(Dataset):
                 f"Active-site cache missing for {record.uniprot_id}: {cache_path}"
             )
 
-        tensor = torch.load(cache_path, map_location="cpu", weights_only=True)
+        tensor = load_tensor(cache_path)
         if tensor.dim() != 2:
             raise ValueError(
                 f"Active-site cache for {record.uniprot_id} has shape "
@@ -473,7 +475,7 @@ def build_records_from_pickles(
             logger.warning("build_records_from_pickles: skipping %s (missing input)", uid)
             continue
         emb_path = embeddings_dir / f"{uid}.pt"
-        if not emb_path.exists():
+        if not tensor_exists(emb_path):
             logger.warning("build_records_from_pickles: skipping %s (no embedding)", uid)
             continue
 
