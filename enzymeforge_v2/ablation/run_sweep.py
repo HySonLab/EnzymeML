@@ -589,6 +589,7 @@ def run_single_row(
             )
 
         for epoch in range(start_epoch, row_epochs):
+            _t_epoch = time.time()
             epoch_hist = trainer.train_epoch(
                 train_loader, total_steps=total_steps,
             )
@@ -608,9 +609,15 @@ def run_single_row(
                     "epoch": epoch + 1,
                     "mean_loss": avg,
                     "lr": epoch_hist[-1].lr,
+                    # elapsed seconds, so per-epoch cost survives a lost log
+                    "train_s": round(time.time() - _t_epoch, 1),
                 }
 
                 # Early stopping on val macro F1 if val set exists, else train loss
+                logger.warning(
+                    "row %s: epoch %d/%d trained in %.0f s, mean loss=%.4f",
+                    row.name, epoch + 1, row_epochs, epoch_summary["train_s"], avg,
+                )
                 if val_loader is not None:
                     val_metrics = evaluate_on_loader(
                         trainer.model,
@@ -624,6 +631,7 @@ def run_single_row(
                         "row %s: epoch %d val macro_f1=%.4f acc=%.4f",
                         row.name, epoch + 1, val_metrics.macro_f1, val_metrics.accuracy,
                     )
+                    epoch_summary["epoch_wall_s"] = round(time.time() - _t_epoch, 1)
                     epoch_summary["val_macro_f1"] = val_metrics.macro_f1
                     epoch_summary["val_accuracy"] = val_metrics.accuracy
                     if val_metrics.acc_L1 is not None:
