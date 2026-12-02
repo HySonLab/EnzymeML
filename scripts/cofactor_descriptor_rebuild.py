@@ -137,7 +137,7 @@ def model_ca(atoms: dict[str, list]) -> np.ndarray:
                                        atoms["label_seq_id"], atoms.get("label_alt_id", []) or
                                        ["."] * len(atoms["group_PDB"]),
                                        atoms["Cartn_x"], atoms["Cartn_y"], atoms["Cartn_z"]):
-        if g == "ATOM" and a == "CA" and sid not in seen:
+        if g == "ATOM" and a == "CA" and sid.lstrip("-").isdigit() and sid not in seen:
             seen.add(sid)
             out.append((int(sid), float(x), float(y), float(z)))
     out.sort()
@@ -340,7 +340,12 @@ def cmd_verify(a) -> int:
     for i, uid in enumerate(sample):
         jp, cp = protein_inputs(uid, a, fetched)
         for v in VARIANTS:
-            got, _, _ = build_one(uid, jp, cp, v, structs[uid])
+            try:
+                got, _, _ = build_one(uid, jp, cp, v, structs[uid])
+            except Exception as e:  # noqa: BLE001  one bad file must not end the run
+                res[v]["error"] += 1
+                worst[v].append((uid, {"error": f"{type(e).__name__}: {e}"[:200]}))
+                continue
             if got is None:
                 res[v]["no_input"] += 1
                 continue
@@ -354,9 +359,10 @@ def cmd_verify(a) -> int:
             print(f"{i + 1}/{len(sample)}", flush=True)
     summary = {}
     for v in VARIANTS:
-        n = max(res[v]["n"], 1)
+        n = max(res[v]["n"] + res[v]["error"] + res[v]["no_input"], 1)
         summary[v] = {"n": res[v]["n"], "no_input": res[v]["no_input"],
                       "exact_frac": res[v]["ok"] / n, "shape_ok_frac": res[v]["shape_ok"] / n,
+                      "errors": res[v]["error"],
                       "examples_failing": worst[v][:5]}
     top = max(summary[v]["exact_frac"] for v in VARIANTS)
     tied = [v for v in VARIANTS if summary[v]["exact_frac"] == top]
@@ -371,7 +377,7 @@ def cmd_verify(a) -> int:
     for v in VARIANTS:
         s = summary[v]
         print(f"{v:12s} n={s['n']:4d} reproduces={s['exact_frac']:.3f} "
-              f"shape_ok={s['shape_ok_frac']:.3f} no_input={s['no_input']}")
+              f"shape_ok={s['shape_ok_frac']:.3f} no_input={s['no_input']} errors={s['errors']}")
     print(f"best={tied} gate={a.gate} passes={summary['_passes']} report={a.report}")
     return 0 if summary["_passes"] else 1
 
@@ -415,7 +421,11 @@ def cmd_build(a) -> int:
     n_fallback = 0
     for i, uid in enumerate(ids):
         jp, cp = protein_inputs(uid, a, fetched)
-        got, n_hits, n_drop = build_one(uid, jp, cp, a.variant, structs.get(uid), exclude_pdb)
+        try:
+            got, n_hits, n_drop = build_one(uid, jp, cp, a.variant, structs.get(uid), exclude_pdb)
+        except Exception as e:  # noqa: BLE001  counted below as a zero-filled protein
+            print(f"error {uid}: {type(e).__name__}: {e}"[:200], flush=True)
+            got, n_hits, n_drop = None, 0, 0
         if got is None or got.shape != np.asarray(ref[uid]).shape:
             # No AlphaFill input reachable: the protein keeps no descriptor at all
             # (zeros), never the leaky original. Counted and reported.

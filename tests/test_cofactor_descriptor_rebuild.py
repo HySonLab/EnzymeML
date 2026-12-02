@@ -206,3 +206,23 @@ def test_extractor_variant_matches_original_and_drops_excluded(tmp_path):
     assert nd == 1 and cut[:, 1 + r.TYPE_INDEX["ZN"]].sum() == 0 and cut[:, 1:].sum() > 0
     none, _, _ = r.build_one("P1", None, tmp_path / "P1.cif", "extractor", st, exclude_pdb={"1abc"})
     assert none is None   # excluding without the JSON is refused, never silently kept
+
+
+def test_model_ca_skips_nonnumeric_seq_id(tmp_path):
+    _cif(tmp_path / "a.cif", "A", 3, [])
+    lines = (tmp_path / "a.cif").read_text().splitlines()
+    k = max(i for i, l in enumerate(lines) if l.startswith("ATOM"))
+    lines.insert(k + 1, "ATOM 99 C CA . UNK A 1 . ? 9.0 9.0 9.0")
+    (tmp_path / "a.cif").write_text("\n".join(lines) + "\n")
+    assert r.model_ca(r.parse_atom_site(tmp_path / "a.cif")).shape == (3, 3)
+
+
+def test_verify_survives_a_broken_file(tmp_path):
+    args = _workspace(tmp_path, "cif_curated")
+    bad = sorted((tmp_path / "cif").glob("*.cif"))[1]
+    bad.write_text("data_x\n# no atom_site loop\n")
+    rep = tmp_path / "rep.json"
+    r.main(["verify", *args, "--n", "30", "--report", str(rep)])
+    out = json.loads(rep.read_text())
+    assert out["cif_curated"]["errors"] >= 1
+    assert out["cif_curated"]["exact_frac"] < 1.0      # errors count against the gate
