@@ -347,8 +347,10 @@ def cmd_verify(a) -> int:
                 worst[v].append((uid, {"error": f"{type(e).__name__}: {e}"[:200]}))
                 continue
             if got is None:
+                # No AlphaFill file: the original extractor returns all zeros
+                # (fetch failure / 404), and build zero-fills, so score that.
                 res[v]["no_input"] += 1
-                continue
+                got = np.zeros(np.asarray(ref[uid]).shape, dtype=np.float32)
             c = compare(ref[uid], got, a.tol)
             res[v]["n"] += 1
             res[v]["ok"] += c["ok"]
@@ -359,10 +361,11 @@ def cmd_verify(a) -> int:
             print(f"{i + 1}/{len(sample)}", flush=True)
     summary = {}
     for v in VARIANTS:
-        n = max(res[v]["n"] + res[v]["error"] + res[v]["no_input"], 1)
+        n = max(res[v]["n"] + res[v]["error"], 1)
         summary[v] = {"n": res[v]["n"], "no_input": res[v]["no_input"],
                       "exact_frac": res[v]["ok"] / n, "shape_ok_frac": res[v]["shape_ok"] / n,
                       "errors": res[v]["error"],
+                      "passes": res[v]["ok"] / n >= a.gate,
                       "examples_failing": worst[v][:5]}
     top = max(summary[v]["exact_frac"] for v in VARIANTS)
     tied = [v for v in VARIANTS if summary[v]["exact_frac"] == top]
@@ -371,6 +374,7 @@ def cmd_verify(a) -> int:
     summary["_tied_best"] = tied   # indistinguishable on this sample
     summary["_gate"] = a.gate
     summary["_passes"] = summary[best]["exact_frac"] >= a.gate
+    summary["_passing"] = [v for v in VARIANTS if summary[v]["passes"]]
     summary["_fetched"] = dict(fetched)
     Path(a.report).parent.mkdir(parents=True, exist_ok=True)
     Path(a.report).write_text(json.dumps(summary, indent=1, default=str))
@@ -378,7 +382,7 @@ def cmd_verify(a) -> int:
         s = summary[v]
         print(f"{v:12s} n={s['n']:4d} reproduces={s['exact_frac']:.3f} "
               f"shape_ok={s['shape_ok_frac']:.3f} no_input={s['no_input']} errors={s['errors']}")
-    print(f"best={tied} gate={a.gate} passes={summary['_passes']} report={a.report}")
+    print(f"best={tied} passing={summary['_passing']} gate={a.gate} report={a.report}")
     return 0 if summary["_passes"] else 1
 
 
@@ -403,10 +407,10 @@ def cmd_test_ecs(a) -> int:
 def cmd_build(a) -> int:
     from jbhi_leakage_alphafill import read_sifts
     verify_report = json.loads(Path(a.verify_report).read_text())
-    ok_variants = verify_report.get("_tied_best") or [verify_report.get("_best")]
-    if not verify_report.get("_passes") or a.variant not in ok_variants:
-        print(f"refusing: verify report {a.verify_report} does not pass with variant "
-              f"{a.variant} (best={verify_report.get('_best')}, passes={verify_report.get('_passes')})")
+    # Protocol: the chosen variant must itself clear the gate (not merely be top).
+    if not (verify_report.get(a.variant) or {}).get("passes"):
+        print(f"refusing: variant {a.variant} does not pass the gate in {a.verify_report} "
+              f"(passing={verify_report.get('_passing')})")
         return 3
     excl_ecs = {tuple(ln.strip().split(".")) for ln in Path(a.exclude_ec_file).read_text().splitlines()
                 if ln.strip()}

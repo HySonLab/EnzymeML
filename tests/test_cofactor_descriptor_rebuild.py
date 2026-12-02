@@ -155,7 +155,8 @@ def test_verify_identifies_generating_variant(tmp_path):
 def test_build_refuses_without_passing_verify(tmp_path):
     args = _workspace(tmp_path, "cif_curated")
     rep = tmp_path / "rep.json"
-    rep.write_text(json.dumps({"_passes": False, "_best": "cif_curated"}))
+    rep.write_text(json.dumps({"_passes": True, "_best": "cif_curated",
+                               "cif_curated": {"passes": False}}))
     sifts = tmp_path / "sifts.tsv"
     sifts.write_text("PDB\tCHAIN\tACCESSION\tEC_NUMBER\n1aaa\tA\tX\t1.1.1.1\n")
     (tmp_path / "ex.txt").write_text("1.1.1.1\n")
@@ -226,3 +227,18 @@ def test_verify_survives_a_broken_file(tmp_path):
     out = json.loads(rep.read_text())
     assert out["cif_curated"]["errors"] >= 1
     assert out["cif_curated"]["exact_frac"] < 1.0      # errors count against the gate
+
+
+def test_missing_file_scored_as_zeros_and_gate_is_per_variant(tmp_path):
+    args = _workspace(tmp_path, "cif_curated")
+    zero_ids = [f"Q{k:04d}" for k in range(30) if k % 5 == 0]      # no ligands -> zero ref
+    for u in zero_ids:
+        (tmp_path / "cif" / f"{u}.cif").unlink()                     # like an AlphaFill 404
+    rep = tmp_path / "rep.json"
+    r.main(["verify", *args, "--n", "30", "--report", str(rep)])
+    out = json.loads(rep.read_text())
+    assert 0 < out["extractor"]["no_input"] <= len(zero_ids)   # sample holds n//10 zero refs
+    # every sampled protein is scored, including those without a file
+    assert out["extractor"]["n"] == out["pkl_all"]["n"]
+    assert out["cif_curated"]["exact_frac"] == 1.0 and out["cif_curated"]["passes"]
+    assert "cif_curated" in out["_passing"] and "pkl_curated" in out["_passing"]
