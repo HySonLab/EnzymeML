@@ -148,4 +148,37 @@ runs.
 
 ## Deviations
 
-(none yet)
+**2026-12-02 — `cofactor_descriptor_rebuild.py` crash fix (ab9c089).**
+The `verify` step aborted on both cached and freshly fetched files: the
+diagnostic re-implementations assumed a numeric residue number, and at
+least one cached CIF carries `.` in that field. The fix skips atoms
+without a residue number and records a per-protein failure as an error
+in the report rather than ending the run. Tooling only; no arm had been
+run from the rebuilt descriptor, and the original extractor (variant
+`extractor`) was unaffected.
+
+**2026-12-02 — missing-AlphaFill scoring corrected (8c810be).**
+`verify` scored proteins with no AlphaFill entry as mismatches rather
+than as all-zero descriptors, which is what the original build produced
+for them. Corrected so such proteins score as reproduced, and the gate
+accepts any variant above 95%. Applied before the noleak build and
+before any row-42 run. Under the corrected scoring `extractor` passed
+at 0.998 (499/500, including 18 no-entry proteins).
+
+Both fixes were carried in a separate unpacked copy outside the
+repository; the checkout used by all 50 training runs stayed at 095023f
+throughout, as the design section requires.
+
+**2026-12-09 — expected paired-SD reduction did not occur.**
+The power section anticipated that shared seeding would lower the paired
+SD below the earlier unseeded 2.82 pp. The observed paired SD for the
+primary contrast was 3.71 pp, close to the earlier sigma_run (3.70 pp).
+The design therefore detected 3.70 pp at 80% power rather than the
+2.81 pp projected. No analysis was changed; recorded because it bears on
+how the primary null is read.
+
+**2026-12-09 — exploratory rows in the supplementary table.**
+The supplementary table reports all seven L1 contrasts at acc_L2 and
+acc_L3. Family 2 pre-specifies only on-zero at those levels, so the
+other twelve rows are exploratory and carry no Holm adjustment; they
+are labelled as such and none is nominally significant.
