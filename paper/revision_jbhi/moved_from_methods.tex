@@ -9,12 +9,13 @@
 Cofactor identities were obtained from AlphaFill~\cite{hekkelman2023alphafill},
 which enriches AlphaFold models by copying ligand coordinates from
 sequence-matched experimental structures. For each enzyme we extracted the set
-of transplanted cofactor-like ligands, keeping those matching a curated list of
-20 cofactor and metal-ion types (organic cofactors HEM, FAD, FMN, NAD, NADP,
-PLP, TPP, CoA, SAM and ATP, and the metal ions Mg, Zn, Fe, Fe$^{2+}$, Mn, Cu,
-Ca, Mo, Ni and Co). Cofactor context enters the model as a \emph{per-residue}
+of transplanted ligands. All of them contribute to the distance channel; a
+curated list of 20 cofactor and metal-ion types (organic cofactors HEM, FAD,
+FMN, NAD, NADP, PLP, TPP, CoA, SAM and ATP, and the metal ions Mg, Zn, Fe,
+Fe$^{2+}$, Mn, Cu, Ca, Mo, Ni and Co) governs the type block only. Cofactor context enters the model as a \emph{per-residue}
 21-dimensional descriptor: dimension~0 holds the distance from that residue's
-C$\alpha$ to the nearest transplanted ligand heteroatom, normalised by a
+C$\alpha$ to the nearest atom of any transplanted ligand (every
+\texttt{HETATM} record, hydrogens included), normalised by a
 20~\AA{} cutoff and clipped to $[0,1]$, and dimensions 1--20 one-hot encode the
 type of that nearest ligand. A residue whose nearest ligand is outside the
 curated set keeps its distance value with a zero type block. Multiple
