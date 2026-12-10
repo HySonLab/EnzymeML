@@ -1,0 +1,10 @@
+family,contrast,level,n_pairs,seeds,delta_pp,paired_sd_pp,ci_lo_pp,ci_hi_pp,t,p,n_positive,p_holm
+primary,on-zero,acc_L1,10,42 43 44 45 46 47 48 49 50 51,2.2825,3.7141,-0.3745,4.9394,1.9433,0.0839,7,0.0839
+secondary_contrast,on-shuffle,acc_L1,0,,nan,nan,nan,nan,nan,nan,0,nan
+secondary_contrast,on-off,acc_L1,0,,nan,nan,nan,nan,nan,nan,0,nan
+secondary_contrast,zero-off,acc_L1,0,,nan,nan,nan,nan,nan,nan,0,nan
+secondary_contrast,shuffle-zero,acc_L1,0,,nan,nan,nan,nan,nan,nan,0,nan
+secondary_contrast,noleak-zero,acc_L1,0,,nan,nan,nan,nan,nan,nan,0,nan
+secondary_contrast,on-noleak,acc_L1,0,,nan,nan,nan,nan,nan,nan,0,nan
+secondary_level,on-zero,acc_L2,10,42 43 44 45 46 47 48 49 50 51,0.2393,2.5176,-1.5617,2.0404,0.3006,0.7705,5,1.0
+secondary_level,on-zero,acc_L3,10,42 43 44 45 46 47 48 49 50 51,-0.0048,1.5655,-1.1246,1.1151,-0.0096,0.9925,7,1.0
