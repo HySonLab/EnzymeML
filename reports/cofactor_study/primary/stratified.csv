@@ -1,0 +1,7 @@
+contrast,level,stratum,n_proteins,n_pairs,delta_pp,paired_sd_pp
+on-zero,acc_L1,cofactor_bearing,5829,10,2.3589,3.9255
+on-zero,acc_L1,cofactor_absent,480,10,1.3542,2.0489
+on-zero,acc_L2,cofactor_bearing,5829,10,0.3568,2.5409
+on-zero,acc_L2,cofactor_absent,480,10,-1.1875,2.9365
+on-zero,acc_L3,cofactor_bearing,5829,10,0.0944,1.6731
+on-zero,acc_L3,cofactor_absent,480,10,-1.2083,3.3475

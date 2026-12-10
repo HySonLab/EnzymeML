@@ -1,0 +1,28 @@
+{
+  "row_name": "ar_scalar_forgeas_cofnoleak",
+  "row_index": 42,
+  "num_train_records": 23331,
+  "num_ec_classes": 5106,
+  "cofactors_pkl": "/home/hanlehngoc080601@gmail.com/Documents/ai-researcher/EnzymeML/data/enzymeforge/processed/all_cofactors_noleak_mechsplit.pkl",
+  "cofactor_input_mode": "normal",
+  "eval": {
+    "mechsplit": {
+      "num_samples": 6309,
+      "accuracy": 0.003011570777744055,
+      "macro_f1": 0.003781761153517136,
+      "f1_max": 0.013005412980779871,
+      "top_1": 0.003011570777744055,
+      "top_3": 0.011887779459357262,
+      "top_5": 0.014740846119821072,
+      "macro_f1_lenient": 0.010987549297380867,
+      "auroc": 0.5840315003732615,
+      "acc_L1": 0.5130765438079834,
+      "acc_L2": 0.2341099977493286,
+      "acc_L3": 0.11824377626180649,
+      "acc_L4": 0.003011570777744055,
+      "f1_L1": 0.4264887678992372,
+      "f1_L2": 0.09199415704781745,
+      "f1_L3": 0.04007177878833541
+    }
+  }
+}

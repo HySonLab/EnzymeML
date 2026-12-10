@@ -1,0 +1,39 @@
+{
+  "finished_at": "2026-12-02T06:00:42.889921+00:00",
+  "packed_stores": [
+    "data/generated/esm2_650m_pt=data/packed/esm2_650m_mechsplit",
+    "data/generated/forgeas_features=data/packed/forgeas_scalar2_mechsplit"
+  ],
+  "project_root": "/home/hanlehngoc080601@gmail.com/Documents/ai-researcher/EnzymeML",
+  "output_dir": "/home/hanlehngoc080601@gmail.com/Documents/ai-researcher/EnzymeML/reports/cofactor_study/runs/ar_scalar_forgeas_cofzero_seed43",
+  "num_rows": 1,
+  "rows": [
+    {
+      "name": "ar_scalar_forgeas_cofzero",
+      "index": 40,
+      "description": "Row 22 with every cofactor matrix set to zero at train and test time (branch kept).",
+      "status": "ok",
+      "duration_sec": 3864.494589805603,
+      "eval": {
+        "mechsplit": {
+          "num_samples": 6309,
+          "accuracy": 0.002694563241675496,
+          "macro_f1": 0.0021664220569971603,
+          "f1_max": 0.01229866241683831,
+          "top_1": 0.002694563241675496,
+          "top_3": 0.011887779459357262,
+          "top_5": 0.012204786762595177,
+          "macro_f1_lenient": 0.006226023749388234,
+          "auroc": 0.5924250454272211,
+          "acc_L1": 0.4238389730453491,
+          "acc_L2": 0.23965762555599213,
+          "acc_L3": 0.1271199882030487,
+          "acc_L4": 0.002694563241675496,
+          "f1_L1": 0.4138659460966109,
+          "f1_L2": 0.10000902403900418,
+          "f1_L3": 0.04120978296872861
+        }
+      }
+    }
+  ]
+}

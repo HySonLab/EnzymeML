@@ -1,0 +1,39 @@
+{
+  "finished_at": "2026-12-08T14:28:24.711522+00:00",
+  "packed_stores": [
+    "data/generated/esm2_650m_pt=data/packed/esm2_650m_mechsplit",
+    "data/generated/forgeas_features=data/packed/forgeas_scalar2_mechsplit"
+  ],
+  "project_root": "/home/hanlehngoc080601@gmail.com/Documents/ai-researcher/EnzymeML",
+  "output_dir": "/home/hanlehngoc080601@gmail.com/Documents/ai-researcher/EnzymeML/reports/cofactor_study/runs/ar_scalar_forgeas_cofshuffle_seed48",
+  "num_rows": 1,
+  "rows": [
+    {
+      "name": "ar_scalar_forgeas_cofshuffle",
+      "index": 41,
+      "description": "Row 22 with cofactor matrices permuted across proteins at train and test time (branch kept).",
+      "status": "ok",
+      "duration_sec": 5436.576497554779,
+      "eval": {
+        "mechsplit": {
+          "num_samples": 6309,
+          "accuracy": 0.003487081965431571,
+          "macro_f1": 0.0034593216840000996,
+          "f1_max": 0.020653120904892415,
+          "top_1": 0.003487081965431571,
+          "top_3": 0.012997305020689964,
+          "top_5": 0.020446980372071266,
+          "macro_f1_lenient": 0.009707916257351632,
+          "auroc": 0.597672571741218,
+          "acc_L1": 0.49342209100723267,
+          "acc_L2": 0.25820258259773254,
+          "acc_L3": 0.14407987892627716,
+          "acc_L4": 0.003487081965431571,
+          "f1_L1": 0.4406935392854695,
+          "f1_L2": 0.09466354002409574,
+          "f1_L3": 0.05034312818248542
+        }
+      }
+    }
+  ]
+}

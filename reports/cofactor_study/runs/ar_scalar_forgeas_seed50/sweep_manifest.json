@@ -1,0 +1,39 @@
+{
+  "finished_at": "2026-12-03T03:15:38.155954+00:00",
+  "packed_stores": [
+    "data/generated/esm2_650m_pt=data/packed/esm2_650m_mechsplit",
+    "data/generated/forgeas_features=data/packed/forgeas_scalar2_mechsplit"
+  ],
+  "project_root": "/home/hanlehngoc080601@gmail.com/Documents/ai-researcher/EnzymeML",
+  "output_dir": "/home/hanlehngoc080601@gmail.com/Documents/ai-researcher/EnzymeML/reports/cofactor_study/runs/ar_scalar_forgeas_seed50",
+  "num_rows": 1,
+  "rows": [
+    {
+      "name": "ar_scalar_forgeas",
+      "index": 22,
+      "description": "AR head + ForgeAS scalar only (128-d embedding dropped).",
+      "status": "ok",
+      "duration_sec": 3419.805433988571,
+      "eval": {
+        "mechsplit": {
+          "num_samples": 6309,
+          "accuracy": 0.002694563241675496,
+          "macro_f1": 0.0015554018788159912,
+          "f1_max": 0.011111111254305453,
+          "top_1": 0.002694563241675496,
+          "top_3": 0.010144238360226154,
+          "top_5": 0.011412268504500389,
+          "macro_f1_lenient": 0.004273852009359255,
+          "auroc": 0.6028425600568678,
+          "acc_L1": 0.46885401010513306,
+          "acc_L2": 0.2767474949359894,
+          "acc_L3": 0.14788398146629333,
+          "acc_L4": 0.002694563241675496,
+          "f1_L1": 0.4447653938096406,
+          "f1_L2": 0.11783001123832075,
+          "f1_L3": 0.04638576983673281
+        }
+      }
+    }
+  ]
+}

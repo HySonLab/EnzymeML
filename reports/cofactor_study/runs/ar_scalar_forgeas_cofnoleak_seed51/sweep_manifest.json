@@ -1,0 +1,39 @@
+{
+  "finished_at": "2026-12-09T12:27:27.701362+00:00",
+  "packed_stores": [
+    "data/generated/esm2_650m_pt=data/packed/esm2_650m_mechsplit",
+    "data/generated/forgeas_features=data/packed/forgeas_scalar2_mechsplit"
+  ],
+  "project_root": "/home/hanlehngoc080601@gmail.com/Documents/ai-researcher/EnzymeML",
+  "output_dir": "/home/hanlehngoc080601@gmail.com/Documents/ai-researcher/EnzymeML/reports/cofactor_study/runs/ar_scalar_forgeas_cofnoleak_seed51",
+  "num_rows": 1,
+  "rows": [
+    {
+      "name": "ar_scalar_forgeas_cofnoleak",
+      "index": 42,
+      "description": "Row 22 with the cofactor descriptor rebuilt from AlphaFill transplants whose source PDB entry carries no MechSplit test-set EC (branch and input kept).",
+      "status": "ok",
+      "duration_sec": 5657.340332746506,
+      "eval": {
+        "mechsplit": {
+          "num_samples": 6309,
+          "accuracy": 0.0028530671261250973,
+          "macro_f1": 0.001699062126740625,
+          "f1_max": 0.013492063661147882,
+          "top_1": 0.0028530671261250973,
+          "top_3": 0.010302742011845112,
+          "top_5": 0.01268029771745205,
+          "macro_f1_lenient": 0.0050206520501885135,
+          "auroc": 0.5937522678958279,
+          "acc_L1": 0.46663495898246765,
+          "acc_L2": 0.2685053050518036,
+          "acc_L3": 0.13076557219028473,
+          "acc_L4": 0.0028530671261250973,
+          "f1_L1": 0.4475150177915638,
+          "f1_L2": 0.09935513346436585,
+          "f1_L3": 0.05070554992821872
+        }
+      }
+    }
+  ]
+}

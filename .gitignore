@@ -134,3 +134,7 @@ reports/ground_truth/**/*_pred.npz
 # the citable artifacts; the 75 MB checkpoints are not.
 reports/cofactor_delta_*/**/checkpoint*.pt
 reports/.sweep_pids/
+
+# cofactor study: regenerable or bulky run artefacts
+reports/cofactor_study/runs/**/checkpoint*.pt
+reports/cofactor_study/runs/**/train_history.json

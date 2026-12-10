@@ -1,0 +1,39 @@
+{
+  "finished_at": "2026-12-07T19:25:38.789762+00:00",
+  "packed_stores": [
+    "data/generated/esm2_650m_pt=data/packed/esm2_650m_mechsplit",
+    "data/generated/forgeas_features=data/packed/forgeas_scalar2_mechsplit"
+  ],
+  "project_root": "/home/hanlehngoc080601@gmail.com/Documents/ai-researcher/EnzymeML",
+  "output_dir": "/home/hanlehngoc080601@gmail.com/Documents/ai-researcher/EnzymeML/reports/cofactor_study/runs/ar_scalar_forgeas_nocofactor_seed42",
+  "num_rows": 1,
+  "rows": [
+    {
+      "name": "ar_scalar_forgeas_nocofactor",
+      "index": 37,
+      "description": "Cofactor ablation on the best MechSplit config: row 22 with the AlphaFill cofactor branch removed.",
+      "status": "ok",
+      "duration_sec": 3306.517952442169,
+      "eval": {
+        "mechsplit": {
+          "num_samples": 6309,
+          "accuracy": 0.002694563241675496,
+          "macro_f1": 0.0022468629248290264,
+          "f1_max": 0.00963683466653566,
+          "top_1": 0.002694563241675496,
+          "top_3": 0.012997305020689964,
+          "top_5": 0.013472816906869411,
+          "macro_f1_lenient": 0.005971392457878945,
+          "auroc": 0.5920265200014332,
+          "acc_L1": 0.43493422865867615,
+          "acc_L2": 0.21271200478076935,
+          "acc_L3": 0.13409414887428284,
+          "acc_L4": 0.002694563241675496,
+          "f1_L1": 0.39347173043622247,
+          "f1_L2": 0.09025053545145567,
+          "f1_L3": 0.04015570468993366
+        }
+      }
+    }
+  ]
+}

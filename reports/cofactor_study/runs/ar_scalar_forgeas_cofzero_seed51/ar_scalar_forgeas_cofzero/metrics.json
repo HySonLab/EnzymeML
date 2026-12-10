@@ -1,0 +1,28 @@
+{
+  "row_name": "ar_scalar_forgeas_cofzero",
+  "row_index": 40,
+  "num_train_records": 23331,
+  "num_ec_classes": 5106,
+  "cofactors_pkl": "data/enzymeforge/processed/all_cofactors.pkl",
+  "cofactor_input_mode": "zero",
+  "eval": {
+    "mechsplit": {
+      "num_samples": 6309,
+      "accuracy": 0.0028530671261250973,
+      "macro_f1": 0.004282025075043179,
+      "f1_max": 0.017803517547813622,
+      "top_1": 0.0028530671261250973,
+      "top_3": 0.010619749315083027,
+      "top_5": 0.014423838816583157,
+      "macro_f1_lenient": 0.01257603760778447,
+      "auroc": 0.5852382135494082,
+      "acc_L1": 0.5103819966316223,
+      "acc_L2": 0.27801552414894104,
+      "acc_L3": 0.1386907547712326,
+      "acc_L4": 0.0028530671261250973,
+      "f1_L1": 0.4698266687401276,
+      "f1_L2": 0.09778911726335018,
+      "f1_L3": 0.046782443132468265
+    }
+  }
+}
