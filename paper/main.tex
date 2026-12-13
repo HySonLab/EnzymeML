@@ -23,7 +23,19 @@
 \usepackage{xurl}                            % \path{} breaks long file paths at any character
 \usepackage{hyperref}
 \usepackage{xr}                              % cross-references into supplementary
-\externaldocument{supplementary}
+\usepackage{refcount}
+% Fall back to fixed S-numbers when supplementary.aux is absent (journal
+% production, Overleaf without latexmkrc); warn if aux and fallback disagree.
+\IfFileExists{supplementary.aux}{\externaldocument{supplementary}}{}
+\makeatletter
+\newcommand{\suppref}[2]{%
+  \@ifundefined{r@#1}{#2}{%
+    \edef\supp@got{\getrefnumber{#1}}\edef\supp@want{#2}%
+    \ifx\supp@got\supp@want\else
+      \PackageWarning{suppref}{#1 is \supp@got\space but fallback says #2}%
+    \fi
+    \ref{#1}}}
+\makeatother
 \usepackage[font=footnotesize,labelsep=period]{caption}
 \usepackage{subcaption}
 \usepackage{float}
@@ -98,7 +110,7 @@ the GraphEC auxiliary inputs. Training-set feature caches are not deposited;
 they are regenerated from the deposited ForgeAS checkpoint with the shipped
 extraction script, subject to the unseeded-extraction caveat noted in
 Methods.
-Raw data sources include M-CSA v5.0 (\url{https://www.ebi.ac.uk/thornton-srv/m-csa/}),
+Raw data sources include M-CSA (accessed 2026-04-02; \url{https://www.ebi.ac.uk/thornton-srv/m-csa/}),
 UniProt (\url{https://www.uniprot.org/}), AlphaFill
 (\url{https://alphafill.eu/}), and AlphaFold DB
 (\url{https://alphafold.ebi.ac.uk/}).
@@ -107,7 +119,7 @@ recipe: the script that generated it was not preserved, so it cannot be rebuilt
 from source. \path{scripts/validate_mechsplit_artifact.py} re-derives the
 partition sizes, the M-CSA entry bookkeeping, the absence of accession overlap
 and the EC-overlap statistics directly from the shipped file
-(Supplementary Section~\ref{sec:supp_mechsplit}).
+(Supplementary Section~\suppref{sec:supp_mechsplit}{S1}).
 
 % ---- Author Contributions ----
 \section*{Author Contributions}

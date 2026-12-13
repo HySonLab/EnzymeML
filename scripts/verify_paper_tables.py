@@ -598,20 +598,20 @@ def _sg(x):
 
 
 def supp_cluster_table() -> str:
-    """The MechSplit contrast table of supplementary.tex, built from the combined CSV."""
+    """The MechSplit and standard-split contrast table of supplementary.tex, built from the combined CSV."""
     rows = _combined_rows()
     nm = {"baseline_no_forgeas": "EF base", "gated_baseline": "EF\\,+\\,G", "ar_baseline": "EF\\,+\\,AR",
           "ar_scalar_forgeas": "EF\\,+\\,AR\\,+\\,FA(sc)", "gated_forgeas": "EF\\,+\\,G\\,+\\,FA",
           "gated_ar_baseline": "EF\\,+\\,G\\,+\\,AR", "gated_ar_forgeas": "EF\\,+\\,G\\,+\\,AR\\,+\\,FA"}
-    def get(L, a, b):
-        m = [r for r in rows if (r["split"], r["level"], r["a"], r["b"]) == ("mechsplit", L, a, b)]
+    def get(L, a, b, split="mechsplit"):
+        m = [r for r in rows if (r["split"], r["level"], r["a"], r["b"]) == (split, L, a, b)]
         assert len(m) == 1, (L, a, b)
         return m[0]
     def cell(r):
         s = f"{_sg(float(r['delta_pp']))} [{_sg(float(r['ci_normal_lo_pp']))}, {_sg(float(r['ci_normal_hi_pp']))}]"
         return "\\textbf{" + s + "}" if _excl(r, "ci_normal_lo_pp", "ci_normal_hi_pp") else s
-    def line(label, a, b):
-        return label + " & " + " & ".join(cell(get(L, a, b)) for L in ("acc_L1", "acc_L2", "acc_L3")) + " \\\\\n"
+    def line(label, a, b, split="mechsplit"):
+        return label + " & " + " & ".join(cell(get(L, a, b, split)) for L in ("acc_L1", "acc_L2", "acc_L3")) + " \\\\\n"
     body = "\\multicolumn{4}{l}{\\emph{MechSplit, EF minus CLEAN}} \\\\\n"
     for a in nm:
         body += line(nm[a], a, "clean")
@@ -622,8 +622,12 @@ def supp_cluster_table() -> str:
                       ("FA on gated", "gated_forgeas", "gated_baseline"),
                       ("Gating on AR", "gated_ar_baseline", "ar_baseline")):
         body += line(lab, a, b)
+    body += "\\midrule\n\\multicolumn{4}{l}{\\emph{Standard split, EF minus CLEAN (203 target-EC classes)}} \\\\\n"
+    for a in ("baseline_no_forgeas", "gated_baseline", "gated_forgeas",
+              "gated_ar_baseline", "gated_ar_forgeas"):
+        body += line(nm[a], a, "clean", "standard")
     return ("\\begin{table*}[t]\n\\centering\\footnotesize\n"
-            "\\caption{\\textbf{Paired differences in percentage points, with 95\\% intervals that combine target-EC cluster resampling (10{,}000 resamples of the 222 test classes) with run-to-run training variance.} "
+            "\\caption{\\textbf{Paired differences in percentage points, with 95\\% intervals that combine target-EC cluster resampling (10{,}000 resamples of the 222 MechSplit or 203 standard-split test classes) with run-to-run training variance.} "
             "Bold: interval excludes zero. CLEAN has one run, so its own training variance is not represented. No multiplicity correction. Generated from "
             "\\texttt{reports/jbhi\\_revision/combined\\_interval\\_results.csv}.}\n\\label{tab:supp_cluster}\n"
             "\\begin{tabular}{lccc}\n\\toprule\nComparison & acc$_{\\text{L1}}$ & acc$_{\\text{L2}}$ & acc$_{\\text{L3}}$ \\\\\n\\midrule\n"

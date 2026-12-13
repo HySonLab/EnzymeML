@@ -16,7 +16,7 @@ entries: 802 train, 200 test), so that no two enzymes sharing an entry fall in
 different partitions; a validation set is held out from the training partition.
 A Rhea~\cite{lombardot2019rhea}/DRFP~\cite{probst2022reaction}
 reaction-similarity tier is implemented in the released code but was not used to
-build the published benchmark (Supplementary Section~\ref{sec:supp_mechsplit}).
+build the published benchmark (Supplementary Section~\suppref{sec:supp_mechsplit}{S1}).
 \textbf{(iii)~Resulting dataset.} MechSplit contains 34{,}644 enzymes, with
 6{,}309 test proteins across 293 test EC classes. Train and test are disjoint at
 the level of M-CSA entries. This is not a measure of mechanistic similarity:
@@ -53,7 +53,7 @@ cofactor and metal-ion types. Cofactor context enters the model as a
 the residue's C$\alpha$ to the nearest transplanted ligand heteroatom,
 normalised by a 20~\AA{} cutoff and clipped to $[0,1]$, and dimensions 1--20
 one-hot encode the type of that nearest ligand (Supplementary
-Section~\ref{sec:supp_cofactor_desc}). Enzymes with no AlphaFill cofactor
+Section~\suppref{sec:supp_cofactor_desc}{S3}). Enzymes with no AlphaFill cofactor
 (${\sim}$8\% of the dataset) receive an identically-zero descriptor; the model
 has no dedicated no-cofactor parameter.
 
@@ -72,7 +72,7 @@ GearNet~\cite{zhang2023protein} message-passing layer on the C$\alpha$ contact
 graph. Structure provenance is not uniform across test sets: 154 of the 541
 standard-split test proteins (the entire 149-protein Price set and 5~NEW-392
 proteins) are ESMFold predictions, so 28.5\% of that test set is evaluated on
-predicted structure (Supplementary Section~\ref{sec:supp_provenance}).
+predicted structure (Supplementary Section~\suppref{sec:supp_provenance}{S6}).
 \textbf{Cofactor:} the descriptor above, linearly projected.
 \textbf{Active site:} per-residue features from ForgeAS, below.
 Each stream is projected to $d{=}256$ and LayerNorm-normalised, then fused per
@@ -184,7 +184,7 @@ MechSplit because only 37 of 293 test ECs overlap with training.
 \textbf{Primary-EC scoring.} Enzymes may carry several EC numbers. The
 class-overlap statistics quoted above are multi-label; counting only each
 protein's primary EC gives 222 test classes of which 17 recur in training
-(Supplementary Section~\ref{sec:supp_mechsplit}). The BLASTp and nearest-neighbour
+(Supplementary Section~\suppref{sec:supp_mechsplit}{S1}). The BLASTp and nearest-neighbour
 baselines are scored with primary-EC scoring (Table~\ref{tab:mechsplit}).
 
 \textbf{Intervals.} Test proteins sharing a target EC class share labels
@@ -196,12 +196,12 @@ error $\mathrm{se}_c$. Training variance enters as
 $\mathrm{se}_s=\sqrt{s_a^2/n_a+s_b^2/n_b}$, from the sample variance of each
 arm's per-seed accuracies (three seeds, four for the sequence-only control), and
 the 95\% interval is $\Delta\pm1.96\sqrt{\mathrm{se}_c^2+\mathrm{se}_s^2}$
-(Supplementary Section~\ref{sec:supp_significance}). A two-stage bootstrap that
+(Supplementary Section~\suppref{sec:supp_significance}{S7}). A two-stage bootstrap that
 also resamples seeds gives intervals of similar width. CLEAN's per-protein
 predictions were recovered from its saved output and verified to reproduce its
-published aggregate metrics before use. CLEAN was trained once per split, so
-comparisons against it carry no training-variance term and remain optimistic;
-the variance estimate from three seeds has two degrees of freedom; and none of
+published aggregate metrics before use. CLEAN was trained once per split, so its own training variance is not represented and comparisons against it remain
+optimistic; each EF variance estimate rests on three runs (four for the
+sequence-only control); and none of
 the intervals is corrected for multiplicity. Intervals whose bound is close to
 zero should not be read as established. Of the 66 comparisons, eight exclude zero
 under sampling error alone and three once training variance is included.

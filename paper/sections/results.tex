@@ -28,7 +28,7 @@ test share EC labels. We note that MechSplit removes train--test homology
 along with mechanism overlap---10.0\% of its test proteins have a full-length
 training homolog, against 83.2\% on the standard split---so this drop measures
 out-of-distribution difficulty broadly rather than mechanism novelty in
-isolation (Supplementary Section~\ref{sec:supp_seqid}).
+isolation (Supplementary Section~\suppref{sec:supp_seqid}{S5}).
 
 \begin{figure}[!tbp]
   \centering
@@ -76,7 +76,7 @@ We compare EF against CLEAN~\cite{yu2023enzyme}, retrained on each split's own
 training partition. A second published method, GraphEC~\cite{song2024graphec},
 is not compared: our reproduction fell far below its published performance for
 reasons we could not identify, so it supports no comparative claim
-(Supplementary Section~\ref{sec:supp_graphec}).
+(Supplementary Section~\suppref{sec:supp_graphec}{S8}).
 
 \textbf{What is and is not matched.} Both methods are evaluated on
 identical test proteins and scored by one metric implementation, but the
@@ -104,7 +104,7 @@ or acc$_{\text{L2}}$; the best, EF\,+\,G\,+\,AR\,+\,FA, differs by $+$2.22\,pp a
 acc$_{\text{L1}}$ ($-$0.54 to $+$4.98). At acc$_{\text{L3}}$ the flat baseline
 is $4.74$\,pp \emph{below} CLEAN ($-$9.49 to $+$0.00), a borderline difference
 that test-set sampling alone would resolve, and no other variant is separable
-(Supplementary Section~\ref{sec:supp_significance}). CLEAN has a single run, so
+(Supplementary Section~\suppref{sec:supp_significance}{S7}). CLEAN has a single run, so
 its intervals carry no run-to-run term. A 2\,pp margin here is roughly eleven proteins, so this test set
 cannot resolve differences of the size EF and CLEAN exhibit. We therefore do not claim an in-distribution advantage over CLEAN: the
 defensible reading of Table~\ref{tab:standard} is that EF matches CLEAN on the
@@ -162,7 +162,7 @@ therefore resample the 222 target-EC classes of the test set (10{,}000
 resamples, seeds averaged within each resample) and add run-to-run training
 variance from the per-seed accuracies (Methods), giving 95\% intervals for
 paired accuracy differences with no correction across the 66 comparisons
-(Supplementary Section~\ref{sec:supp_significance}). Under this analysis no EF
+(Supplementary Section~\suppref{sec:supp_significance}{S7}). Under this analysis no EF
 configuration is separable from CLEAN at acc$_{\text{L1}}$ or
 acc$_{\text{L2}}$: the best, EF\,+\,AR\,+\,FA(sc), differs by $+$6.96\,pp at L1
 (95\% CI $-$2.89 to $+$16.81) and $+$7.14\,pp at L2 ($-$0.22 to $+$14.51). At
@@ -314,8 +314,7 @@ against the rerun, and $-$0.3\,pp pooled, and its sign changes between seeds
 MechSplit benefit is established on the concat base and is not detectable on
 the gated base, and that gated fusion's MechSplit benefit is a trend that did
 not replicate cleanly. The original rows were produced without seeding PyTorch's
-global generators (Methods, ``What the seed spread does and does not
-cover''), so a rerun differs from them by uncontrolled randomness as well as by
+global generators (Methods, ``Seeds''), so a rerun differs from them by uncontrolled randomness as well as by
 data partition and, here, by budget.
 
 Carried to macro F1 the ordering is unchanged, but the AR head's margin widens to
@@ -338,7 +337,7 @@ The cofactor stream is enabled in every row and is unresolved
   larger margin, $+$7.1\,pp at L1, and on a gated base the AR head is not
   detectable (main text). Of the other three pairs, two are budget-matched and
   $+$G-versus-baseline is not matched at seed~42 (Supplementary
-  Section~\ref{sec:supp_convergence}).}
+  Section~\suppref{sec:supp_convergence}{S4}).}
   \label{tab:ablation}
   \small
   \begin{tabular}{llrrr}
