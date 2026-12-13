@@ -83,30 +83,37 @@ results mix two input regimes (Supplementary
 Sections~\suppref{sec:supp_alphafill}{S2} and~\suppref{sec:supp_provenance}{S6}).
 (v)~\emph{Cofactor stream.} It is enabled in every configuration of
 Tables~\ref{tab:standard}--\ref{tab:ablation}, so none of those deltas
-attributes anything to it. The controlled pair
-(\texttt{ar\_scalar\_forgeas\_nocofactor} against \texttt{ar\_scalar\_forgeas},
-seeds 42--44; \path{reports/cofactor_delta.csv}) does not resolve a
-contribution. Enabling the stream moves acc$_{\text{L1}}$ by $+$3.37\,pp,
-acc$_{\text{L2}}$ by $+$2.15\,pp and acc$_{\text{L3}}$ by $-$1.44\,pp as 3-seed
-means, which are 1.10, 0.76 and 0.78 pooled standard deviations; none clears two,
-and the per-seed acc$_{\text{L2}}$ deltas ($-$0.35, $-$0.32, $+$7.10\,pp) are not
-sign-consistent. A stratified reading argues against attributing the signal to
-cofactor information. Of the 6{,}309 MechSplit test proteins, 5{,}829 (92.4\%)
-carry a non-zero AlphaFill descriptor and 480 carry none; the gain is
-$+$3.19\,pp acc$_{\text{L1}}$ on the former against $+$5.62\,pp on the latter
-(\path{reports/cofactor_stratified.csv}). Per-seed exact McNemar tests at L1,
-which are protein-level and do not account for clustering by target EC, agree:
-at seed 43 the bearing subset is a tie (735 versus 738 discordant proteins,
-$p = 0.96$) while the absent subset favours the cofactor arm (91 versus 20,
-$p < 10^{-4}$). The 480 proteins resolve only effects above roughly 3\,pp, and
-disabling the branch removes a BridgeNet input rather than blanking one (71{,}680
-of 3{,}003{,}372 trainable parameters), so we have not separated cofactor
-information from capacity. Resolving the contribution is a question of sample
-size: taking $\sigma_{\text{run}}$\,=\,3.70\,pp and treating the observed
-$+$3.37\,pp as the true effect, a two-arm comparison needs about 10 runs per arm
-to clear two standard errors and about 19 for 80\% power, against the three we
-have (a normal approximation, with $\sigma_{\text{run}}$ measured on one
-configuration). The standard-split pair has not been run.
+attributes anything to it. We therefore ran a pre-registered ablation on
+MechSplit, with the protocol fixed before any run
+(\path{scripts/cofstudy/PROTOCOL.md}): the full model (\emph{on}) against three
+capacity-matched controls---descriptor zeroed (\emph{zero}), descriptor permuted
+across proteins (\emph{shuffle}) and branch removed (\emph{off})---and a
+leakage-controlled arm (\emph{noleak}), at ten shared seeds each, 50 runs from a
+single commit. Against the capacity-matched \emph{zero} control the cofactor
+input moves acc$_{\text{L1}}$ by $+$2.28\,pp (paired 95\% CI $-$0.37 to
+$+$4.94; cluster$\times$seed CI $-$1.27 to $+$6.26; 7/10 seeds), which fails the
+pre-registered criterion that both lower bounds exceed zero. The contribution is
+therefore \emph{not demonstrated}. The data bound it at $+$4.9\,pp, and with the
+observed paired standard deviation (3.71\,pp) the design detected 3.70\,pp at
+80\% power, so smaller effects remain possible; the reduction in paired spread
+that shared seeding was expected to deliver did not occur. Levels 2 and 3 are
+tight nulls ($+$0.24 and $-$0.00\,pp). Among the secondary contrasts
+(Holm-adjusted within family), permuting the descriptors across proteins
+reproduces most of the difference (\emph{shuffle} $-$ \emph{zero}
+$+$2.06\,pp, 9/10 seeds, Holm $p = 0.067$) while \emph{on} $-$ \emph{shuffle} is
+$+$0.22\,pp (5/10 seeds), and the branch's parameters alone contribute nothing
+(\emph{zero} $-$ \emph{off} $+$0.64\,pp); no secondary contrast meets the
+adjusted threshold. The pattern is consistent with a non-specific input effect
+rather than with protein-specific cofactor identity, but under the protocol this
+reading is descriptive and we do not claim it as a result. The stratified
+comparison no longer argues against a cofactor effect as it did at three seeds:
+the gain is $+$2.36\,pp on the 5{,}829 descriptor-bearing test proteins against
+$+$1.35\,pp on the 480 without, though with 480 proteins and paired spreads of
+2--4\,pp the difference is untested. The earlier three-seed pair
+(\path{reports/cofactor_delta.csv}) is reported as history and is not pooled with
+these runs. All contrasts, at every EC level, are in
+Supplementary Table~S3; per-run outputs are in
+\path{reports/cofactor_study/}.
 (vi)~\emph{Template information in the cofactor input.} The descriptor is
 computed from ligands that AlphaFill transplants out of PDB structures it
 selects by similarity to the query, a set of homologues that the MechSplit
@@ -122,11 +129,19 @@ input: on the three published ForgeAS-scalar checkpoints, zeroing the cofactor
 matrices at test time lowers first-level accuracy by 2.58\,pp (95\% interval
 $-$4.14 to $-$1.05), and shuffling them across proteins by 2.00 to 2.39\,pp, in
 all three seeds (\path{reports/jbhi_revision/cofactor_testtime_delta_ci.csv};
-intervals reflect test-set sampling only). This shows reliance, not benefit:
-limitation~(v) finds no resolved gain from the cofactor stream, and zeroed or
-shuffled inputs are also out of distribution. A retrained zero or shuffle
-control, which we have not run, would separate the two, and the 8.1\% of
-proteins without an EC-annotated source are not covered.
+intervals reflect test-set sampling only). This shows reliance, not benefit. The retrained controls
+that would separate the two have now been run (limitation~(v)). Rebuilding the
+descriptor with the original extraction code while excluding every ligand
+transplanted from a PDB entry annotated with any of the 293 EC numbers present in
+the MechSplit test set---which removes 105{,}507 of 555{,}047 transplant hits
+(19\%) and leaves 2{,}912 of 29{,}919 descriptor-bearing proteins without a
+descriptor---gives an arm that differs from the unmodified model by
+$+$0.72\,pp at acc$_{\text{L1}}$ (95\% CI $-$0.94 to $+$2.38). Transplant
+provenance therefore does not account for the stream's behaviour. The rebuilt
+descriptors reproduce the shipped file for 499 of 500 sampled proteins, and
+differences attributable to AlphaFill server updates since the original build
+affect 22 of 32{,}232 proteins. The 8.1\% of proteins without an EC-annotated
+source remain uncovered.
 (vii)~\emph{Scope.} Evaluation is single-label (about 3\% of SwissProt enzymes
 carry multiple EC annotations).
 

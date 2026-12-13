@@ -135,3 +135,7 @@ reports/ground_truth/**/*_pred.npz
 reports/cofactor_delta_*/**/checkpoint*.pt
 reports/.sweep_pids/
 .claude/
+
+# cofactor study: regenerable or bulky run artefacts
+reports/cofactor_study/runs/**/checkpoint*.pt
+reports/cofactor_study/runs/**/train_history.json

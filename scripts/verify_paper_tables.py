@@ -1292,127 +1292,165 @@ def check_replicate_sd(verbose: bool) -> None:
 COFACTOR_DELTA_CSV = ROOT / "reports/cofactor_delta.csv"
 COFACTOR_STRAT_CSV = ROOT / "reports/cofactor_stratified.csv"
 COFACTOR_MCNEMAR_CSV = ROOT / "reports/cofactor_stratified_mcnemar.csv"
+# Pre-registered cofactor contribution study (50 runs, 5 arms x 10 seeds).
+COFSTUDY_DIR = ROOT / "reports/cofactor_study/final"
+COFSTUDY_CONTRASTS = COFSTUDY_DIR / "contrasts.csv"
+COFSTUDY_PROTEIN_CI = COFSTUDY_DIR / "protein_level_intervals.csv"
+COFSTUDY_STRAT = COFSTUDY_DIR / "stratified.csv"
 
 
 def check_cofactor_ablation(verbose: bool) -> None:
-    """Limitation (v)'s cofactor numbers against the reduced ablation CSVs.
+    """Limitations (v) and (vi) against the pre-registered cofactor study.
 
-    Every value the paragraph quotes is re-derived here from
-    reports/cofactor_delta.csv (scripts/cofactor_delta.py) and
-    reports/cofactor_stratified.csv (scripts/cofactor_stratified.py reduce),
-    not restated. The paragraph reports a null, so the guards that matter most
-    are the ones on the noise multiples: if a future re-run moved any level
-    past two pooled standard deviations, the prose would have to stop saying
-    "unresolved" and this check is what would catch it.
+    Every value the two paragraphs quote is re-derived here from
+    reports/cofactor_study/final/ (scripts/cofactor_study.py reduce), not
+    restated. The study is 50 runs, 5 arms x 10 shared seeds, from one commit,
+    under the protocol fixed in scripts/cofstudy/PROTOCOL.md.
+
+    The paragraphs report a null, so the guards that matter are the ones that
+    would fire if a re-run changed the conclusion: the primary interval
+    excluding zero, a secondary contrast clearing the adjusted threshold, or the
+    shuffle arm ceasing to reproduce the difference. The earlier three-seed
+    artifacts (reports/cofactor_delta.csv) are history under the protocol and
+    are deliberately not checked against the prose any more.
     """
     global checked
     if not DISCUSSION.exists():
         failures.append("paper/sections/discussion.tex missing")
         return
-    if not COFACTOR_DELTA_CSV.exists() or not COFACTOR_STRAT_CSV.exists():
-        skipped.append(
-            "cofactor ablation: reports/cofactor_delta.csv and/or "
-            "reports/cofactor_stratified.csv not in this checkout")
+    need = (COFSTUDY_CONTRASTS, COFSTUDY_PROTEIN_CI, COFSTUDY_STRAT)
+    if not all(p.exists() for p in need):
+        skipped.append("cofactor study: reports/cofactor_study/final/*.csv "
+                       "not in this checkout")
         return
     txt = _flat(DISCUSSION.read_text())
 
-    with COFACTOR_DELTA_CSV.open(newline="") as fh:
-        delta = {r["metric"]: r for r in csv.DictReader(fh)
-                 if r["split"] == "mechsplit"}
-    missing = [m for m in ("acc_L1", "acc_L2", "acc_L3")
-               if m not in delta or not delta[m]["delta_pp"]]
-    if missing:
-        skipped.append(f"cofactor ablation: mechsplit {', '.join(missing)} "
-                       f"not paired across all three seeds in the CSV")
+    with COFSTUDY_CONTRASTS.open(newline="") as fh:
+        con = {(r["contrast"], r["level"]): r for r in csv.DictReader(fh)}
+    with COFSTUDY_PROTEIN_CI.open(newline="") as fh:
+        boot = {(r["contrast"], r["level"]): r for r in csv.DictReader(fh)}
+    with COFSTUDY_STRAT.open(newline="") as fh:
+        strat = {(r["contrast"], r["level"], r["stratum"]): r
+                 for r in csv.DictReader(fh)}
+
+    primary = con.get(("on-zero", "acc_L1"))
+    if primary is None or ("on-zero", "acc_L1") not in boot:
+        skipped.append("cofactor study: on-zero/acc_L1 absent from the "
+                       "reduced CSVs")
         return
 
-    # 3-seed deltas and the pooled-SD multiples the paragraph reads them against.
-    for m in ("acc_L1", "acc_L2", "acc_L3"):
-        r = delta[m]
-        _require("discussion", txt, f"{abs(float(r['delta_pp'])):.2f}",
-                 f"cofactor {m} delta", verbose)
-        _require("discussion", txt,
-                 f"{abs(float(r['delta_over_pooled_sd'])):.2f}",
-                 f"cofactor {m} pooled-SD multiple", verbose)
+    def num(v):
+        return f"{abs(float(v)):.2f}"
 
-    # The null itself: no level may clear two pooled SD while the prose says
-    # "unresolved". This is the guard that fails loudest on a re-run.
+    # Primary contrast: point estimate, paired spread, both interval types.
+    _require("discussion", txt, num(primary["delta_pp"]),
+             "cofactor study on-zero acc_L1 delta", verbose)
+    _require("discussion", txt, num(primary["paired_sd_pp"]),
+             "cofactor study on-zero acc_L1 paired SD", verbose)
+    for col, what in (("ci_lo_pp", "paired CI lower"),
+                      ("ci_hi_pp", "paired CI upper")):
+        _require("discussion", txt, num(primary[col]),
+                 f"cofactor study on-zero acc_L1 {what}", verbose)
+    b = boot[("on-zero", "acc_L1")]
+    for col, what in (("boot_lo_pp", "cluster CI lower"),
+                      ("boot_hi_pp", "cluster CI upper")):
+        _require("discussion", txt, num(b[col]),
+                 f"cofactor study on-zero acc_L1 {what}", verbose)
+
+    # Deeper levels: the paragraph calls them tight nulls.
+    for lvl in ("acc_L2", "acc_L3"):
+        r = con.get(("on-zero", lvl))
+        if r:
+            _require("discussion", txt, num(r["delta_pp"]),
+                     f"cofactor study on-zero {lvl} delta", verbose)
+
+    # Secondary contrasts quoted in (v) and (vi).
+    for name, what in (("on-shuffle", "on minus shuffle"),
+                       ("shuffle-zero", "shuffle minus zero"),
+                       ("zero-off", "zero minus off"),
+                       ("on-noleak", "on minus noleak")):
+        r = con.get((name, "acc_L1"))
+        if r is None:
+            skipped.append(f"cofactor study: {name}/acc_L1 absent")
+            continue
+        _require("discussion", txt, num(r["delta_pp"]),
+                 f"cofactor study {what} acc_L1 delta", verbose)
+    sz = con.get(("shuffle-zero", "acc_L1"))
+    if sz and sz.get("p_holm"):
+        _require("discussion", txt, f"{float(sz['p_holm']):.3f}",
+                 "cofactor study shuffle minus zero Holm p", verbose)
+    nl = con.get(("on-noleak", "acc_L1"))
+    if nl:
+        for col, what in (("ci_lo_pp", "CI lower"), ("ci_hi_pp", "CI upper")):
+            _require("discussion", txt, num(nl[col]),
+                     f"cofactor study on minus noleak acc_L1 {what}", verbose)
+
+    # GUARD 1 - the primary null. The protocol demonstrates a contribution only
+    # when BOTH lower bounds exceed zero. While the prose says "not
+    # demonstrated", neither may.
     checked += 1
-    cleared = [m for m in ("acc_L1", "acc_L2", "acc_L3")
-               if abs(float(delta[m]["delta_over_pooled_sd"])) >= 2.0]
+    if float(primary["ci_lo_pp"]) > 0 and float(b["boot_lo_pp"]) > 0:
+        failures.append(
+            "discussion.tex calls the cofactor contribution not demonstrated, "
+            "but on-zero acc_L1 now has both lower bounds above zero "
+            f"({float(primary['ci_lo_pp']):+.2f} paired, "
+            f"{float(b['boot_lo_pp']):+.2f} cluster) in "
+            f"{COFSTUDY_CONTRASTS.name}")
+    elif verbose:
+        print("  ok  primary interval still includes zero")
+
+    # GUARD 2 - no secondary contrast meets the adjusted threshold.
+    checked += 1
+    cleared = sorted(
+        name for (name, lvl), r in con.items()
+        if lvl == "acc_L1" and name != "on-zero"
+        and r.get("p_holm") and float(r["p_holm"]) < 0.05)
     if cleared:
         failures.append(
-            f"discussion.tex calls the cofactor contribution unresolved, but "
-            f"{', '.join(cleared)} now clears two pooled SD in "
-            f"{COFACTOR_DELTA_CSV.name}")
+            "discussion.tex says no secondary contrast meets the adjusted "
+            f"threshold, but {', '.join(cleared)} now has Holm p < 0.05")
     elif verbose:
-        print("  ok  no cofactor level clears two pooled SD")
+        print("  ok  no secondary contrast clears Holm 0.05")
 
-    # Sign inconsistency at L2 is quoted as three per-seed values.
-    for s in (42, 43, 44):
-        v = delta["acc_L2"].get(f"delta_seed{s}_pp")
-        if v:
-            _require("discussion", txt, f"{abs(float(v)):.2f}",
-                     f"cofactor acc_L2 seed-{s} delta", verbose)
+    # GUARD 3 - the shuffle reading. "Permuting reproduces most of the
+    # difference" requires shuffle-zero to exceed on-shuffle.
+    osh = con.get(("on-shuffle", "acc_L1"))
+    if sz and osh:
+        checked += 1
+        d_sz, d_osh = float(sz["delta_pp"]), float(osh["delta_pp"])
+        if d_sz <= d_osh:
+            failures.append(
+                "discussion.tex says a permuted descriptor reproduces most of "
+                f"the on-zero difference, but shuffle-zero is {d_sz:+.2f} pp "
+                f"against on-shuffle {d_osh:+.2f} pp")
+        elif verbose:
+            print(f"  ok  shuffle-zero {d_sz:+.2f} > on-shuffle {d_osh:+.2f}")
 
-    # Stratified specificity control: subset sizes and the two L1 deltas.
-    with COFACTOR_STRAT_CSV.open(newline="") as fh:
-        strat = {(r["stratum"], r["metric"]): r for r in csv.DictReader(fh)}
-    for name in ("cofactor_bearing", "cofactor_absent", "all"):
-        row = strat.get((name, "acc_L1"))
-        if row is None or not row["delta_pp"]:
-            skipped.append(f"cofactor ablation: {name}/acc_L1 absent or "
-                           f"unpaired in {COFACTOR_STRAT_CSV.name}")
-            return
-    n_all = int(strat[("all", "acc_L1")]["n"])
-    n_bear = int(strat[("cofactor_bearing", "acc_L1")]["n"])
-    n_abs = int(strat[("cofactor_absent", "acc_L1")]["n"])
-    checked += 1
-    if n_bear + n_abs != n_all:
-        failures.append(f"cofactor strata do not partition the test set: "
-                        f"{n_bear} + {n_abs} != {n_all}")
-    elif verbose:
-        print(f"  ok  cofactor strata partition {n_all} proteins")
-    for n in (n_all, n_bear, n_abs):
+    # Descriptor strata: sizes and the two L1 deltas.
+    bear = strat.get(("on-zero", "acc_L1", "cofactor_bearing"))
+    absent = strat.get(("on-zero", "acc_L1", "cofactor_absent"))
+    if bear is None or absent is None:
+        skipped.append("cofactor study: on-zero/acc_L1 strata absent from "
+                       f"{COFSTUDY_STRAT.name}")
+        return
+    n_bear, n_abs = int(bear["n_proteins"]), int(absent["n_proteins"])
+    for n in (n_bear, n_abs, n_bear + n_abs):
         _require("discussion", txt, f"{n:,}".replace(",", "{,}"),
-                 f"cofactor stratum size {n}", verbose)
-    _require("discussion", txt, f"{100 * n_bear / n_all:.1f}",
-             "cofactor descriptor coverage", verbose)
-    for name in ("cofactor_bearing", "cofactor_absent"):
-        _require("discussion", txt,
-                 f"{abs(float(strat[(name, 'acc_L1')]['delta_pp'])):.2f}",
-                 f"{name} acc_L1 delta", verbose)
+                 f"cofactor study stratum size {n}", verbose)
+    for row, what in ((bear, "cofactor-bearing"), (absent, "cofactor-absent")):
+        _require("discussion", txt, num(row["delta_pp"]),
+                 f"cofactor study {what} acc_L1 delta", verbose)
 
-    # The specificity claim: the absent subset must not gain LESS than the
-    # bearing one at L1, or "no smaller where no cofactor exists" is false.
+    # GUARD 4 - every contrast rests on the ten paired seeds the protocol fixed.
     checked += 1
-    d_bear = float(strat[("cofactor_bearing", "acc_L1")]["delta_pp"])
-    d_abs = float(strat[("cofactor_absent", "acc_L1")]["delta_pp"])
-    if d_abs < d_bear:
+    wrong = sorted({name for (name, lvl), r in con.items()
+                    if r.get("n_pairs") and int(r["n_pairs"]) != 10})
+    if wrong:
         failures.append(
-            f"discussion.tex says the acc_L1 gain is no smaller on the "
-            f"cofactor-absent subset, but it is {d_abs:+.2f} pp there against "
-            f"{d_bear:+.2f} pp on the bearing subset")
+            "the cofactor study is specified as ten paired seeds, but "
+            f"{', '.join(wrong)} is reduced over a different number of pairs")
     elif verbose:
-        print(f"  ok  cofactor-absent L1 delta {d_abs:+.2f} >= bearing "
-              f"{d_bear:+.2f}")
-
-    # Per-seed McNemar counts quoted for seed 43.
-    if COFACTOR_MCNEMAR_CSV.exists():
-        with COFACTOR_MCNEMAR_CSV.open(newline="") as fh:
-            mc = {(int(r["seed"]), r["stratum"]): r for r in csv.DictReader(fh)}
-        for key, what in (((43, "cofactor_bearing"), "seed-43 bearing"),
-                          ((43, "cofactor_absent"), "seed-43 absent")):
-            r = mc.get(key)
-            if r is None:
-                continue
-            _require("discussion", txt, r["on_only_correct"],
-                     f"{what} cofactor-arm discordant count", verbose)
-            _require("discussion", txt, r["off_only_correct"],
-                     f"{what} ablated-arm discordant count", verbose)
-    else:
-        skipped.append("cofactor ablation: reports/"
-                       "cofactor_stratified_mcnemar.csv not in this checkout")
+        print("  ok  every contrast reduced over 10 paired seeds")
 
 
 def check_homology_table(supp: str, verbose: bool) -> None:
@@ -2574,10 +2612,19 @@ def check_alphafill_leakage(discussion: str, verbose: bool) -> None:
         if float(a) <= float(n):
             failures.append(f"alphafill: L{lv} match rate {a} does not exceed null {n}; "
                             "limitation (vi) wording is no longer supported")
-    for must in ("reliance, not benefit", "have not run"):
+    for must in ("reliance, not benefit", "have now been run"):
         checked += 1
         if must not in flat:
-            failures.append(f"discussion: limitation (vi) lost the caveat {must!r}")
+            failures.append(f"discussion: limitation (vi) lost the phrase {must!r}")
+    # The retrained zero/shuffle/noleak controls exist (scripts/cofstudy/
+    # PROTOCOL.md). Limitation (vi) said for several revisions that they had
+    # not been run; saying so again would be false.
+    checked += 1
+    if "have not run" in flat:
+        failures.append(
+            "discussion: limitation (vi) says the retrained controls have not "
+            "been run, but the 50-run cofactor study reports them; see "
+            "reports/cofactor_study/final/contrasts.csv")
 
 
 COFACTOR_TT_SUMMARY = ROOT / "reports/jbhi_revision/cofactor_testtime_per_run.csv"
@@ -2630,44 +2677,41 @@ def check_cofactor_testtime(discussion: str, verbose: bool) -> None:
 
 
 def check_cofactor_power(discussion: str, verbose: bool) -> None:
-    """The sample-size sentence in limitation (v), and the intro qualifier.
+    """The introduction's cofactor qualifier, and the retired power projection.
 
-    sigma_run comes from the matched-seed replicate pairs exactly as in
-    check_replicate_sd; the effect is the measured cofactor ON-OFF acc_L1
-    delta. For two arms of n runs the SE of the difference is
-    sigma*sqrt(2/n), so n = 2 sigma^2 (z/d)^2 with z = 2 (two SE) or 2.8
-    (80 percent power, two-sided 0.05).
+    Limitation (v) used to close with a sample-size projection: given
+    sigma_run and the measured three-seed ON-OFF delta, about N runs per arm
+    would be needed to clear two SE and about M for 80 percent power. Those
+    runs were done (50 runs, 5 arms x 10 seeds, scripts/cofstudy/PROTOCOL.md),
+    so the paragraph now reports an outcome rather than a projection and the
+    projection is no longer checked here. check_cofactor_ablation verifies the
+    observed paired SD the new statement rests on.
+
+    The introduction qualifier is unaffected and is still checked.
     """
-    import math
     global checked
-    pub = load("mechsplit", "ar_scalar_forgeas")
-    on, off = {}, {}
-    for s in (42, 43, 44):
-        for store, name in ((on, "ar_scalar_forgeas"), (off, "ar_scalar_forgeas_nocofactor")):
-            p = COFACTOR_RUN_DIR / f"mechsplit_seed{s}" / name / "metrics.json"
-            if p.is_file():
-                store[s] = json.loads(p.read_text())["eval"]["mechsplit"]["acc_L1"]
-    if pub is None or len(on) != 3 or len(off) != 3:
-        skipped.append("cofactor power statement: replicate pairs or the ON/OFF "
-                       "runs absent; not checked")
-        return
-    diffs = [100 * (on[s] - pub[i]["acc_L1"]) for i, s in enumerate((42, 43, 44))]
-    sigma = statistics.stdev(diffs) / 2 ** 0.5
-    d = 100 * (statistics.mean(on.values()) - statistics.mean(off.values()))
-    n2 = math.ceil(2 * sigma ** 2 * (2.0 / d) ** 2)
-    n80 = math.ceil(2 * sigma ** 2 * (2.8 / d) ** 2)
-    w = _flat(_win(discussion, "Resolving the contribution", 700))
-    for want, what in ((f"{sigma:.2f}", "sigma_run"), (f"{d:.2f}", "cofactor ON-OFF acc_L1 delta"),
-                       (f"about {n2} runs per arm", "runs per arm to clear two SE"),
-                       (f"about {n80} for", "runs per arm for 80 percent power")):
-        _require("discussion.tex", w, want, what, verbose)
-    intro = _flat((ROOT / "paper/sections/introduction.tex").read_text())
-    _require("introduction.tex", _win(intro, "largest gains in cofactor-dependent classes", 260),
-             "do not attribute to the cofactor stream", "cofactor-dependent-class qualifier", verbose)
-    checked += 1
-    if not (n2 > 3 and n80 > n2):
-        failures.append(f"power statement implausible: n2={n2}, n80={n80}")
+    flat = _flat(discussion)
 
+    # The projection must not come back while the study is reported: it was
+    # computed from three unseeded runs the protocol treats as history.
+    checked += 1
+    if "Resolving the contribution is a question of sample size" in flat:
+        failures.append(
+            "discussion: limitation (v) carries the superseded sample-size "
+            "projection from the three-seed study; the 50-run study in "
+            "reports/cofactor_study/ answers it")
+    elif verbose:
+        print("  ok  superseded power projection absent from limitation (v)")
+    skipped.append(
+        "cofactor power statement: superseded by the 50-run study "
+        "(reports/cofactor_study/final/contrasts.csv); the minimum detectable "
+        "effect is a noncentral-t inversion and is not re-derived here")
+
+    intro = _flat((ROOT / "paper/sections/introduction.tex").read_text())
+    _require("introduction.tex",
+             _win(intro, "largest gains in cofactor-dependent classes", 260),
+             "do not attribute to the cofactor stream",
+             "cofactor-dependent-class qualifier", verbose)
 
 
 # --- Slim supplement (paper/supplementary.tex ALONE) ------------------------

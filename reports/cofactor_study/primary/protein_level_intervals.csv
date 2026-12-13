@@ -1,0 +1,4 @@
+contrast,level,delta_pp,boot_lo_pp,boot_hi_pp,n_clusters,n_seed_pairs
+on-zero,acc_L1,2.2825,-1.2703,6.2633,222,10
+on-zero,acc_L2,0.2393,-2.4353,3.0082,222,10
+on-zero,acc_L3,-0.0048,-1.6075,1.4514,222,10

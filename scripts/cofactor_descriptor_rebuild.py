@@ -14,7 +14,9 @@ test EC is removed, for training and test proteins alike.
 
 The module that built data/enzymeforge/processed/all_cofactors.pkl
 (enzymeforge/data/cofactor_extractor.py, cited by the supplement) was never
-committed. This script re-implements it from the paper's definition:
+committed. UPDATE: the module was found and committed on jbhi-seq-only (31d36b2) and is
+carried here unchanged. The default variant "extractor" calls it directly; the
+re-implementation below is kept only to diagnose mismatches. Its behaviour:
 
   dim 0     distance from each residue's CA to the nearest transplanted ligand
             heavy atom, divided by 20 A and clipped to [0, 1]
@@ -62,14 +64,19 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT))
 
 CURATED = ("HEM", "FAD", "FMN", "NAD", "NAP", "PLP", "TPP", "COA", "SAM", "ATP",
            "MG", "ZN", "FE", "FE2", "MN", "CU", "CA", "MO", "NI", "CO")
 TYPE_INDEX = {c: i for i, c in enumerate(CURATED)}
 CUTOFF = 20.0
 CA_ATOM_INDEX = 1
+# "extractor" calls the committed original code (enzymeforge/data/cofactor_extractor.py):
+# CA from all_structures.pkl, every HETATM atom of the AlphaFill file (hydrogens
+# included) counts for distance, type block only for the 20 curated codes.
+# The others are re-implementations kept as diagnostics.
 # name -> (CA source, ligand scope, type block only within the cutoff)
-VARIANTS = {
+VARIANTS = {"extractor": ("pkl", "extractor", False)} | {
     f"{ca}_{scope}{'_typecut' if cut else ''}": (ca, scope, cut)
     for ca in ("cif", "pkl") for scope in ("all", "curated") for cut in (False, True)
 }
@@ -130,7 +137,7 @@ def model_ca(atoms: dict[str, list]) -> np.ndarray:
                                        atoms["label_seq_id"], atoms.get("label_alt_id", []) or
                                        ["."] * len(atoms["group_PDB"]),
                                        atoms["Cartn_x"], atoms["Cartn_y"], atoms["Cartn_z"]):
-        if g == "ATOM" and a == "CA" and sid not in seen:
+        if g == "ATOM" and a == "CA" and sid.lstrip("-").isdigit() and sid not in seen:
             seen.add(sid)
             out.append((int(sid), float(x), float(y), float(z)))
     out.sort()
@@ -245,10 +252,42 @@ def protein_inputs(uid, a, fetched_log):
     return jp, cp
 
 
+def dropped_asyms(obj: dict, exclude_pdb: Optional[set[str]]) -> set[str]:
+    """label_asym_ids of transplants whose source pdb_id is excluded."""
+    out = set()
+    for h in obj.get("hits") or []:
+        if exclude_pdb and str(h.get("pdb_id", "")).lower() in exclude_pdb:
+            out |= {str(t["asym_id"]) for t in (h.get("transplants") or [])}
+    return out
+
+
+def _build_extractor(cp, struct, drop: set[str]):
+    from enzymeforge.data.cofactor_extractor import (
+        compute_residue_cofactor_features, parse_transplanted_ligands)
+    if struct is None or cp is None:
+        return None
+    coords = struct[0] if isinstance(struct, (tuple, list)) else struct
+    coords = coords.numpy() if hasattr(coords, "numpy") else np.asarray(coords)
+    ca = coords[:, CA_ATOM_INDEX, :]
+    text = _open_text(cp).read()
+    if drop:
+        # HETATM id element atom alt comp asym ...: field 6 is label_asym_id
+        def _asym(ln):
+            t = _TOKEN.findall(ln)
+            return t[6] if len(t) > 6 else None
+        text = "\n".join(ln for ln in text.splitlines()
+                         if not (ln.startswith("HETATM") and _asym(ln) in drop))
+    return compute_residue_cofactor_features(ca, parse_transplanted_ligands(text)).numpy()
+
+
 def build_one(uid, jp, cp, variant, struct, exclude_pdb=None):
     ca_src, scope, type_cut = VARIANTS[variant]
     obj = json.loads(_open_text(jp).read()) if jp else {"hits": None}
     keep, n_hits, n_drop = transplant_asyms(obj, exclude_pdb)
+    if scope == "extractor":
+        if exclude_pdb and jp is None:
+            return None, n_hits, n_drop     # cannot tell which ligands to drop
+        return _build_extractor(cp, struct, dropped_asyms(obj, exclude_pdb)), n_hits, n_drop
     atoms = parse_atom_site(cp) if (cp and (keep or ca_src == "cif")) else None
     if ca_src == "cif":
         if atoms is None:
@@ -301,10 +340,17 @@ def cmd_verify(a) -> int:
     for i, uid in enumerate(sample):
         jp, cp = protein_inputs(uid, a, fetched)
         for v in VARIANTS:
-            got, _, _ = build_one(uid, jp, cp, v, structs[uid])
-            if got is None:
-                res[v]["no_input"] += 1
+            try:
+                got, _, _ = build_one(uid, jp, cp, v, structs[uid])
+            except Exception as e:  # noqa: BLE001  one bad file must not end the run
+                res[v]["error"] += 1
+                worst[v].append((uid, {"error": f"{type(e).__name__}: {e}"[:200]}))
                 continue
+            if got is None:
+                # No AlphaFill file: the original extractor returns all zeros
+                # (fetch failure / 404), and build zero-fills, so score that.
+                res[v]["no_input"] += 1
+                got = np.zeros(np.asarray(ref[uid]).shape, dtype=np.float32)
             c = compare(ref[uid], got, a.tol)
             res[v]["n"] += 1
             res[v]["ok"] += c["ok"]
@@ -315,9 +361,11 @@ def cmd_verify(a) -> int:
             print(f"{i + 1}/{len(sample)}", flush=True)
     summary = {}
     for v in VARIANTS:
-        n = max(res[v]["n"], 1)
+        n = max(res[v]["n"] + res[v]["error"], 1)
         summary[v] = {"n": res[v]["n"], "no_input": res[v]["no_input"],
                       "exact_frac": res[v]["ok"] / n, "shape_ok_frac": res[v]["shape_ok"] / n,
+                      "errors": res[v]["error"],
+                      "passes": res[v]["ok"] / n >= a.gate,
                       "examples_failing": worst[v][:5]}
     top = max(summary[v]["exact_frac"] for v in VARIANTS)
     tied = [v for v in VARIANTS if summary[v]["exact_frac"] == top]
@@ -326,14 +374,15 @@ def cmd_verify(a) -> int:
     summary["_tied_best"] = tied   # indistinguishable on this sample
     summary["_gate"] = a.gate
     summary["_passes"] = summary[best]["exact_frac"] >= a.gate
+    summary["_passing"] = [v for v in VARIANTS if summary[v]["passes"]]
     summary["_fetched"] = dict(fetched)
     Path(a.report).parent.mkdir(parents=True, exist_ok=True)
     Path(a.report).write_text(json.dumps(summary, indent=1, default=str))
     for v in VARIANTS:
         s = summary[v]
         print(f"{v:12s} n={s['n']:4d} reproduces={s['exact_frac']:.3f} "
-              f"shape_ok={s['shape_ok_frac']:.3f} no_input={s['no_input']}")
-    print(f"best={tied} gate={a.gate} passes={summary['_passes']} report={a.report}")
+              f"shape_ok={s['shape_ok_frac']:.3f} no_input={s['no_input']} errors={s['errors']}")
+    print(f"best={tied} passing={summary['_passing']} gate={a.gate} report={a.report}")
     return 0 if summary["_passes"] else 1
 
 
@@ -358,10 +407,10 @@ def cmd_test_ecs(a) -> int:
 def cmd_build(a) -> int:
     from jbhi_leakage_alphafill import read_sifts
     verify_report = json.loads(Path(a.verify_report).read_text())
-    ok_variants = verify_report.get("_tied_best") or [verify_report.get("_best")]
-    if not verify_report.get("_passes") or a.variant not in ok_variants:
-        print(f"refusing: verify report {a.verify_report} does not pass with variant "
-              f"{a.variant} (best={verify_report.get('_best')}, passes={verify_report.get('_passes')})")
+    # Protocol: the chosen variant must itself clear the gate (not merely be top).
+    if not (verify_report.get(a.variant) or {}).get("passes"):
+        print(f"refusing: variant {a.variant} does not pass the gate in {a.verify_report} "
+              f"(passing={verify_report.get('_passing')})")
         return 3
     excl_ecs = {tuple(ln.strip().split(".")) for ln in Path(a.exclude_ec_file).read_text().splitlines()
                 if ln.strip()}
@@ -376,7 +425,11 @@ def cmd_build(a) -> int:
     n_fallback = 0
     for i, uid in enumerate(ids):
         jp, cp = protein_inputs(uid, a, fetched)
-        got, n_hits, n_drop = build_one(uid, jp, cp, a.variant, structs.get(uid), exclude_pdb)
+        try:
+            got, n_hits, n_drop = build_one(uid, jp, cp, a.variant, structs.get(uid), exclude_pdb)
+        except Exception as e:  # noqa: BLE001  counted below as a zero-filled protein
+            print(f"error {uid}: {type(e).__name__}: {e}"[:200], flush=True)
+            got, n_hits, n_drop = None, 0, 0
         if got is None or got.shape != np.asarray(ref[uid]).shape:
             # No AlphaFill input reachable: the protein keeps no descriptor at all
             # (zeros), never the leaky original. Counted and reported.

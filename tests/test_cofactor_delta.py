@@ -196,62 +196,83 @@ def test_mcnemar_exact_matches_the_binomial(b, c, expected):
 # --------------------------------------------------------------------------
 # verify_paper_tables.check_cofactor_ablation — the guards on limitation (v)
 # --------------------------------------------------------------------------
-def _cofactor_fixtures(tmp_path, absent_l1="5.62", l1_multiple="1.0976"):
-    """CSVs in the exact shape the two reducers emit.
+def _cofstudy_fixtures(tmp_path, ci_lo="-0.3745", boot_lo="-1.2703",
+                       sz_holm="0.067", sz_delta="2.0605", osh_delta="0.2219",
+                       n_pairs=10):
+    """CSVs in the exact shape `cofactor_study.py reduce` emits.
 
-    Values are the ones the completed MechSplit run produced, so the guard is
+    Values are the ones the completed 50-run study produced, so the guards are
     exercised against the real paragraph rather than invented prose. Changing
-    a value here simulates a re-run, which is how the negative controls work.
+    one argument simulates a re-run, which is how the negative controls work.
     """
-    d = tmp_path / "cofactor_delta.csv"
-    with d.open("w", newline="") as fh:
+    seeds = " ".join(str(s) for s in range(42, 52))
+    c = tmp_path / "contrasts.csv"
+    with c.open("w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["split", "metric", "n_paired_seeds", "on_mean", "off_mean",
-                    "delta_pp", "pooled_sd_pp", "delta_over_pooled_sd",
-                    "paired_sd_pp", "delta_over_paired_sd",
-                    "delta_seed42_pp", "delta_seed43_pp", "delta_seed44_pp"])
-        w.writerow(["mechsplit", "acc_L1", 3, 0.4636, 0.4299, 3.3700, 3.07,
-                    l1_multiple, 2.82, 1.1950, 2.52, 1.08, 6.51])
-        w.writerow(["mechsplit", "acc_L2", 3, 0.2560, 0.2346, 2.1467, 2.81,
-                    0.7640, 4.29, 0.5004, -0.35, -0.32, 7.10])
-        w.writerow(["mechsplit", "acc_L3", 3, 0.1262, 0.1405, -1.4433, 1.84,
-                    -0.7844, 2.48, -0.5820, -2.76, -2.98, 1.43])
-    s = tmp_path / "cofactor_stratified.csv"
+        w.writerow(["family", "contrast", "level", "n_pairs", "seeds",
+                    "delta_pp", "paired_sd_pp", "ci_lo_pp", "ci_hi_pp",
+                    "t", "p", "n_positive", "p_holm"])
+        w.writerow(["primary", "on-zero", "acc_L1", n_pairs, seeds,
+                    "2.2825", "3.7141", ci_lo, "4.9394",
+                    "1.9433", "0.0839", 7, "0.0839"])
+        w.writerow(["secondary_contrast", "on-shuffle", "acc_L1", n_pairs, seeds,
+                    osh_delta, "4.3365", "-2.8802", "3.3240",
+                    "0.1618", "0.8750", 5, "1.0"])
+        w.writerow(["secondary_contrast", "on-off", "acc_L1", n_pairs, seeds,
+                    "2.9181", "6.7949", "-1.9428", "7.7789",
+                    "1.3580", "0.2075", 6, "1.0"])
+        w.writerow(["secondary_contrast", "zero-off", "acc_L1", n_pairs, seeds,
+                    "0.6356", "4.3377", "-2.4674", "3.7386",
+                    "0.4634", "0.6541", 5, "1.0"])
+        w.writerow(["secondary_contrast", "shuffle-zero", "acc_L1", n_pairs, seeds,
+                    sz_delta, "2.0483", "0.5953", "3.5258",
+                    "3.1811", "0.0112", 9, sz_holm])
+        w.writerow(["secondary_contrast", "noleak-zero", "acc_L1", n_pairs, seeds,
+                    "1.5628", "4.3944", "-1.5807", "4.7064",
+                    "1.1246", "0.2898", 6, "1.0"])
+        w.writerow(["secondary_contrast", "on-noleak", "acc_L1", n_pairs, seeds,
+                    "0.7196", "2.3266", "-0.9448", "2.3840",
+                    "0.9781", "0.3536", 7, "1.0"])
+        w.writerow(["secondary_level", "on-zero", "acc_L2", n_pairs, seeds,
+                    "0.2393", "2.5176", "-1.5617", "2.0404",
+                    "0.3006", "0.7705", 5, "1.0"])
+        w.writerow(["secondary_level", "on-zero", "acc_L3", n_pairs, seeds,
+                    "-0.0048", "1.5655", "-1.1246", "1.1151",
+                    "-0.0096", "0.9925", 7, "1.0"])
+    p = tmp_path / "protein_level_intervals.csv"
+    with p.open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["contrast", "level", "delta_pp", "boot_lo_pp",
+                    "boot_hi_pp", "n_clusters", "n_seed_pairs"])
+        w.writerow(["on-zero", "acc_L1", "2.2825", boot_lo, "6.2633", 222, 10])
+        w.writerow(["on-zero", "acc_L2", "0.2393", "-2.4353", "3.0082", 222, 10])
+        w.writerow(["on-zero", "acc_L3", "-0.0048", "-1.6075", "1.4514", 222, 10])
+    s = tmp_path / "stratified.csv"
     with s.open("w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["split", "stratum", "n", "metric", "n_paired_seeds",
-                    "on_mean", "off_mean", "delta_pp", "pooled_sd_pp",
-                    "delta_over_pooled_sd", "paired_sd_pp", "delta_over_paired_sd"])
-        w.writerow(["mechsplit", "all", 6309, "acc_L1", 3, 0.4636, 0.4299,
-                    3.37, 3.07, 1.10, 2.82, 1.20])
-        w.writerow(["mechsplit", "cofactor_bearing", 5829, "acc_L1", 3, 0.4617,
-                    0.4298, 3.19, 3.52, 0.90, 3.76, 0.85])
-        w.writerow(["mechsplit", "cofactor_absent", 480, "acc_L1", 3, 0.4868,
-                    0.4306, absent_l1, 4.90, 1.15, 8.97, 0.63])
-    m = tmp_path / "cofactor_stratified_mcnemar.csv"
-    with m.open("w", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow(["seed", "stratum", "n", "on_only_correct",
-                    "off_only_correct", "p_exact"])
-        w.writerow([43, "cofactor_bearing", 5829, 735, 738, 0.9584])
-        w.writerow([43, "cofactor_absent", 480, 91, 20, 0.0])
-    return d, s, m
+        w.writerow(["contrast", "level", "stratum", "n_proteins", "n_pairs",
+                    "delta_pp", "paired_sd_pp"])
+        w.writerow(["on-zero", "acc_L1", "cofactor_bearing", 5829, 10,
+                    "2.3589", "3.9255"])
+        w.writerow(["on-zero", "acc_L1", "cofactor_absent", 480, 10,
+                    "1.3542", "2.0489"])
+    return c, p, s
 
 
 @pytest.fixture()
 def vpt(monkeypatch, tmp_path):
     sys.path.insert(0, str(ROOT / "scripts"))
     import verify_paper_tables as v
-    d, s, m = _cofactor_fixtures(tmp_path)
-    monkeypatch.setattr(v, "COFACTOR_DELTA_CSV", d)
-    monkeypatch.setattr(v, "COFACTOR_STRAT_CSV", s)
-    monkeypatch.setattr(v, "COFACTOR_MCNEMAR_CSV", m)
+    c, p, s = _cofstudy_fixtures(tmp_path)
+    monkeypatch.setattr(v, "COFSTUDY_CONTRASTS", c)
+    monkeypatch.setattr(v, "COFSTUDY_PROTEIN_CI", p)
+    monkeypatch.setattr(v, "COFSTUDY_STRAT", s)
     v.failures.clear(); v.skipped.clear(); v.checked = 0
     return v, tmp_path
 
 
 def test_limitation_v_matches_the_reduced_csvs(vpt):
-    """Every number the paragraph quotes is in the artifacts it cites."""
+    """Every number the paragraphs quote is in the artifacts they cite."""
     v, _ = vpt
     v.check_cofactor_ablation(verbose=False)
     assert v.failures == []
@@ -259,25 +280,53 @@ def test_limitation_v_matches_the_reduced_csvs(vpt):
     assert v.checked >= 20
 
 
-def test_guard_fires_if_a_rerun_clears_two_pooled_sd(vpt, tmp_path):
-    """The null claim must not survive a re-run that resolves an effect."""
+def test_guard_fires_if_the_primary_interval_excludes_zero(vpt, tmp_path):
+    """"Not demonstrated" must not survive a re-run that resolves an effect.
+
+    The protocol demonstrates a contribution only when BOTH lower bounds clear
+    zero, so the control moves both.
+    """
     v, _ = vpt
-    _cofactor_fixtures(tmp_path, l1_multiple="2.4")
+    _cofstudy_fixtures(tmp_path, ci_lo="0.5000", boot_lo="0.3000")
     v.check_cofactor_ablation(verbose=False)
-    assert any("clears two pooled SD" in f for f in v.failures)
+    assert any("both lower bounds above zero" in f for f in v.failures)
 
 
-def test_guard_fires_if_the_specificity_claim_inverts(vpt, tmp_path):
-    """'no smaller where no cofactor exists' must be checked, not asserted."""
+def test_guard_does_not_fire_when_only_one_bound_clears_zero(vpt, tmp_path):
+    """One bound above zero is not a demonstration under the protocol."""
     v, _ = vpt
-    _cofactor_fixtures(tmp_path, absent_l1="1.00")
+    _cofstudy_fixtures(tmp_path, ci_lo="0.5000")
     v.check_cofactor_ablation(verbose=False)
-    assert any("no smaller on the cofactor-absent subset" in f for f in v.failures)
+    assert not any("both lower bounds above zero" in f for f in v.failures)
+
+
+def test_guard_fires_if_a_secondary_contrast_clears_holm(vpt, tmp_path):
+    """shuffle-zero sits at Holm 0.067; a re-run could cross 0.05."""
+    v, _ = vpt
+    _cofstudy_fixtures(tmp_path, sz_holm="0.0300")
+    v.check_cofactor_ablation(verbose=False)
+    assert any("Holm p < 0.05" in f for f in v.failures)
+
+
+def test_guard_fires_if_the_shuffle_reading_inverts(vpt, tmp_path):
+    """"A permuted descriptor reproduces most of the difference" is checked."""
+    v, _ = vpt
+    _cofstudy_fixtures(tmp_path, sz_delta="0.5000", osh_delta="1.8000")
+    v.check_cofactor_ablation(verbose=False)
+    assert any("reproduces most of" in f for f in v.failures)
+
+
+def test_guard_fires_if_the_seed_count_changes(vpt, tmp_path):
+    """Ten paired seeds are pre-registered; adding or dropping runs must show."""
+    v, _ = vpt
+    _cofstudy_fixtures(tmp_path, n_pairs=8)
+    v.check_cofactor_ablation(verbose=False)
+    assert any("different number of pairs" in f for f in v.failures)
 
 
 def test_absent_artifacts_skip_rather_than_fail(vpt, tmp_path):
-    """A checkout without the run directory skips; it does not report a null."""
+    """A checkout without the study skips; it does not report a null."""
     v, _ = vpt
-    v.COFACTOR_DELTA_CSV = tmp_path / "nope.csv"
+    v.COFSTUDY_CONTRASTS = tmp_path / "nope.csv"
     v.check_cofactor_ablation(verbose=False)
     assert v.failures == [] and len(v.skipped) == 1

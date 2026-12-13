@@ -47,12 +47,15 @@ makes MechSplit harder, not easier (details in the supplement).
 
 Cofactor identities come from AlphaFill~\cite{hekkelman2023alphafill}, which
 copies ligand coordinates from sequence-matched experimental structures onto
-AlphaFold models. We keep transplanted ligands matching a curated list of 20
-cofactor and metal-ion types. Cofactor context enters the model as a
+AlphaFold models. All transplanted ligands contribute: the curated list of 20
+cofactor and metal-ion types governs the type block only, not which ligands
+are retained. Cofactor context enters the model as a
 \emph{per-residue} 21-dimensional descriptor: dimension~0 is the distance from
-the residue's C$\alpha$ to the nearest transplanted ligand heteroatom,
+the residue's C$\alpha$ to the nearest atom of any transplanted ligand
+(every \texttt{HETATM} record, hydrogens included),
 normalised by a 20~\AA{} cutoff and clipped to $[0,1]$, and dimensions 1--20
-one-hot encode the type of that nearest ligand (Supplementary
+one-hot encode the type of that nearest ligand when it is one of the 20
+curated types and are zero otherwise (Supplementary
 Section~\suppref{sec:supp_cofactor_desc}{S3}). Enzymes with no AlphaFill cofactor
 (${\sim}$8\% of the dataset) receive an identically-zero descriptor; the model
 has no dedicated no-cofactor parameter.

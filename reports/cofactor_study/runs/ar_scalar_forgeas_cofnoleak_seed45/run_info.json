@@ -1,0 +1,19 @@
+{
+ "row": "ar_scalar_forgeas_cofnoleak",
+ "seed": 45,
+ "attempts": [
+  {
+   "job": "41708391",
+   "node": "c0249",
+   "gpu": "NVIDIA A100 80GB PCIe",
+   "sha": "095023f",
+   "resumed": false,
+   "wall_s": 5856,
+   "rc": 0,
+   "workers": 4,
+   "packed_stores": "--packed-store data/generated/esm2_650m_pt=data/packed/esm2_650m_mechsplit --packed-store data/generated/forgeas_features=data/packed/forgeas_scalar2_mechsplit",
+   "finished": true
+  }
+ ],
+ "git_sha": "095023f"
+}
