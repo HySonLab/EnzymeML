@@ -39,7 +39,7 @@ training proteins, but the shipped MechSplit training list is its intersection
 with a 30\%-identity-filtered set, i.e.\ 25{,}923 proteins; the standard-split
 list is the full 74{,}487 non-test CLEAN records with no identity filter. The
 two splits are therefore not matched on training-set construction. The asymmetry
-makes MechSplit harder, not easier (details in the supplement).
+makes MechSplit harder, not easier (Supplementary Section~\suppref{sec:supp_mechsplit}{S1}).
 
 % =====================================================================
 \subsection{Cofactor feature extraction}
@@ -65,8 +65,7 @@ has no dedicated no-cofactor parameter.
 % =====================================================================
 
 EnzymeForge combines four residue-level feature streams
-(Fig.~\ref{fig:architecture}); architecture dimensions and equations for each
-stream are given in the supplement.
+(Fig.~\ref{fig:architecture}); Fig.~\ref{fig:architecture} gives each stream's tensor dimensions.
 \textbf{Sequence:} frozen ESM-2 650M~\cite{lin2023evolutionary} embeddings.
 \textbf{Structure:} backbone coordinates from AlphaFold
 DB~\cite{jumper2021alphafold,varadi2022alphafolddb}, with ESMFold~\cite{lin2023evolutionary}
@@ -153,8 +152,7 @@ catalytic probability, an MC-dropout uncertainty and a 128-d embedding per
 residue; features are extracted offline and cached. The identity filter removes
 detected homologs only, so remote homologs survive. The extraction pass is not
 seeded, so re-running it does not reproduce the released cache bit-for-bit; the
-cache is distributed with the data release. Architecture, losses and the
-leakage control are in the supplement. In the scalar-only variant FA(sc), the
+cache is distributed with the data release. Its architecture and pre-training losses are shown in Fig.~\ref{fig:architecture}(c). In the scalar-only variant FA(sc), the
 best MechSplit configuration, only the two scalar channels are used.
 
 \textbf{Autoregressive (AR) head.} The optional AR head replaces the flat
@@ -177,7 +175,7 @@ of $0.1$ on the flat classifier only, float32 throughout, and AdamW with a
 cosine schedule (peak LR $1{\times}10^{-4}$; up to 30 epochs, 50 for
 configurations carrying the AR head, with early stopping) on 1$\times$ NVIDIA
 A100. Main-table results are averaged over seeds 42, 43 and 44; full
-hyperparameters are in the supplement.
+hyperparameters are in Supplementary Section~\suppref{sec:supp_hparams}{S10}.
 
 \textbf{Metrics.} We report accuracy, macro F1 and AUROC, and hierarchical
 accuracy and macro F1 at each EC level (acc$_{\text{L1}}$--acc$_{\text{L4}}$,
@@ -234,9 +232,8 @@ CLEAN was retrained once per split with its published hyperparameters and had no
 comparable freedom. Selecting a winner from 19 candidates on the same test set
 that reports the margin biases it upward, so we make no claim of superiority over
 CLEAN from any single configuration. The bootstrap intervals do not correct for
-selection. A selection-cost check on MechSplit (configuration chosen on a random
-2{,}000-protein subset, scored on the held-out 4{,}309, ten splits) is described
-in the supplement.
+selection. A selection-cost check on MechSplit (one of six configurations chosen on a random
+2{,}000-protein subset, scored on the held-out 4{,}309, ten splits) is described in Supplementary Section~\suppref{sec:supp_selection}{S11}.
 
 \textbf{Limitations.} The original MechSplit builder was lost, entry linkage is by
 EC number only, MechSplit and standard-split training sets are not matched, and

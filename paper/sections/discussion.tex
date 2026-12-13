@@ -31,7 +31,7 @@ margin-to-noise ratios in \path{reports/pooled_sd_margins/}. ForgeAS is
 unresolved: its scalar channel is an accuracy effect that does not survive
 class balancing, the full embedding is slightly negative under gated fusion, and
 its pairwise similarity separates same-EC low-identity pairs from background
-only weakly (Supplement). We therefore present the ordering, not the individual
+only weakly (technical report). We therefore present the ordering, not the individual
 magnitudes, as the result.
 
 Reports of EC prediction accuracy should supplement sequence-identity splits with
@@ -53,9 +53,8 @@ three once training variance is included.
 Tables~\ref{tab:standard} and~\ref{tab:mechsplit} were chosen from 19 candidates
 by their test-set performance, and the best configuration differs between the
 two benchmarks. This biases the reported margins upward; the bootstrap intervals
-do not correct for it. A selection-cost check on MechSplit (ten random
-2{,}000/4{,}309 splits) put the cost at about 0.2\,pp, which bounds but does not
-remove the concern (Supplement).
+do not correct for it. A selection-cost check on MechSplit (one of six configurations chosen on each of ten random 2{,}000/4{,}309 splits) put the cost at about 0.1\,pp, which bounds but does not
+remove the concern, and covers only those six (Supplementary Section~\suppref{sec:supp_selection}{S11}).
 (iii)~\emph{Split construction.} The script that drew the MechSplit entry
 partition was lost; the split is released as a fixed artifact that can be
 audited and reused, not as a procedure that can be rerun, and we have not

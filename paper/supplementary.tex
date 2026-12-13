@@ -119,6 +119,35 @@ EF\,+\,G\,+\,AR\,+\,FA & $+$2.22 [$-$0.54, $+$4.98] & $+$0.99 [$-$3.35, $+$5.33]
 
 % Cofactor contribution study: all contrasts (generated from
 % reports/cofactor_study/final/ at commit 815b81e).
+\section{Cofactor ablation}
+\label{sec:supp_cofactor_ablation}
+Table~\ref{tab:cofactor-contrasts} gives every contrast of the pre-registered cofactor ablation on MechSplit (five arms, ten seeds each), discussed in main-text limitation~(v). The protocol is in \path{scripts/cofstudy/PROTOCOL.md}; per-run outputs and contrasts are in \path{reports/cofactor_study/final/}.
+
 \input{cofactor_contrasts_supp}
+
+\section{Training hyperparameters}
+\label{sec:supp_hparams}
+Table~\ref{tab:supp_hparams} lists the values shared by all 36 sweep configurations (17 standard, 19 MechSplit), read from each run's configuration file under \path{reports/ablation_sweep_standard/} and \path{reports/ablation_sweep_mechsplit/}. Configurations differ only in fusion type, the AR head, the training budget (Section~\ref{sec:supp_convergence}) and, in one configuration per split, an auxiliary contrastive loss (weight 0.1 or 0.3).
+\begin{table}[t]
+\centering\footnotesize
+\caption{\textbf{Training hyperparameters shared by all sweep configurations.}}
+\label{tab:supp_hparams}
+\begin{tabular}{ll}
+\toprule
+Optimiser & AdamW, weight decay $10^{-4}$, gradient clipping 1.0 \\
+Learning rate & $10^{-4}$ peak; 500 linear warm-up steps, cosine decay to $10^{-6}$ \\
+Batch size & 16, gradient accumulation 4 (effective 64) \\
+Validation & 10\% of the training partition, early stopping (Section~\ref{sec:supp_convergence}) \\
+Classification loss & focal, $\gamma=2$, $\alpha=0.25$; label smoothing 0.1 (flat-classifier loss) \\
+AR head loss & $0.4\,\mathcal{L}_{\text{local}} + 0.6\,\mathcal{L}_{\text{global}}$ \\
+Model width & $d=256$, 4 attention heads, 1 GearNet message-passing step \\
+Dropout & fusion 0.2, classifier 0.1; ForgeAS branch zeroed per sample with $p=0.15$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Cost of selecting configurations on the test set}
+\label{sec:supp_selection}
+The reported MechSplit configuration is the best of 19 on the full test set. To bound what that choice is worth, we repeated it on ten random splits of the 6{,}309 test proteins: one of six configurations (EF base, EF\,+\,G, EF\,+\,G\,+\,FA, EF\,+\,AR, EF\,+\,AR\,+\,FA(sc), EF\,+\,G\,+\,AR\,+\,FA) was chosen by 3-seed acc$_{\text{L1}}$ on 2{,}000 proteins and scored on the remaining 4{,}309, from saved per-protein predictions, without retraining. EF\,+\,AR\,+\,FA(sc) was chosen in all ten splits; its held-out margin over CLEAN averaged $+$6.85\,pp (range $+$6.56 to $+$7.08), against $+$6.96\,pp on the full test set, so selection among these six is worth about 0.1\,pp. The other 13 configurations were not candidates, so this does not bound selection over all 19 (\path{reports/selection_split/mechsplit_selection_protocol.json}).
 
 \end{document}
