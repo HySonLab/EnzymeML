@@ -127,7 +127,7 @@ Table~\ref{tab:cofactor-contrasts} gives every contrast of the pre-registered co
 
 \section{Training hyperparameters}
 \label{sec:supp_hparams}
-Table~\ref{tab:supp_hparams} lists the values shared by all 36 sweep configurations (17 standard, 19 MechSplit), read from each run's configuration file under \path{reports/ablation_sweep_standard/} and \path{reports/ablation_sweep_mechsplit/}. Configurations differ only in fusion type, the AR head, the training budget (Section~\ref{sec:supp_convergence}) and, in one configuration per split, an auxiliary contrastive loss (weight 0.1 or 0.3).
+Table~\ref{tab:supp_hparams} lists the values shared by all 36 sweep configurations (17 standard, 19 MechSplit), read from each run's configuration file under \path{reports/ablation_sweep_standard/} and \path{reports/ablation_sweep_mechsplit/}. Configurations differ in the components they enable (fusion type, AR head, ForgeAS inputs), in training budget (Section~\ref{sec:supp_convergence}) and, in exploratory configurations that the main-text tables do not report, in the loss or training scheme (sigmoid BCE, an evidential loss, an auxiliary contrastive loss with weight 0.1 or 0.3, a second training stage).
 \begin{table}[t]
 \centering\footnotesize
 \caption{\textbf{Training hyperparameters shared by all sweep configurations.}}
@@ -138,7 +138,7 @@ Optimiser & AdamW, weight decay $10^{-4}$, gradient clipping 1.0 \\
 Learning rate & $10^{-4}$ peak; 500 linear warm-up steps, cosine decay to $10^{-6}$ \\
 Batch size & 16, gradient accumulation 4 (effective 64) \\
 Validation & 10\% of the training partition, early stopping (Section~\ref{sec:supp_convergence}) \\
-Classification loss & focal, $\gamma=2$, $\alpha=0.25$; label smoothing 0.1 (flat-classifier loss) \\
+Classification loss & focal, $\gamma=2$, $\alpha=0.25$ (main-text rows); label smoothing 0.1 on the flat classifier \\
 AR head loss & $0.4\,\mathcal{L}_{\text{local}} + 0.6\,\mathcal{L}_{\text{global}}$ \\
 Model width & $d=256$, 4 attention heads, 1 GearNet message-passing step \\
 Dropout & fusion 0.2, classifier 0.1; ForgeAS branch zeroed per sample with $p=0.15$ \\
