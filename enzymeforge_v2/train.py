@@ -159,6 +159,9 @@ class V2TrainingConfig:
     use_cofactor: bool = True
     use_active_site: bool = True
     use_structure: bool = True
+    # Cofactor input control (J-BHI review M6): "normal" | "zero" | "shuffle".
+    # Applied to records by the sweep driver; the model is unchanged.
+    cofactor_input_mode: str = "normal"
 
     # --- Optimizer ---
     lr: float = 1e-4
@@ -923,8 +926,13 @@ def evaluate_on_loader(
     use_cofactor: bool = True,
     use_active_site: bool = True,
     idx_to_ec: dict[int, str] | None = None,
+    predictions_out: dict[str, Any] | None = None,
 ) -> EvalMetrics:
     """Run a trained v2 model on a DataLoader and return macro F1 + top-k accuracy.
+
+    If ``predictions_out`` is a dict it is filled with per-protein
+    ``uniprot_ids``, argmax ``preds`` and ``targets`` (loader order), so a run
+    can be re-read protein by protein without re-scoring its checkpoint.
 
     Parameters
     ----------
@@ -954,6 +962,7 @@ def evaluate_on_loader(
 
     all_probs: list[torch.Tensor] = []
     all_targets: list[torch.Tensor] = []
+    all_uids: list[str] = []
 
     for batch in loader:
         output = model(
@@ -972,6 +981,7 @@ def evaluate_on_loader(
         probs = torch.softmax(logits, dim=-1).detach().cpu()
         all_probs.append(probs)
         all_targets.append(batch["ec_labels"].detach().cpu())
+        all_uids.extend(batch.get("uniprot_ids", []))
 
     if not all_probs:
         return EvalMetrics(0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
@@ -980,6 +990,10 @@ def evaluate_on_loader(
     targets = torch.cat(all_targets, dim=0)                      # [N]
     n, num_classes = int(probs.shape[0]), int(probs.shape[1])
     preds = probs.argmax(dim=-1)
+    if predictions_out is not None:
+        predictions_out["uniprot_ids"] = list(all_uids)
+        predictions_out["preds"] = preds.numpy().copy()
+        predictions_out["targets"] = targets.numpy().copy()
 
     accuracy = float((preds == targets).float().mean().item())
 

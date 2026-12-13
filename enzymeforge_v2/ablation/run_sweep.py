@@ -80,6 +80,7 @@ from enzymeforge_v2.ablation.rows import (
 from enzymeforge_v2.data_loader import (
     EnzymeForgeV2Dataset,
     V2Record,
+    apply_cofactor_input_mode,
     build_records_from_pickles,
     enzymeforge_v2_collate,
 )
@@ -190,6 +191,11 @@ class SweepConfig:
     device: str = "cpu"
     num_workers: int = 4
     seed: int = 42
+    # False: workers are re-created each epoch. The DataLoader then draws its
+    # base seed from the shuffle generator once per epoch, exactly as with
+    # num_workers=0, so the batch order does not depend on num_workers and a
+    # resumed run replays the uninterrupted one. True keeps the old behaviour.
+    persistent_workers: bool = True
 
     run_disabled: bool = False
     dry_run: bool = False
@@ -232,6 +238,7 @@ def _build_loader(
     num_workers: int,
     expected_input_dim: Optional[int] = None,
     seed: Optional[int] = None,
+    persistent_workers: bool = True,
 ) -> DataLoader:
     """Wrap a list of :class:`V2Record` in a DataLoader ready for training.
 
@@ -259,7 +266,7 @@ def _build_loader(
         collate_fn=enzymeforge_v2_collate,
         num_workers=num_workers,
         pin_memory=(num_workers > 0),
-        persistent_workers=(num_workers > 0),
+        persistent_workers=(num_workers > 0 and persistent_workers),
         generator=generator,
     )
 
@@ -354,6 +361,14 @@ def run_single_row(
         seed_everything(sweep_config.seed)
 
         resolved_config = _apply_overrides(base_training_config, row.v2_config_overrides)
+        _row_cofactors_pkl = (
+            sweep_config.project_root / row.cofactors_pkl
+            if row.cofactors_pkl is not None else sweep_config.cofactors_pkl)
+        if row.cofactors_pkl is not None:
+            if not Path(_row_cofactors_pkl).is_file():
+                raise FileNotFoundError(
+                    f"row {row.name}: cofactor pickle {_row_cofactors_pkl} not found")
+            logger.warning("row %s: cofactor pickle %s", row.name, _row_cofactors_pkl)
 
         if row.active_site_cache_subdir is not None:
             resolved_config.active_site_cache_dir = (
@@ -395,7 +410,7 @@ def run_single_row(
             train_ids,
             clean_records_pkl=sweep_config.clean_records_pkl,
             structures_pkl=sweep_config.structures_pkl,
-            cofactors_pkl=sweep_config.cofactors_pkl,
+            cofactors_pkl=_row_cofactors_pkl,
             embeddings_pt_dir=sweep_config.embeddings_pt_dir,
             ec_label_map=ec_label_map,
         )
@@ -416,6 +431,15 @@ def run_single_row(
                 f"embeddings or structures are missing. Check data/generated/ "
                 f"directories. Aborting to prevent training on incomplete data."
             )
+
+        # --- Cofactor input control (J-BHI review M6) ---
+        # "normal" returns the same list; "zero"/"shuffle" keep the cofactor
+        # branch and its parameters but remove the protein-specific signal.
+        records = apply_cofactor_input_mode(
+            records, resolved_config.cofactor_input_mode, seed=sweep_config.seed)
+        if resolved_config.cofactor_input_mode != "normal":
+            logger.info("row %s: cofactor_input_mode=%s applied to %d training records",
+                        row.name, resolved_config.cofactor_input_mode, len(records))
 
         # --- Validation split (deterministic 90/10) ---
         import random
@@ -453,6 +477,7 @@ def run_single_row(
             batch_size=sweep_config.batch_size,
             shuffle=True,
             num_workers=sweep_config.num_workers,
+            persistent_workers=sweep_config.persistent_workers,
             expected_input_dim=resolved_config.input_dim,
             seed=sweep_config.seed,
         )
@@ -465,6 +490,7 @@ def run_single_row(
                 batch_size=sweep_config.batch_size,
                 shuffle=False,
                 num_workers=sweep_config.num_workers,
+            persistent_workers=sweep_config.persistent_workers,
                 expected_input_dim=resolved_config.input_dim,
             )
 
@@ -563,6 +589,7 @@ def run_single_row(
             )
 
         for epoch in range(start_epoch, row_epochs):
+            _t_epoch = time.time()
             epoch_hist = trainer.train_epoch(
                 train_loader, total_steps=total_steps,
             )
@@ -582,9 +609,15 @@ def run_single_row(
                     "epoch": epoch + 1,
                     "mean_loss": avg,
                     "lr": epoch_hist[-1].lr,
+                    # elapsed seconds, so per-epoch cost survives a lost log
+                    "train_s": round(time.time() - _t_epoch, 1),
                 }
 
                 # Early stopping on val macro F1 if val set exists, else train loss
+                logger.warning(
+                    "row %s: epoch %d/%d trained in %.0f s, mean loss=%.4f",
+                    row.name, epoch + 1, row_epochs, epoch_summary["train_s"], avg,
+                )
                 if val_loader is not None:
                     val_metrics = evaluate_on_loader(
                         trainer.model,
@@ -598,6 +631,7 @@ def run_single_row(
                         "row %s: epoch %d val macro_f1=%.4f acc=%.4f",
                         row.name, epoch + 1, val_metrics.macro_f1, val_metrics.accuracy,
                     )
+                    epoch_summary["epoch_wall_s"] = round(time.time() - _t_epoch, 1)
                     epoch_summary["val_macro_f1"] = val_metrics.macro_f1
                     epoch_summary["val_accuracy"] = val_metrics.accuracy
                     if val_metrics.acc_L1 is not None:
@@ -656,10 +690,15 @@ def run_single_row(
                 split_ids,
                 clean_records_pkl=sweep_config.clean_records_pkl,
                 structures_pkl=sweep_config.structures_pkl,
-                cofactors_pkl=sweep_config.cofactors_pkl,
+                cofactors_pkl=_row_cofactors_pkl,
                 embeddings_pt_dir=sweep_config.embeddings_pt_dir,
                 ec_label_map=ec_label_map,
             )
+            # Same control at test time; a different seed so the test
+            # permutation is not tied to the training one.
+            split_records = apply_cofactor_input_mode(
+                split_records, resolved_config.cofactor_input_mode,
+                seed=sweep_config.seed + 1)
             split_loader = _build_loader(
                 split_records,
                 active_site_cache_dir=active_site_cache_dir,
@@ -667,8 +706,10 @@ def run_single_row(
                 batch_size=sweep_config.batch_size,
                 shuffle=False,
                 num_workers=sweep_config.num_workers,
+            persistent_workers=sweep_config.persistent_workers,
                 expected_input_dim=resolved_config.input_dim,
             )
+            pred_out: dict[str, Any] = {}
             metrics = evaluate_on_loader(
                 trainer.model,
                 split_loader,
@@ -676,7 +717,21 @@ def run_single_row(
                 use_cofactor=resolved_config.use_cofactor,
                 use_active_site=resolved_config.use_active_site,
                 idx_to_ec=idx_to_ec,
+                predictions_out=pred_out,
             )
+            if pred_out.get("uniprot_ids"):
+                # Per-protein record for paired / clustered / stratified reads.
+                # cofactor_present is taken from the records AFTER the input
+                # control, so it is all-False on the zero arm by construction;
+                # stratify with the normal arm's mask.
+                import numpy as _np
+                _np.savez_compressed(
+                    row_output / f"{split_name}_pred.npz",
+                    uniprot_ids=_np.asarray(pred_out["uniprot_ids"]),
+                    preds=pred_out["preds"], targets=pred_out["targets"],
+                    cofactor_present=_np.asarray(
+                        [bool(r.cofactor.abs().sum() > 0) for r in split_records]),
+                )
             eval_results[split_name] = metrics.to_dict()
             hier_str = ""
             if metrics.acc_L1 is not None:
@@ -706,6 +761,8 @@ def run_single_row(
                 "row_index": row.index,
                 "num_train_records": len(train_records),
                 "num_ec_classes": resolved_config.num_ec_classes,
+                "cofactors_pkl": str(_row_cofactors_pkl),
+                "cofactor_input_mode": resolved_config.cofactor_input_mode,
                 "eval": eval_results,
             },
             indent=2,
@@ -782,7 +839,16 @@ def _build_cli() -> argparse.ArgumentParser:
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--num-workers", type=int, default=2)
+    parser.add_argument("--no-persistent-workers", dest="persistent_workers",
+                        action="store_false",
+                        help="Re-create DataLoader workers every epoch so batch order "
+                             "matches num_workers=0 and resumes replay exactly.")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--packed-store", action="append", default=[], metavar="SRC_DIR=PREFIX",
+        help="Serve SRC_DIR/{uid}.pt from the packed store PREFIX(.bin/.index.json) "
+             "built by scripts/pack_feature_store.py. Repeatable. Values are "
+             "bit-identical to torch.load; only the file access changes.")
 
     parser.add_argument("--run-disabled", action="store_true",
                         help="Also run rows marked enabled=False.")
@@ -802,6 +868,16 @@ def main(argv: Optional[list[str]] = None) -> int:
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
     )
 
+    if args.packed_store:
+        from enzymeforge_v2.packed_store import register_store
+        for spec in args.packed_store:
+            src, sep, prefix = spec.partition("=")
+            if not sep or not src or not prefix:
+                parser.error(f"--packed-store expects SRC_DIR=PREFIX, got {spec!r}")
+            store = register_store(src, prefix)
+            logger.warning("packed store: %s -> %s (%d tensors, max_cols=%s)",
+                           src, prefix, len(store), store.max_cols)
+
     sweep_config = SweepConfig(
         project_root=args.project_root.resolve(),
         output_dir=args.output_dir.resolve(),
@@ -818,6 +894,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         lr=args.lr,
         device=args.device,
         num_workers=args.num_workers,
+        persistent_workers=args.persistent_workers,
         seed=args.seed,
         run_disabled=args.run_disabled,
         dry_run=args.dry_run,
@@ -853,6 +930,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     manifest = {
         "finished_at": datetime.now(timezone.utc).isoformat(),
+        "packed_stores": list(args.packed_store),
         "project_root": str(sweep_config.project_root),
         "output_dir": str(sweep_config.output_dir),
         "num_rows": len(summaries),

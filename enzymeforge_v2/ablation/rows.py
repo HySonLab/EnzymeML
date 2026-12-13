@@ -107,6 +107,9 @@ class AblationRow:
     required_artifacts: list[str] = field(default_factory=list)
     enabled: bool = True
     notes: str = ""
+    # Path (relative to the project root) of an alternative cofactor pickle
+    # for this row; None uses the sweep's --cofactors-pkl.
+    cofactors_pkl: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -1106,6 +1109,94 @@ ROWS: list[AblationRow] = [
             "ForgeAS add anything over a PLM with the hierarchical head. "
             "Same budget as ar_baseline (50 epochs, patience 8). Disabled "
             "by default so the standard sweep is unchanged; run with --row."
+        ),
+    ),
+    AblationRow(
+        index=40,
+        name="ar_scalar_forgeas_cofzero",
+        description=(
+            "Row 22 with every cofactor matrix set to zero at train and test time (branch kept)."
+        ),
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "active_site_dim": 2,
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+            "cofactor_input_mode": "zero",
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=False,
+        notes=(
+            "J-BHI review M6: input-level cofactor control at matched capacity. "
+            "Identical to row 22 (ar_scalar_forgeas) except cofactor_input_mode; "
+            "the branch and its parameters are kept, unlike row 37 which removes "
+            "the branch. Run on MechSplit, seeds 42/43/44, with --row."
+        ),
+    ),
+    AblationRow(
+        index=41,
+        name="ar_scalar_forgeas_cofshuffle",
+        description=(
+            "Row 22 with cofactor matrices permuted across proteins at train and test time (branch kept)."
+        ),
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "active_site_dim": 2,
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+            "cofactor_input_mode": "shuffle",
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=False,
+        notes=(
+            "J-BHI review M6: input-level cofactor control at matched capacity. "
+            "Identical to row 22 (ar_scalar_forgeas) except cofactor_input_mode; "
+            "the branch and its parameters are kept, unlike row 37 which removes "
+            "the branch. Run on MechSplit, seeds 42/43/44, with --row."
+        ),
+    ),
+    AblationRow(
+        index=42,
+        name="ar_scalar_forgeas_cofnoleak",
+        description=(
+            "Row 22 with the cofactor descriptor rebuilt from AlphaFill transplants whose "
+            "source PDB entry carries no MechSplit test-set EC (branch and input kept)."
+        ),
+        v2_config_overrides={
+            "use_cofactor": True,
+            "use_active_site": True,
+            "active_site_dim": 2,
+            "autoregressive_head": True,
+            "epochs": 50,
+            "patience": 8,
+        },
+        active_site_cache_subdir="forgeas_features",
+        required_artifacts=[
+            "esm_cache",
+            "forgeas_main_checkpoint",
+            "forgeas_features",
+        ],
+        enabled=False,
+        cofactors_pkl="data/enzymeforge/processed/all_cofactors_noleak_mechsplit.pkl",
+        notes=(
+            "Leakage control for limitation (vi): identical to row 22 except the cofactor "
+            "pickle, built by scripts/cofactor_descriptor_rebuild.py build --exclude-ec-file "
+            "with the MechSplit test ECs, applied to train and test proteins alike. Only "
+            "valid after the rebuild's verify step reproduces all_cofactors.pkl."
         ),
     ),
 ]

@@ -126,3 +126,24 @@ class TestEvaluateOnLoader:
             model, loader, use_cofactor=False, use_active_site=True,
         )
         assert metrics.num_samples == 3
+
+
+class TestPredictionsOut:
+    def test_predictions_match_metrics_and_order(self, tmp_path):
+        records = [_make_record(f"P{i}", 6 + i, ec_label=i % 3, seed=i) for i in range(5)]
+        loader = _make_loader(records, tmp_path)
+        torch.manual_seed(0)
+        model = EnzymeForgeV2Predictor(input_dim=1024, num_ec_classes=3)
+        out: dict = {}
+        metrics = evaluate_on_loader(model, loader, predictions_out=out)
+        assert out["uniprot_ids"] == [r.uniprot_id for r in records]
+        assert list(out["targets"]) == [r.ec_label for r in records]
+        assert len(out["preds"]) == 5
+        acc = float((out["preds"] == out["targets"]).mean())
+        assert abs(acc - metrics.accuracy) < 1e-6  # metric is float32
+
+    def test_default_leaves_nothing(self, tmp_path):
+        records = [_make_record("P0", 6, ec_label=0)]
+        model = EnzymeForgeV2Predictor(input_dim=1024, num_ec_classes=3)
+        m1 = evaluate_on_loader(model, _make_loader(records, tmp_path))
+        assert m1.num_samples == 1
