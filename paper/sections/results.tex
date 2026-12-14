@@ -80,7 +80,7 @@ reasons we could not identify, so it supports no comparative claim
 
 \textbf{What is and is not matched.} Both methods are evaluated on
 identical test proteins and scored by one metric implementation, but the
-training sets are not equal, and not in EF's favour. CLEAN is retrained on
+training sets are not equal, and not in EF's favor. CLEAN is retrained on
 every protein in the partition (74{,}487 on the standard split, 25{,}923 on
 MechSplit) because its recipe uses no validation set, whereas EF holds out
 10\% for early stopping and therefore trains on 66{,}735 and 23{,}331
@@ -189,12 +189,12 @@ accounting for that gain. The one gap is to EF\,+\,AR\,+\,FA(sc), at
 acc$_{\text{L1}}$ ($-$5.74, $-$11.19 to $-$0.29), with an upper bound at zero;
 at acc$_{\text{L2}}$ it is not resolved ($-$3.48, $-$7.53 to $+$0.58).
 EF\,+\,G\,+\,AR\,+\,FA, which also uses ForgeAS, shows no such gap, so we
-regard a ForgeAS contribution as unresolved. A 10-nearest-neighbour vote on
+regard a ForgeAS contribution as unresolved. A 10-nearest-neighbor vote on
 mean-pooled ESM-2 embeddings reaches acc$_{\text{L1}}$\,=\,0.350 and is not
 separable from CLEAN ($-$6.05\,pp, $-$16.83 to $+$4.64) or from the flat EF
 baseline ($-$4.46, $-$10.65 to $+$1.71), but it is below EF\,+\,AR ($-$10.23,
 $-$18.27 to $-$1.10); BLASTp top-hit transfer, which finds any hit for only
-1{,}142 of 6{,}309 proteins, reaches 0.097. The three nearest-neighbour
+1{,}142 of 6{,}309 proteins, reaches 0.097. The three nearest-neighbor
 intervals reflect test-set sampling only, since the EF run-to-run term is not
 included for them.
 
@@ -221,7 +221,7 @@ intervals above, and treat the L3 numbers as indicative only.
   FA(sc)\,=\,scalar-only ForgeAS. EF variants are mean$\pm$std over 3
   seeds (42, 43, 44) except the sequence-only control (frozen ESM-2 stream and
   AR head only), which has 4 (42--45); CLEAN is a single run. BLASTp top-hit
-  transfer and a 10-nearest-neighbour vote on mean-pooled ESM-2 embeddings use
+  transfer and a 10-nearest-neighbor vote on mean-pooled ESM-2 embeddings use
   the training partition only, with primary-EC scoring; F1 was not computed for
   these three rows. Best EF mean in bold (ties bolded jointly). Scoring as in
   Table~\ref{tab:standard}. The ``Modal class'' row is a constant predictor that
@@ -350,4 +350,4 @@ does not demonstrate a contribution from it (Discussion, limitation~(v)).
     + G vs.\ base          & Gated fusion  & $+$4.2  & $+$3.9  & $+$0.4 \\
     \bottomrule
   \end{tabular}
-\end{table}
+\end{table}

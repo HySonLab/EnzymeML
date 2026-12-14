@@ -80,10 +80,10 @@
 \begin{abstract}
   % ABSTRACT-BEGIN
 Computational enzyme function prediction annotates protein sequences that lack experimental characterization, but on standard benchmarks,
-    most test enzymes have a close homologue in the training data, so accuracy may overstate performance on novel enzymes. We describe MechSplit, a
+    most test enzymes have a close homolog in the training data, so accuracy may overstate performance on novel enzymes. We describe MechSplit, a
     benchmark of 34{,}644 enzymes from 1{,}003 Mechanism and Catalytic Site
     Atlas entries, assigning whole entries to training or test. Only
-    10.0\% of its 6{,}309 test proteins retain a full-length training homologue,
+    10.0\% of its 6{,}309 test proteins retain a full-length training homolog,
     against 83.2\% on the standard split, and retrained on MechSplit, a leading method (CLEAN) falls from 0.950 on the standard split to 0.411 first-level accuracy. We evaluate
     EnzymeForge, a multimodal classifier that combines protein language model
     embeddings, structure, cofactor context and a predicted active-site feature,
@@ -93,7 +93,7 @@ Computational enzyme function prediction annotates protein sequences that lack e
     which raises second-level accuracy over a flat head by 6.65 points (0.73 to 12.56), but not first-level accuracy. A control using only the language model embedding with that head is not separable from two of three multimodal configurations, so we find no resolved benefit from structure or cofactor inputs, and an
     active-site contribution remains unresolved. On the standard benchmark the
     classifier matches CLEAN. Of 66 comparisons, three exclude zero.
-    For annotating pathogen and gut-microbiome enzymes, which often lack close homologues, entry-disjoint evaluation and a hierarchical output head are the findings that withstand scrutiny.
+    For annotating pathogen and gut-microbiome enzymes, which often lack close homologs, entry-disjoint evaluation and a hierarchical output head are the findings that withstand scrutiny.
 Our source code is publicly available at: \url{https://github.com/HySonLab/EnzymeML}.
   % ABSTRACT-END
 \end{abstract}

@@ -59,7 +59,7 @@ remove the concern, and covers only those six (Supplementary Section~\suppref{se
 partition was lost; the split is released as a fixed artifact that can be
 audited and reused, not as a procedure that can be rerun, and we have not
 re-derived it. Entries are linked to proteins by EC number alone, M-CSA covers
-1{,}003 entries across 874~EC classes, and generalisation to the full EC tree
+1{,}003 entries across 874~EC classes, and generalization to the full EC tree
 ($>$8{,}000 classes) is untested. The two splits are also treated asymmetrically:
 the MechSplit training list is filtered at 30\% identity (25{,}923 proteins),
 whereas the standard-split list is the full 74{,}487 non-test records. The
@@ -74,7 +74,7 @@ confound: the multimodal baseline without the AR head (0.395) is \emph{below}
 retrained CLEAN (0.411), and because 256 of the 293 test EC classes are unseen
 in training, a hierarchical decoder can emit a coarse level where CLEAN's MaxSep
 retrieval is confined to training classes. Part of the margin therefore measures
-output parameterisation rather than input modalities.
+output parameterization rather than input modalities.
 (iv)~\emph{Input provenance.} Only 51.8\% of the 541 standard-split test
 proteins carry a cofactor descriptor, and all 149 Price proteins carry none and
 are evaluated on ESMFold rather than AlphaFold structures, so the standard-split
@@ -115,7 +115,7 @@ Supplementary Table~S3; per-run outputs are in
 \path{reports/cofactor_study/}.
 (vi)~\emph{Template information in the cofactor input.} The descriptor is
 computed from ligands that AlphaFill transplants out of PDB structures it
-selects by similarity to the query, a set of homologues that the MechSplit
+selects by similarity to the query, a set of homologs that the MechSplit
 training-list filter does not touch. Of the 6{,}309 test proteins, 6{,}122 have
 an AlphaFill record, 5{,}834 have at least one transplant source and 5{,}795
 (91.9\%) have a source with a known EC number
@@ -136,7 +136,7 @@ the MechSplit test set---which removes 105{,}507 of 555{,}047 transplant hits
 (19\%) and leaves 2{,}912 of 29{,}919 descriptor-bearing proteins without a
 descriptor---gives an arm that differs from the unmodified model by
 $+$0.72\,pp at acc$_{\text{L1}}$ (95\% CI $-$0.94 to $+$2.38). Transplant
-provenance therefore does not account for the stream's behaviour. The rebuilt
+provenance therefore does not account for the stream's behavior. The rebuilt
 descriptors reproduce the shipped file for 499 of 500 sampled proteins, and
 differences attributable to AlphaFill server updates since the original build
 affect 22 of 32{,}232 proteins. The 8.1\% of proteins without an EC-annotated

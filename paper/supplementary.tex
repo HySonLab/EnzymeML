@@ -56,7 +56,7 @@ Regime & Split & has hit & median id & $\geq$30\% id & $\geq$50\% id \\
 \bottomrule
 \end{tabular}
 \end{table}
-MechSplit strips train--test homology as well as mechanism overlap. CLEAN's 53.9\,pp drop in acc$_{\text{L1}}$ from the standard split to MechSplit is therefore confounded across mechanism novelty, near-absence of homologous training sequences and a smaller training set (28{,}335 versus 74{,}487 proteins). We treat MechSplit as a hard out-of-distribution benchmark, not as an isolated test of mechanism generalisation. A homology-matched control split at fixed training-set size would be needed to separate the factors.
+MechSplit strips train--test homology as well as mechanism overlap. CLEAN's 53.9\,pp drop in acc$_{\text{L1}}$ from the standard split to MechSplit is therefore confounded across mechanism novelty, near-absence of homologous training sequences and a smaller training set (28{,}335 versus 74{,}487 proteins). We treat MechSplit as a hard out-of-distribution benchmark, not as an isolated test of mechanism generalization. A homology-matched control split at fixed training-set size would be needed to separate the factors.
 
 \section{The standard test set is not homogeneous}
 \label{sec:supp_provenance}
@@ -134,7 +134,7 @@ Table~\ref{tab:supp_hparams} lists the values shared by all 36 sweep configurati
 \label{tab:supp_hparams}
 \begin{tabular}{ll}
 \toprule
-Optimiser & AdamW, weight decay $10^{-4}$, gradient clipping 1.0 \\
+Optimizer & AdamW, weight decay $10^{-4}$, gradient clipping 1.0 \\
 Learning rate & $10^{-4}$ peak; 500 linear warm-up steps, cosine decay to $10^{-6}$ \\
 Batch size & 16, gradient accumulation 4 (effective 64) \\
 Validation & 10\% of the training partition, early stopping (Section~\ref{sec:supp_convergence}) \\

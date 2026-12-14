@@ -77,7 +77,7 @@ proteins) are ESMFold predictions, so 28.5\% of that test set is evaluated on
 predicted structure (Supplementary Section~\suppref{sec:supp_provenance}{S6}).
 \textbf{Cofactor:} the descriptor above, linearly projected.
 \textbf{Active site:} per-residue features from ForgeAS, below.
-Each stream is projected to $d{=}256$ and LayerNorm-normalised, then fused per
+Each stream is projected to $d{=}256$ and LayerNorm-normalized, then fused per
 residue by BridgeNetQuad in a \emph{concat} variant (concatenation followed by
 an MLP) or a \emph{gated} variant, in which a per-residue softmax over the four
 streams weights their sum:
@@ -124,7 +124,7 @@ then reduce the fused tokens to one protein vector $\mathbf{z}$.
   \textbf{(a)} Four \emph{per-residue} streams---sequence (frozen ESM-2 650M,
   1280-d), structure (GearNet on the C$\alpha$ contact graph), cofactor
   (AlphaFill 21-d) and active site (cached ForgeAS, 130-d)---are each projected
-  to $d{=}256$, LayerNorm-normalised, fused by BridgeNetQuad, passed through a
+  to $d{=}256$, LayerNorm-normalized, fused by BridgeNetQuad, passed through a
   self-attention encoder and a learned-query attention pooling to
   $\mathbf{z}$, then a flat or autoregressive EC head.
   \textbf{(b.1)} Fusion variants: concat, and gated ($+$G), which learns a
@@ -133,7 +133,7 @@ then reduce the fused tokens to one protein vector $\mathbf{z}$.
   reported configurations use gated fusion on the standard split (accuracy
   0.511, macro F1 0.329) and \emph{concat} on MechSplit (acc$_{\text{L1}}$
   0.481).
-  \textbf{(b.2)} The autoregressive head factorises
+  \textbf{(b.2)} The autoregressive head factorizes
   $p(\mathrm{EC})=p(l_1\mid\mathbf{z})\prod_k p(l_k\mid l_{k-1},\mathbf{z})$; a
   parallel global flow predicts all four levels independently and carries 0.6
   of the loss.
@@ -162,7 +162,7 @@ cascade, with children invalid under the EC tree masked, and supplies the
 hierarchy-constrained prediction used for metrics. A \emph{global} flow predicts
 the four levels independently and guards against cascade error propagation. The
 losses are combined as $(1-w)\mathcal{L}_{\text{local}} + w\mathcal{L}_{\text{global}}$
-with $w = 0.6$. This factorisation permits meaningful coarse-level predictions
+with $w = 0.6$. This factorization permits meaningful coarse-level predictions
 when the exact 4-digit EC number is unseen in training.
 
 % =====================================================================
@@ -213,7 +213,7 @@ under sampling error alone and three once training variance is included.
 
 \textbf{Seeds.} The reported $\pm$ is a replicate standard deviation, not a
 seed effect. The sweep driver derives the 90/10 train/validation partition from
-the seed but did not seed PyTorch's global generators, so initialisation,
+the seed but did not seed PyTorch's global generators, so initialization,
 dropout and batch order varied freely; re-training the MechSplit
 \texttt{ar\_scalar\_forgeas} configuration at the same three seeds changed its
 acc$_{\text{L1}}$ by $-$5.53, $-$3.84 and $+$4.25\,pp
