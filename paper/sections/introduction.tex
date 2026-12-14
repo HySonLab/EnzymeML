@@ -6,7 +6,7 @@ Of the 250+ million sequences in UniProt (release 2024\_04), fewer than 0.5\%
 carry experimentally validated EC annotations, and metagenomics and
 \textit{de novo} protein design widen the gap.
 
-Many enzymes in pathogen and gut-microbiome genomes have no experimentally assigned function: UniProtKB held about 246 million records in release 2024\_04, of which only a curated subset is reviewed~\cite{uniprot2025uc}, and about one third of bacterial protein-coding genes cannot be annotated with a function~\cite{price2018uc}. Annotation transferred by homology can be wrong: misannotation is documented in enzyme superfamilies~\cite{schnoes2009uc}, and at least 78\% of sequences in one EC class were judged misannotated~\cite{rembeza2021uc}. Sequence-based EC prediction can rank candidate catalytic classes for such genes and so prioritise assays. Its performance on sequences distant from the training data is the stated focus of the CARE benchmark~\cite{yang2024care}, and language-model predictors can outperform BLASTp when the training set lacks homologues, although BLASTp remains competitive overall~\cite{capela2025uc}. EC prediction does not confirm activity, substrate specificity or essentiality.
+Many enzymes in pathogen and gut-microbiome genomes have no experimentally assigned function: UniProtKB held about 246 million records in release 2024\_04, of which only a curated subset is reviewed~\cite{uniprot2025uc}, and about one third of bacterial protein-coding genes cannot be annotated with a function~\cite{price2018uc}. Annotation transferred by homology can be wrong: misannotation is documented in enzyme superfamilies~\cite{schnoes2009uc}, and at least 78\% of sequences in one EC class were judged misannotated~\cite{rembeza2021uc}. Sequence-based EC prediction can rank candidate catalytic classes for such genes and so prioritize assays. Its performance on sequences distant from the training data is the stated focus of the CARE benchmark~\cite{yang2024care}, and language-model predictors can outperform BLASTp when the training set lacks homologues, although BLASTp remains competitive overall~\cite{capela2025uc}. EC prediction does not confirm activity, substrate specificity or essentiality.
 
 Recent predictors treat EC prediction as retrieval or multimodal learning.
 CLEAN~\cite{yu2023enzyme} trains a contrastive encoder and assigns labels by
@@ -19,9 +19,9 @@ only because it was trained on their EC classes; that gap motivates this paper.
 
 Such figures may be optimistic. Random or sequence-identity splits can place
 enzymes with the same catalytic mechanism in both training and test sets, so a
-model can succeed by memorising mechanistic motifs. Two PLP-dependent
+model can succeed by memorizing mechanistic motifs. Two PLP-dependent
 aminotransferases from different fold types (I and IV) can share
-$<$30\% sequence identity yet catalyse the same half-reaction, and under a 40\%
+$<$30\% sequence identity yet catalyze the same half-reaction, and under a 40\%
 identity cutoff both fall in the same partition. We call this \emph{mechanism
 leakage}; to our knowledge it has not been systematically quantified. A related
 question is whether cofactor identity, essential for catalytic

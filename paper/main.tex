@@ -51,20 +51,35 @@
 
 % Author--affiliation mapping not yet confirmed by the authors.
 % Affiliations as stated by the corresponding author.
-\author{\IEEEauthorblockN{Han Le Hoang Ngoc and Hieu Nguyen Van}
-\IEEEauthorblockA{Information Technology Faculty,\\
-Danang University of Science and Technology, Da Nang, Vietnam}
-\and
-\IEEEauthorblockN{Son Hy Truong}
-\IEEEauthorblockA{HySonLab,\\
-University of Alabama at Birmingham, Birmingham, AL, USA\\
-Corresponding author: \texttt{sonht@hcmiu.edu.vn}}}
+
+%\author{\IEEEauthorblockN{Han Le Hoang Ngoc and Hieu Nguyen Van}
+%\IEEEauthorblockA{Information Technology Faculty,\\
+%Danang University of Science and Technology, Da Nang, Vietnam}
+%\and
+%\IEEEauthorblockN{Truong-Son Hy}
+%\IEEEauthorblockA{Department of Computer Science,\\
+%University of Alabama at Birmingham, Birmingham, AL, USA\\
+%Corresponding author: \texttt{thy@uab.edu}}}
+
+\author{
+    Han Le Hoang Ngoc\textsuperscript{1},
+    Hieu Nguyen Van\textsuperscript{1},
+    Truong-Son Hy\textsuperscript{2,*}
+    \\[0.5em]
+    \textsuperscript{1}Information Technology Faculty,
+    Danang University of Science and Technology, Da Nang, Vietnam
+    \\
+    \textsuperscript{2}Department of Computer Science,
+    University of Alabama at Birmingham, Birmingham, AL, USA
+    \\[0.3em]
+    \textsuperscript{*}Corresponding author: thy@uab.edu
+}
 
 \maketitle
 
 \begin{abstract}
   % ABSTRACT-BEGIN
-Computational enzyme function prediction annotates protein sequences that lack experimental characterisation, but on standard benchmarks
+Computational enzyme function prediction annotates protein sequences that lack experimental characterization, but on standard benchmarks,
     most test enzymes have a close homologue in the training data, so accuracy may overstate performance on novel enzymes. We describe MechSplit, a
     benchmark of 34{,}644 enzymes from 1{,}003 Mechanism and Catalytic Site
     Atlas entries, assigning whole entries to training or test. Only
@@ -79,6 +94,7 @@ Computational enzyme function prediction annotates protein sequences that lack e
     active-site contribution remains unresolved. On the standard benchmark the
     classifier matches CLEAN. Of 66 comparisons, three exclude zero.
     For annotating pathogen and gut-microbiome enzymes, which often lack close homologues, entry-disjoint evaluation and a hierarchical output head are the findings that withstand scrutiny.
+Our source code is publicly available at: \url{https://github.com/HySonLab/EnzymeML}.
   % ABSTRACT-END
 \end{abstract}
 
@@ -100,7 +116,7 @@ scripts that reproduce every table in this paper are available at
 \url{https://github.com/HySonLab/EnzymeML}.
 Trained model checkpoints and the precomputed per-protein features are too
 large to distribute with the source and are deposited separately at Zenodo
-(\TODO{insert deposition DOI before submission});
+(\url{https://doi.org/10.5281/zenodo.22809900});
 \path{scripts/download_data.sh} retrieves them and verifies each archive
 against its published SHA-256 checksum before extracting. The deposit
 contains what is needed to reproduce the reported evaluation: the processed
@@ -123,10 +139,10 @@ and the EC-overlap statistics directly from the shipped file
 
 % ---- Author Contributions ----
 \section*{Author Contributions}
-H.L.H.N.\ conceived the project, designed the MechSplit benchmark,
+T.S.H.\ conceived the project. H.L.H.N.\ and T.S.H.\ developed the methodology. H.L.H.N.\ designed the MechSplit benchmark,
 implemented the EnzymeForge architecture and ForgeAS active-site
-predictor, conducted all experiments and analyses, and wrote the
-manuscript. H.N.V.\ and S.H.T.\ supervised the research, provided
+predictor, conducted all experiments and analyses, and wrote the original
+manuscript. H.N.V.\ and T.S.H.\ supervised the research, provided
 guidance on experimental design, and revised the manuscript.
 
 % ---- Acknowledgements ----

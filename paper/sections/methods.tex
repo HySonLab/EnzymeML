@@ -53,7 +53,7 @@ are retained. Cofactor context enters the model as a
 \emph{per-residue} 21-dimensional descriptor: dimension~0 is the distance from
 the residue's C$\alpha$ to the nearest atom of any transplanted ligand
 (every \texttt{HETATM} record, hydrogens included),
-normalised by a 20~\AA{} cutoff and clipped to $[0,1]$, and dimensions 1--20
+normalized by a 20~\AA{} cutoff and clipped to $[0,1]$, and dimensions 1--20
 one-hot encode the type of that nearest ligand when it is one of the 20
 curated types and are zero otherwise (Supplementary
 Section~\suppref{sec:supp_cofactor_desc}{S3}). Enzymes with no AlphaFill cofactor
@@ -185,7 +185,7 @@ MechSplit because only 37 of 293 test ECs overlap with training.
 \textbf{Primary-EC scoring.} Enzymes may carry several EC numbers. The
 class-overlap statistics quoted above are multi-label; counting only each
 protein's primary EC gives 222 test classes of which 17 recur in training
-(Supplementary Section~\suppref{sec:supp_mechsplit}{S1}). The BLASTp and nearest-neighbour
+(Supplementary Section~\suppref{sec:supp_mechsplit}{S1}). The BLASTp and nearest-neighbor
 baselines are scored with primary-EC scoring (Table~\ref{tab:mechsplit}).
 
 \textbf{Intervals.} Test proteins sharing a target EC class share labels
