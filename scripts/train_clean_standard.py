@@ -27,6 +27,30 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-8s %(me
 logger = logging.getLogger(__name__)
 
 
+def _tag(seed):
+    """File-name suffix for a seeded retrain; empty for the original unseeded call."""
+    return "" if seed is None else f"_s{seed}"
+
+
+def _require_prepared(train_data: str, test_data: str):
+    """A seeded retrain reuses the CSVs and the initial distance map of the original run.
+
+    They are deterministic (no model, no RNG), so rebuilding them per seed adds
+    nothing and would let parallel jobs write the same files at once.
+    """
+    need = [
+        CLEAN_ROOT / "data" / f"{train_data}.csv",
+        CLEAN_ROOT / "data" / f"{test_data}.csv",
+        CLEAN_ROOT / "data" / "distance_map" / f"{train_data}.pkl",
+        CLEAN_ROOT / "data" / "distance_map" / f"{train_data}_esm.pkl",
+    ]
+    missing = [str(p) for p in need if not p.exists()]
+    if missing:
+        sys.exit("--seed needs these files from the original run, and they are missing. "
+                 "Stop here and report this list; do not rebuild them with a job "
+                 "running:\n  " + "\n  ".join(missing))
+
+
 def build_standard_csv():
     """Create CLEAN-format CSV for our standard train set."""
     with open(PROJECT_ROOT / "data" / "enzymeforge" / "processed" / "clean_records.pkl", "rb") as f:
@@ -101,7 +125,7 @@ def compute_distance_map(train_data: str, device: str):
         os.chdir(old_cwd)
 
 
-def train_clean(train_data: str, device: str, epochs: int = 2000):
+def train_clean(train_data: str, device: str, epochs: int = 2000, seed=None):
     """Train CLEAN triplet model."""
     old_cwd = os.getcwd()
     os.chdir(str(CLEAN_ROOT))
@@ -112,7 +136,10 @@ def train_clean(train_data: str, device: str, epochs: int = 2000):
         from CLEAN.distance_map import get_dist_map
         import torch.nn as nn
 
-        seed_everything()
+        if seed is None:
+            seed_everything()          # original behaviour: CLEAN's default seed
+        else:
+            seed_everything(seed)
         ensure_dirs("./data/model")
 
         id_ec, ec_id_dict = get_ec_id_dict(f"./data/{train_data}.csv")
@@ -130,7 +157,7 @@ def train_clean(train_data: str, device: str, epochs: int = 2000):
         optimizer = torch.optim.Adam(model.parameters(), lr=5e-4, betas=(0.9, 0.999))
         criterion = nn.TripletMarginLoss(margin=1, reduction="mean")
 
-        model_name = f"{train_data}_triplet"
+        model_name = f"{train_data}{_tag(seed)}_triplet"
         best_loss = float("inf")
         adaptive_rate = 100
 
@@ -185,7 +212,7 @@ def train_clean(train_data: str, device: str, epochs: int = 2000):
         os.chdir(old_cwd)
 
 
-def evaluate_clean(train_data: str, test_data: str, device: str):
+def evaluate_clean(train_data: str, test_data: str, device: str, seed=None):
     """Run CLEAN inference and compute metrics."""
     old_cwd = os.getcwd()
     os.chdir(str(CLEAN_ROOT))
@@ -193,7 +220,15 @@ def evaluate_clean(train_data: str, test_data: str, device: str):
         from CLEAN.infer import infer_maxsep
         from CLEAN.evaluate import get_pred_labels, get_pred_probs, get_true_labels, get_eval_metrics
 
-        model_name = f"{train_data}_triplet"
+        model_name = f"{train_data}{_tag(seed)}_triplet"
+        if seed is not None:
+            # CLEAN names its output after the test set (results/<test_data>_maxsep.csv).
+            # Evaluate a seed-named copy of the test CSV so the published run's
+            # predictions are never overwritten.
+            import shutil
+            alias = f"{test_data}{_tag(seed)}"
+            shutil.copyfile(f"./data/{test_data}.csv", f"./data/{alias}.csv")
+            test_data = alias
         logger.info("Running CLEAN inference (model=%s, test=%s)...", model_name, test_data)
         infer_maxsep(
             train_data, test_data,
@@ -251,12 +286,23 @@ def main():
     parser.add_argument("--skip-distmap", action="store_true")
     parser.add_argument("--skip-train", action="store_true")
     parser.add_argument("--skip-symlinks", action="store_true")
+    parser.add_argument("--seed", type=int, default=None,
+                        help="Seeded retrain: reuses the CSVs and initial distance map, "
+                             "and writes model, predictions and results under seed-specific names.")
     args = parser.parse_args()
 
     train_data = "standard_train"
     test_data = "enzymeforge_standard"
     output_dir = PROJECT_ROOT / "reports" / "clean_baseline"
     output_dir.mkdir(parents=True, exist_ok=True)
+    if args.seed is not None:
+        _require_prepared(train_data, test_data)
+        args.skip_csv = args.skip_distmap = args.skip_symlinks = True
+        output_dir = output_dir / "retrains"
+        output_dir.mkdir(parents=True, exist_ok=True)
+        out_path = output_dir / f"clean_standard_seed{args.seed}_results.json"
+        if out_path.exists():
+            sys.exit(f"{out_path} exists; refusing to overwrite a finished retrain")
 
     if not args.skip_csv:
         logger.info("Step 1: Building standard CSVs...")
@@ -272,12 +318,19 @@ def main():
 
     if not args.skip_train:
         logger.info("Step 4: Training CLEAN...")
-        train_clean(train_data, args.device, epochs=args.epochs)
+        train_clean(train_data, args.device, epochs=args.epochs, seed=args.seed)
 
     logger.info("Step 5: Evaluating...")
-    results = evaluate_clean(train_data, test_data, args.device)
+    results = evaluate_clean(train_data, test_data, args.device, seed=args.seed)
 
-    out_path = output_dir / "clean_standard_trained_results.json"
+    if args.seed is None:
+        out_path = output_dir / "clean_standard_trained_results.json"
+    else:
+        results["seed"] = args.seed
+        results["epochs"] = args.epochs
+        import shutil
+        pred_csv = CLEAN_ROOT / "results" / f"{test_data}{_tag(args.seed)}_maxsep.csv"
+        shutil.copyfile(pred_csv, output_dir / f"clean_standard_seed{args.seed}_maxsep.csv")
     out_path.write_text(json.dumps(results, indent=2))
     logger.info("Results saved to %s", out_path)
 
