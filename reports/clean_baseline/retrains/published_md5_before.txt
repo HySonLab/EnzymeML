@@ -1,0 +1,6 @@
+fdf2f7f8b9bddc26f17de2251181caf2  ../CLEAN/app/results/enzymeforge_mechsplit_maxsep.csv
+0b15f12f359c26cbb7576d6372ccb387  ../CLEAN/app/results/enzymeforge_standard_maxsep.csv
+b8b19c5e9dd734448ec5b126786edfd6  ../CLEAN/app/data/model/mechsplit_train_triplet.pth
+5bab4dd502e8659450a3656dddaab051  ../CLEAN/app/data/model/standard_train_triplet.pth
+896c5581faeef84443fd358aea529378  reports/clean_baseline/clean_mechsplit_trained_results.json
+73ce3d53496c91d3de78bfeed0c7e71b  reports/clean_baseline/clean_standard_trained_results.json
