@@ -361,4 +361,13 @@ the data deposit:
 
 ## License
 
-Code: MIT License (see [`LICENSE`](LICENSE)). Data deposit: CC BY 4.0.
+The MIT License (see [`LICENSE`](LICENSE)) covers the source code, scripts and
+result files.
+
+It does not cover the manuscript text and figures under [`paper/`](paper/) and
+[`paper_bmc/`](paper_bmc/), which are © 2026 Han Le Hoang Ngoc, Hieu Nguyen Van
+and Truong-Son Hy, all rights reserved. They are included so that
+`scripts/verify_paper_tables.py` can check the reported numbers against the
+result files, not for redistribution.
+
+The data deposit on Zenodo is CC BY 4.0.

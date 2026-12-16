@@ -16,4 +16,10 @@ official template may name the reference style `sn-vancouver-num`.
 Differences from `paper/` that matter for the numbers: CLEAN is reported as the
 mean of four training runs per split (`reports/clean_baseline/retrains/`), so
 CLEAN's table rows and every comparison against CLEAN differ from `paper/`.
-`scripts/verify_paper_tables.py` checks `paper/`, not this folder.
+`scripts/verify_paper_tables.py` checks this folder by default; `--paper paper`
+checks the earlier layout.
+
+The manuscript text and figures in this folder are © 2026 Han Le Hoang Ngoc,
+Hieu Nguyen Van and Truong-Son Hy, all rights reserved. They are published here
+so the reported numbers can be verified, and are not covered by the
+repository's MIT License.
