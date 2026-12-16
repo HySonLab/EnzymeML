@@ -111,4 +111,3 @@ number in the paper from `reports/ground_truth/` and runs as a pre-commit gate.
 |---|---|
 | 1 | Make `github.com/HySonLab/EnzymeML` public, so the paper's availability statement resolves |
 | 2 | Set `ENZYMEFORGE_HF_REPO` if a mirror of the train-split caches is published; the script has no default |
-| 3 | Add a `LICENSE` file matching the license declared in `pyproject.toml` |

@@ -343,4 +343,4 @@ the data deposit:
 
 ## License
 
-Code: MIT License, as declared in `pyproject.toml`. Data deposit: CC BY 4.0.
+Code: MIT License (see [`LICENSE`](LICENSE)). Data deposit: CC BY 4.0.
