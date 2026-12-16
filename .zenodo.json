@@ -1,0 +1,41 @@
+{
+  "title": "EnzymeForge and MechSplit: code and results for enzyme function prediction under entry-disjoint evaluation",
+  "description": "<p>Source code, analysis scripts, the MechSplit benchmark artifact and the committed result files for the manuscript <em>EnzymeForge: Enzyme Function Prediction Under Entry-Disjoint Evaluation</em>. This archive is the state of the repository at tag <code>v1.0-bmc</code>.</p><p><strong>Scope of the license.</strong> The MIT License applies to the source code, scripts and result files. The manuscript text and figures under <code>paper/</code> and <code>paper_bmc/</code> are copyright the authors, all rights reserved, and are included only so that the numbers the manuscript reports can be checked against the result files.</p><p><strong>Checking the reported numbers.</strong> <code>python scripts/verify_paper_tables.py</code> re-derives every number the manuscript states from the committed result files. It needs no GPU and no download.</p><p>Processed data, per-protein features and trained checkpoints are deposited separately at <a href=\"https://doi.org/10.5281/zenodo.22809900\">10.5281/zenodo.22809900</a>.</p>",
+  "upload_type": "software",
+  "license": "mit",
+  "version": "v1.0-bmc",
+  "creators": [
+    {
+      "name": "Le, Han Hoang Ngoc",
+      "affiliation": "Danang University of Science and Technology"
+    },
+    {
+      "name": "Nguyen, Hieu Van",
+      "affiliation": "Danang University of Science and Technology"
+    },
+    {
+      "name": "Hy, Truong-Son",
+      "affiliation": "University of Alabama at Birmingham"
+    }
+  ],
+  "keywords": [
+    "enzyme function prediction",
+    "EC number",
+    "benchmark",
+    "out-of-distribution evaluation",
+    "protein language model",
+    "reproducibility"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.5281/zenodo.22809900",
+      "relation": "isSupplementedBy",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "https://github.com/HySonLab/EnzymeML",
+      "relation": "isDerivedFrom",
+      "scheme": "url"
+    }
+  ]
+}
