@@ -1,0 +1,20 @@
+\section{Conclusions}
+
+We built MechSplit, an entry-disjoint benchmark of 34{,}644 enzymes from
+1{,}003 M-CSA entries, and released it as a fixed artifact that can be audited
+and reused. Two findings hold under it. First, standard splits overstate what EC
+predictors achieve on enzymes unlike their training data: a retrained CLEAN
+falls from 0.951 first-level accuracy on the standard split to 0.372 on MechSplit (means of four runs), a drop that mixes entry novelty with homology removal and
+training-set construction. Second, of the components we tested, only the
+autoregressive hierarchical output head gives a resolved gain ($+$6.65\,pp at
+the second EC level). Configurations with that head exceed CLEAN on MechSplit, one at
+the first level ($+$10.84\,pp, 2.15 to 19.53) and four at the second, in
+intervals that are not corrected for multiplicity or for selection on the test
+set; on the standard split none differs from CLEAN. We find no resolved benefit from structure or
+cofactor inputs, and an active-site contribution remains unresolved. For
+practice, reports of EC prediction accuracy should supplement sequence-identity
+splits with entry-disjoint evaluation, and a hierarchical output head is the
+design choice our analysis supports. Comparisons should also carry intervals
+that include run-to-run training variance for every method compared: across
+four training runs, CLEAN's first-level accuracy on MechSplit ranged over
+8.7\,pp, and adding its three further runs changed which comparisons exclude zero; without the training-variance term, twelve rather than seven of our 66 comparisons would have done so.

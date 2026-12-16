@@ -1,0 +1,227 @@
+\section{Methods}
+
+% =====================================================================
+\subsection{MechSplit benchmark protocol}
+% =====================================================================
+
+We constructed MechSplit in three steps.
+\textbf{(i)~Mechanism annotation.} Each enzyme was mapped via its EC number to a
+catalytic mechanism entry in M-CSA~\cite{ribeiro2018mechanism} (1{,}003 entries,
+retrieved 2026-04-02; the download records no database version, so we cite the
+access date). The mapping records an EC-number match for every link and no
+residue-level criterion; active-site residues are carried as payload only.
+\textbf{(ii)~Splitting.} Each M-CSA entry was assigned in its entirety to the
+training or the test partition (the shipped artifact records 1{,}002 assigned
+entries: 802 train, 200 test), so that no two enzymes sharing an entry fall in
+different partitions; a validation set is held out from the training partition.
+A Rhea~\cite{lombardot2019rhea}/DRFP~\cite{probst2022reaction}
+reaction-similarity tier is implemented in the released code but was not used to
+build the published benchmark (Additional file~1: Section~\suppref{sec:supp_mechsplit}{S1}).
+\textbf{(iii)~Resulting dataset.} MechSplit contains 34{,}644 enzymes, with
+6{,}309 test proteins across 293 test EC classes. Train and test are disjoint at
+the level of M-CSA entries. This is not a measure of mechanistic similarity:
+because linkage is by EC number, two entries with similar
+chemistry can fall in different partitions. 256 of the 293 test EC classes are
+entirely unseen in training and the remaining 37 recur only under distinct
+mechanisms (5.9\% of test proteins), so exact-match accuracy is near-zero by
+construction and evaluation must be hierarchical.
+
+\textbf{Provenance of the partition.} The script that originally drew the
+802/200 entry partition was not preserved. The repository holds the resulting
+partition (\path{mechsplit.pkl} and the derived ID lists under
+\path{enzymeforge_v2/ablation/ids/}) and code that expands or filters it, but no
+code that regenerates it from M-CSA with a recorded random seed. The split is
+therefore released as a fixed artifact that can be audited and reused, not as a
+procedure that can be rerun, and we have not re-derived it independently.
+
+\textbf{Training-set asymmetry.} The entry-disjoint partition contains 28{,}335
+training proteins, but the shipped MechSplit training list is its intersection
+with a 30\%-identity-filtered set, i.e.\ 25{,}923 proteins; the standard-split
+list is the full 74{,}487 non-test CLEAN records with no identity filter. The
+two splits are therefore not matched on training-set construction. The asymmetry
+makes MechSplit harder, not easier (Additional file~1: Section~\suppref{sec:supp_mechsplit}{S1}).
+
+% =====================================================================
+\subsection{Cofactor feature extraction}
+% =====================================================================
+
+Cofactor identities come from AlphaFill~\cite{hekkelman2023alphafill}, which
+copies ligand coordinates from sequence-matched experimental structures onto
+AlphaFold models. All transplanted ligands contribute: the curated list of 20
+cofactor and metal-ion types governs the type block only, not which ligands
+are retained. Cofactor context enters the model as a
+\emph{per-residue} 21-dimensional descriptor: dimension~0 is the distance from
+the residue's C$\alpha$ to the nearest atom of any transplanted ligand
+(every \texttt{HETATM} record, hydrogens included),
+normalized by a 20~\AA{} cutoff and clipped to $[0,1]$, and dimensions 1--20
+one-hot encode the type of that nearest ligand when it is one of the 20
+curated types and are zero otherwise (Additional file~1: Section~\suppref{sec:supp_cofactor_desc}{S3}). Enzymes with no AlphaFill cofactor
+(${\sim}$8\% of the dataset) receive an identically-zero descriptor; the model
+has no dedicated no-cofactor parameter.
+
+% =====================================================================
+\subsection{Model overview}
+% =====================================================================
+
+EnzymeForge combines four residue-level feature streams
+(Fig.~\ref{fig:architecture}); Fig.~\ref{fig:architecture} gives each stream's tensor dimensions.
+\textbf{Sequence:} frozen ESM-2 650M~\cite{lin2023evolutionary} embeddings.
+\textbf{Structure:} backbone coordinates from AlphaFold
+DB~\cite{jumper2021alphafold,varadi2022alphafolddb}, with ESMFold~\cite{lin2023evolutionary}
+predictions for proteins lacking an AlphaFold model, encoded by a
+GearNet~\cite{zhang2023protein} message-passing layer on the C$\alpha$ contact
+graph. Structure provenance is not uniform across test sets: 154 of the 541
+standard-split test proteins (the entire 149-protein Price set and 5~NEW-392
+proteins) are ESMFold predictions, so 28.5\% of that test set is evaluated on
+predicted structure (Additional file~1: Section~\suppref{sec:supp_provenance}{S6}).
+\textbf{Cofactor:} the descriptor above, linearly projected.
+\textbf{Active site:} per-residue features from ForgeAS, below.
+Each stream is projected to $d{=}256$ and LayerNorm-normalized, then fused per
+residue by BridgeNetQuad in a \emph{concat} variant (concatenation followed by
+an MLP) or a \emph{gated} variant, in which a per-residue softmax over the four
+streams weights their sum:
+\begin{equation}
+  \begin{split}
+  \boldsymbol{\pi} &= \mathrm{softmax}\bigl(\text{MLP}([\mathbf{H}_1;\dots;\mathbf{H}_4])\bigr),\\
+  \tilde{\mathbf{Z}} &= \text{LN}\Bigl(\text{FFN}\bigl(\textstyle\sum_{i=1}^{4}\pi_i\,\mathbf{H}_i\bigr)\Bigr)
+  \end{split}
+  \label{eq:gated}
+\end{equation}
+where $\mathbf{H}_i$ is the stream-$i$ token. The two variants are ablated
+separately. A transformer
+encoder layer~\cite{vaswani2017attention} and learned-query attention pooling
+then reduce the fused tokens to one protein vector $\mathbf{z}$.
+
+% NOTE: this figure carries three result numbers as burned-in pixels --- the
+% standard-split operating point (acc 0.511 / mF1 0.329) and the MechSplit one
+% (acc_L1 0.481). scripts/verify_paper_tables.py cannot read them. If either
+% operating point changes, the image must be regenerated by hand; the caption
+% below restates both so at least the .tex side is checkable.
+%
+% The image's editable source is tracked at
+% figures/architecture_panels_latest.drawio (draw.io stores it inside the PNG's
+% `mxfile` metadata; the .drawio copy exists so figure changes are diffable).
+% To revise: open the .drawio in draw.io, edit, export PNG over
+% enzymeforge-architecture_panels_latest.png, then reconvert to
+% figures/architecture_panels_latest.pdf --- figures/*.png is gitignored, *.pdf
+% ships.
+%
+% When reviewing this figure, FLATTEN THE ALPHA FIRST. The PNG is RGBA and the
+% panel headers are dark text on a transparent background, so they render
+% black-on-black and read as absent. Two header defects survived two review
+% passes that way: "BridgeNetSquad" for BridgeNetQuad, and a (b.2) header
+% claiming the AR head was "used only in the AR ablation" when both reported
+% best configurations use it. Both are fixed as of 2026-08-24.
+% Placement: defined right after the paragraph that first cites it, so it lands
+% on the next page (a near-full-page figure* cannot sit on the page it is
+% defined on). Do not move it back to results.tex: there it drifted to the end
+% of the document once placeins[section] was dropped.
+\begin{figure}[!tp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{architecture_panels_latest}
+  \caption{\textbf{EnzymeForge architecture.}
+  \textbf{(a)} Four \emph{per-residue} streams---sequence (frozen ESM-2 650M,
+  1280-d), structure (GearNet on the C$\alpha$ contact graph), cofactor
+  (AlphaFill 21-d) and active site (cached ForgeAS, 130-d)---are each projected
+  to $d{=}256$, LayerNorm-normalized, fused by BridgeNetQuad, passed through a
+  self-attention encoder and a learned-query attention pooling to
+  $\mathbf{z}$, then a flat or autoregressive EC head.
+  \textbf{(b.1)} Fusion variants: concat, and gated ($+$G), which learns a
+  per-residue softmax gate $\boldsymbol{\pi}\!\in\!\mathbb{R}^{L\times4}$ over
+  the branches (a softmax over branches, not independent sigmoids). 
+  \textbf{(b.2)} The autoregressive head factorizes
+  $p(\mathrm{EC})=p(l_1\mid\mathbf{z})\prod_k p(l_k\mid l_{k-1},\mathbf{z})$; a
+  parallel global flow predicts all four levels independently and carries 0.6
+  of the loss.
+  \textbf{(c)} ForgeAS, pretrained separately: frozen ESM-2 and a geometric GNN
+  fused by dual cross-attention; its 130-d output is
+  $[\hat p;\sigma;\mathbf{e}]$ (MC-dropout mean catalytic probability,
+  uncertainty, embedding) and is cached offline.}
+  \label{fig:architecture}
+\end{figure}
+
+\textbf{ForgeAS.} ForgeAS is a per-residue active-site predictor pretrained
+independently of EnzymeForge on M-CSA~\cite{ribeiro2018mechanism} and UniProt
+active-site labels, with a 30\% sequence-identity filter
+(MMseqs2~\cite{steinegger2017mmseqs2}) against the test sets. It supplies a
+catalytic probability, an MC-dropout uncertainty and a 128-d embedding per
+residue; features are extracted offline and cached. The identity filter removes
+detected homologs only, so remote homologs survive. The extraction pass is not
+seeded, so re-running it does not reproduce the released cache bit-for-bit; the
+cache is distributed with the data release. Its architecture and pre-training losses are shown in Fig.~\ref{fig:architecture}(c). In the scalar-only variant FA(sc), only the two scalar channels are used.
+
+\textbf{Autoregressive (AR) head.} The optional AR head replaces the flat
+classifier with a hierarchy-aware predictor with two parallel flows from
+$\mathbf{z}$. A \emph{local} flow predicts the EC levels as a parent-conditioned
+cascade, with children invalid under the EC tree masked, and supplies the
+hierarchy-constrained prediction used for metrics. A \emph{global} flow predicts
+the four levels independently and guards against cascade error propagation. The
+losses are combined as $(1-w)\mathcal{L}_{\text{local}} + w\mathcal{L}_{\text{global}}$
+with $w = 0.6$. This factorization permits meaningful coarse-level predictions
+when the exact 4-digit EC number is unseen in training.
+
+% =====================================================================
+\subsection{Training and evaluation protocol}
+% =====================================================================
+
+\textbf{Training.} We use focal loss~\cite{lin2017focal} ($\gamma = 2$,
+$\alpha = 0.25$) over the 5{,}106 long-tailed EC classes, with label smoothing
+of $0.1$ on the flat classifier only, float32 throughout, and AdamW with a
+cosine schedule (peak LR $1{\times}10^{-4}$; up to 30 epochs, 50 for
+configurations carrying the AR head, with early stopping) on 1$\times$ NVIDIA
+A100. Main-table results are averaged over seeds 42, 43 and 44; full
+hyperparameters are in Additional file~1: Section~\suppref{sec:supp_hparams}{S10}.
+
+\textbf{Metrics.} We report accuracy, macro F1 and AUROC, and hierarchical
+accuracy and macro F1 at each EC level (acc$_{\text{L1}}$--acc$_{\text{L4}}$,
+f1$_{\text{L1}}$--f1$_{\text{L3}}$). On MechSplit only the hierarchical metrics are informative, for the reason given
+above.
+
+\textbf{Primary-EC scoring.} Enzymes may carry several EC numbers. The
+class-overlap statistics quoted above are multi-label; counting only each
+protein's primary EC gives 222 test classes of which 17 recur in training
+(Additional file~1: Section~\suppref{sec:supp_mechsplit}{S1}). The BLASTp and nearest-neighbor
+baselines are scored with primary-EC scoring (Table~\ref{tab:mechsplit}).
+
+\textbf{Intervals.} Test proteins sharing a target EC class share labels
+and largely share errors, so protein-level tests overstate the effective sample
+size. We resample target-EC classes (222 on MechSplit, 203 on the standard
+split) with replacement 10{,}000 times, average seeds within each resample, and
+take the standard deviation of the paired accuracy difference as the sampling
+error $\mathrm{se}_c$. Training variance enters as
+$\mathrm{se}_s=\sqrt{s_a^2/n_a+s_b^2/n_b}$, from the sample variance of each
+arm's per-seed accuracies (three seeds, four for the sequence-only control and for CLEAN), and
+the 95\% interval is $\Delta\pm1.96\sqrt{\mathrm{se}_c^2+\mathrm{se}_s^2}$
+(Additional file~1: Section~\suppref{sec:supp_significance}{S7}). A two-stage bootstrap that
+also resamples seeds gives intervals of similar width. CLEAN's per-protein
+predictions were recovered from its saved output and verified, for every run, to reproduce that run's
+aggregate metrics before use. CLEAN was trained four times per split with the same script and settings (its default seed, 1234, and seeds 1, 2 and 3), so its own training variance enters $\mathrm{se}_s$ like any other arm's; none of
+the intervals is corrected for multiplicity. Intervals whose bound is close to
+zero should not be read as established.
+
+% =====================================================================
+\subsection{Reproducibility and configuration selection}
+% =====================================================================
+
+\textbf{Seeds.} The reported $\pm$ is a replicate standard deviation, not a
+seed effect. The sweep driver derives the 90/10 train/validation partition from
+the seed but did not seed PyTorch's global generators, so initialization,
+dropout and batch order varied freely; re-training the MechSplit
+\texttt{ar\_scalar\_forgeas} configuration at the same three seeds changed its
+acc$_{\text{L1}}$ by $-$5.53, $-$3.84 and $+$4.25\,pp
+(\path{reports/cofactor_delta_20260927/}), a run-to-run standard deviation of
+3.70\,pp against 2.15\,pp across seeds. Reported values should be expected to
+reproduce within the tabulated spreads, not exactly, and the spread is not a
+reproducibility guarantee for any individual run. The driver now calls
+\texttt{seed\_everything}; we report the numbers as measured rather than
+retraining the sweep.
+
+\textbf{Configuration selection.} The sweep evaluated 17 configurations on the
+standard split and 19 on MechSplit, and the variants reported in
+Tables~\ref{tab:standard} and~\ref{tab:mechsplit} are those that performed best
+\emph{on the test set}; the best configuration differs between the benchmarks.
+CLEAN was retrained four times per split with its published hyperparameters and had no
+comparable freedom. Selecting a winner from 19 candidates on the same test set
+that reports the margin biases it upward, and the bootstrap intervals do not
+correct for selection. A selection-cost check on MechSplit (one of six configurations chosen on a random
+2{,}000-protein subset, scored on the held-out 4{,}309, ten splits) is described in Additional file~1: Section~\suppref{sec:supp_selection}{S11}.

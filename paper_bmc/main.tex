@@ -1,0 +1,199 @@
+% BMC Bioinformatics submission (Springer Nature sn-jnl template), Research article.
+% Converted from the IEEE J-BHI (IEEEtran) layout; see CONVERSION_NOTES.md.
+%
+% Class options:
+%   pdflatex   build with pdfLaTeX (the journal's supported engine)
+%   referee    double line spacing   (journal requirement)
+%   lineno     line numbers          (journal requirement)
+%   sn-vancouver,Numbered   numbered Vancouver references
+% In the current official template the last two are written as one option,
+% sn-vancouver-num. If your sn-jnl.cls reports "Unused global option(s):
+% [sn-vancouver,Numbered]", replace them with sn-vancouver-num.
+\documentclass[pdflatex,referee,lineno,sn-vancouver,Numbered]{sn-jnl}
+
+\usepackage{graphicx}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{xcolor}
+\usepackage{textcomp}
+\usepackage{manyfoot}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xurl}                            % \path{} breaks long file paths at any character
+\usepackage{xr}                              % cross-references into Additional file 1
+\usepackage{refcount}
+\usepackage{placeins}                        % \FloatBarrier only
+\graphicspath{{figures/}}
+
+% Fall back to fixed S-numbers when supplementary.aux is absent (journal
+% production, Overleaf without latexmkrc); warn if aux and fallback disagree.
+\IfFileExists{supplementary.aux}{\externaldocument{supplementary}}{}
+\makeatletter
+\newcommand{\suppref}[2]{%
+  \@ifundefined{r@#1}{#2}{%
+    \edef\supp@got{\getrefnumber{#1}}\edef\supp@want{#2}%
+    \ifx\supp@got\supp@want\else
+      \PackageWarning{suppref}{#1 is \supp@got\space but fallback says #2}%
+    \fi
+    \ref{#1}}}
+\makeatother
+
+\newcommand{\TODO}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+\setlength{\emergencystretch}{2em}
+
+\begin{document}
+
+\title[Enzyme function prediction under entry-disjoint evaluation]{EnzymeForge: Enzyme Function Prediction Under Entry-Disjoint Evaluation}
+
+% Names and affiliations as edited by the authors on Overleaf (2026-12-14).
+% To tag given and family names for the journal's metadata, write each name
+% as \fnm{Given} \sur{Family}.
+\author[1]{Han Le Hoang Ngoc}
+\author[1]{Hieu Nguyen Van}
+\author*[2]{Truong-Son Hy}\email{thy@uab.edu}
+
+\affil[1]{\orgdiv{Information Technology Faculty}, \orgname{Danang University of Science and Technology}, \orgaddress{\city{Da Nang}, \country{Vietnam}}}
+\affil*[2]{\orgdiv{Department of Computer Science}, \orgname{University of Alabama at Birmingham}, \orgaddress{\city{Birmingham}, \state{AL}, \country{USA}}}
+
+% The three labeled parts hold the sentences of the previous single-paragraph
+% abstract, in their original order and wording.
+\abstract{%
+  % ABSTRACT-BEGIN
+\textbf{Background:} Computational enzyme function prediction annotates protein sequences that lack experimental characterization, but on standard benchmarks,
+    most test enzymes have a close homolog in the training data, so accuracy may overstate performance on novel enzymes.
+
+\textbf{Results:} We describe MechSplit, a
+    benchmark of 34{,}644 enzymes from 1{,}003 Mechanism and Catalytic Site
+    Atlas entries, assigning whole entries to training or test. Only
+    10.0\% of its 6{,}309 test proteins retain a full-length training homolog,
+    against 83.2\% on the standard split, and retrained on MechSplit, a leading method (CLEAN) falls from 0.951 on the standard split to 0.372 first-level accuracy (means of four training runs). We evaluate
+    EnzymeForge, a multimodal classifier that combines protein language model
+    embeddings, structure, cofactor context and a predicted active-site feature,
+    using paired intervals combining class resampling with run-to-run training variance. On MechSplit the best configuration exceeds CLEAN's four-run mean by 10.84 percentage points at the first level (95\% interval 2.15 to 19.53), and four configurations that share an autoregressive hierarchical output head exceed it at the second level; these intervals are not corrected for the 66 comparisons made, and the configurations were selected on the test set. Among component effects, the one resolved is that output head, which raises second-level accuracy over a flat head by 6.65 points (0.73 to 12.56), but not first-level accuracy. A control using only the language model embedding with that head is not separable from two of three multimodal configurations, so we find no resolved benefit from structure or cofactor inputs, and an
+    active-site contribution remains unresolved. On the standard benchmark the
+    classifier matches CLEAN. Of 66 comparisons, seven exclude zero.
+
+\textbf{Conclusions:} For annotating pathogen and gut-microbiome enzymes, which often lack close homologs, entry-disjoint evaluation and a hierarchical output head are the findings that withstand scrutiny.
+Our source code is publicly available at: \url{https://github.com/HySonLab/EnzymeML}.
+  % ABSTRACT-END
+}
+
+\keywords{enzyme function prediction, EC number prediction, entry-disjoint evaluation, hierarchical classification, multimodal learning}
+
+\maketitle
+
+% ---- Main text ----
+\input{sections/introduction}     % Background (with Related work as a subsection)
+\input{sections/methods}
+\input{sections/results}
+\input{sections/discussion}
+\input{sections/conclusions}
+
+\backmatter
+
+% ---- Additional files ----
+\bmhead{Supplementary information}
+\textbf{Additional file 1} (\path{supplementary.pdf}, PDF). Supplementary
+information: entry-disjoint evaluation of enzyme function prediction.
+Sections S1--S11: MechSplit construction; AlphaFill cofactor coverage; the
+cofactor descriptor; training convergence; train--test homology in each split;
+heterogeneity of the standard test set; paired intervals against CLEAN; the
+GraphEC exclusion note; the cofactor ablation; training hyperparameters; and
+the cost of selecting configurations on the test set.
+
+% ---- Abbreviations ----
+\section*{List of abbreviations}
+\begin{description}
+\item[acc$_{\text{L}k}$, f1$_{\text{L}k}$] accuracy and macro F1 at EC level $k$
+\item[AR] autoregressive (output head)
+\item[AUC, AUROC] area under the receiver operating characteristic curve
+\item[CI] confidence interval
+\item[EC] Enzyme Commission
+\item[EF] EnzymeForge
+\item[ESM] Evolutionary Scale Modeling (protein language model)
+\item[FA, FA(sc)] ForgeAS active-site features; scalar-only variant
+\item[FFN] feed-forward network
+\item[G] gated fusion
+\item[GMM] Gaussian mixture model
+\item[GNN] graph neural network
+\item[$k$-NN] $k$-nearest neighbors
+\item[LN] layer normalization
+\item[LR] learning rate
+\item[MC] Monte Carlo
+\item[M-CSA] Mechanism and Catalytic Site Atlas
+\item[mF1] macro F1
+\item[MLP] multilayer perceptron
+\item[PDB] Protein Data Bank
+\item[PLP] pyridoxal 5$'$-phosphate
+\item[pp] percentage points
+\item[SD] standard deviation
+\end{description}
+
+% ---- Declarations ----
+\section*{Declarations}
+
+\bmhead{Ethics approval and consent to participate}
+Not applicable.
+
+\bmhead{Consent for publication}
+Not applicable.
+
+\bmhead{Availability of data and materials}
+Source code, the MechSplit split artifact, and the analysis and evaluation
+scripts that reproduce every table in this paper are available at
+\url{https://github.com/HySonLab/EnzymeML}
+(\TODO{state the license, and the DOI of the archived release of the code that matches this manuscript}).
+Trained model checkpoints and the precomputed per-protein features are too
+large to distribute with the source and are deposited separately at Zenodo
+(\url{https://doi.org/10.5281/zenodo.22809900});
+\path{scripts/download_data.sh} retrieves them and verifies each archive
+against its published SHA-256 checksum before extracting. The deposit
+contains what is needed to reproduce the reported evaluation: the processed
+dataset files, ESM-2 and ForgeAS tensors for the 6{,}799 held-out test
+proteins (541 standard-split and 6{,}309 MechSplit test proteins, 51 in both), every trained checkpoint including the two leakage controls, and
+the GraphEC auxiliary inputs. Training-set feature caches are not deposited;
+they are regenerated from the deposited ForgeAS checkpoint with the shipped
+extraction script, subject to the unseeded-extraction caveat noted in
+Methods.
+Raw data sources include M-CSA (accessed 2026-04-02; \url{https://www.ebi.ac.uk/thornton-srv/m-csa/}),
+UniProt (\url{https://www.uniprot.org/}), AlphaFill
+(\url{https://alphafill.eu/}), and AlphaFold DB
+(\url{https://alphafold.ebi.ac.uk/}).
+The MechSplit partition is distributed as a data artifact rather than a build
+recipe: the script that generated it was not preserved, so it cannot be rebuilt
+from source. \path{scripts/validate_mechsplit_artifact.py} re-derives the
+partition sizes, the M-CSA entry bookkeeping, the absence of accession overlap
+and the EC-overlap statistics directly from the shipped file
+(Additional file~1: Section~\suppref{sec:supp_mechsplit}{S1}).
+
+\bmhead{Competing interests}
+The authors declare that they have no competing interests.
+
+\bmhead{Funding}
+This research received no specific grant from any funding agency in the
+public, commercial, or not-for-profit sectors.
+
+\bmhead{Authors' contributions}
+T.S.H.\ conceived the project. H.L.H.N.\ and T.S.H.\ developed the methodology. H.L.H.N.\ designed the MechSplit benchmark,
+implemented the EnzymeForge architecture and ForgeAS active-site
+predictor, conducted all experiments and analyses, and wrote the original
+manuscript. H.N.V.\ and T.S.H.\ supervised the research, provided
+guidance on experimental design, and revised the manuscript.
+\TODO{confirm and add: ``All authors read and approved the final manuscript.''}
+
+\bmhead{Acknowledgements}
+We thank the developers of CLEAN, GraphEC, and Squidly for making their
+code publicly available. Computational resources were provided by the
+HySonLab cluster.
+
+\bmhead{Use of AI-assisted tools}
+\TODO{authors to complete. BMC requires AI use to be disclosed: name each
+tool and version, say what it was used for (for example checking reported
+numbers against result files, code review, language editing), and state that
+the authors reviewed the output and take responsibility for the content.}
+
+% ---- References ----
+\bibliography{references}
+
+\end{document}

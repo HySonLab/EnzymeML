@@ -1,0 +1,108 @@
+\section{Discussion}
+
+% --- Summary of findings ---
+Conventional EC benchmarks overstate predictive capability when train and test
+share labels and homologous sequences: on MechSplit, our entry-disjoint split, a
+retrained CLEAN loses more than half of its first-level accuracy
+(Section~\ref{sec:clean_collapse}). That drop is not a clean measure of mechanism
+novelty, because MechSplit also has far less train--test homology
+(Limitations). EnzymeForge's best MechSplit configuration exceeds the four-run mean
+of retrained CLEAN at the first level ($+$10.84\,pp, 2.15 to 19.53), and four
+configurations with the autoregressive head exceed it at the second; on the
+standard split EF matches CLEAN. We do not read this as established superiority:
+the intervals are not corrected for 66 comparisons, the configurations were
+selected on the test set, the second-level lower bounds are under 2\,pp, and at
+that level CLEAN performs at the trivial floor.
+
+Component isolation (Table~\ref{tab:ablation}) attributes the MechSplit gain to
+the autoregressive EC head on the concat base; on a gated base its effect is not
+detectable (Section~\ref{sec:ablation}). The component ordering on MechSplit
+acc$_{\text{L1}}$ is: AR head, gated fusion, ForgeAS scalar channel, full ForgeAS
+embedding, and only the first clears two pooled standard deviations of seed
+noise. Gated fusion's margins are trends that did not replicate cleanly, and
+ForgeAS is unresolved: its scalar channel is an accuracy effect that does not
+survive class balancing, and the full embedding is slightly negative under gated
+fusion. We therefore present the ordering, not the individual magnitudes, as the
+result.
+
+Reports of EC prediction accuracy should supplement sequence-identity splits with
+entry-disjoint evaluation, especially where targets are distant from training
+data. Cofactor information is available at scale through
+AlphaFill~\cite{hekkelman2023alphafill} and experimental
+databases~\cite{fischer2010ebi}; whether it helps is tested in
+Section~\ref{sec:cofactor_ablation}. We report
+raw model predictions throughout, without label diffusion, to isolate
+architectural contributions.
+
+\subsection{Limitations}
+\label{sec:limitations}
+
+\emph{Statistics.} The training-variance term of the intervals rests on three
+seeds per EF configuration (four for the sequence-only control), which gives two
+degrees of freedom, and on four runs of CLEAN, which gives three. A $t$-based
+interval that accounts for this keeps the five resolved comparisons with CLEAN
+(Results). No correction is applied across
+comparisons. We therefore treat intervals whose bound is close to zero as not
+established.
+
+\emph{Selection on the test set.} The variants reported in
+Tables~\ref{tab:standard} and~\ref{tab:mechsplit} were chosen from the 17
+(standard split) and 19 (MechSplit) configurations of the sweep by their
+test-set performance, and the best configuration differs between the
+two benchmarks (Methods). This biases the reported margins upward; the bootstrap intervals
+do not correct for it. A selection-cost check on MechSplit (Methods) put the cost at about 0.1\,pp, which bounds but does not
+remove the concern, and covers only six configurations (Additional file~1: Section~\suppref{sec:supp_selection}{S11}).
+
+\emph{Split construction.} MechSplit is released as a fixed artifact that can be
+audited and reused, not as a procedure that can be rerun (Methods).
+Entries are linked to proteins by EC number alone, M-CSA covers
+1{,}003 entries across 874~EC classes, and generalization to the full EC tree
+($>$8{,}000 classes) is untested.
+
+\emph{What the CLEAN drop measures.} The two training lists are not matched
+(Methods, ``Training-set asymmetry''), which makes MechSplit harder, so the CLEAN drop mixes
+mechanism novelty, homology removal and training-set construction.
+Re-weighting MechSplit's test proteins to the standard split's best-hit identity
+mix narrows the acc$_{\text{L1}}$ gap from 50.5 to 27.5\,pp for the AR baseline
+and from 57.9 to 32.9\,pp for CLEAN (mean of four runs), so homology explains part of the drop; the
+re-weighting does not control training-set size or EC overlap, and rests on
+84 proteins at 40\% identity or above (technical report). A further
+confound: the multimodal baseline without the AR head (0.395) is not separable
+from retrained CLEAN (0.372; $+$2.28\,pp, $-$5.94 to $+$10.50), so the resolved
+margins appear only with the hierarchical decoder, and because most test EC classes are unseen
+in training, a hierarchical decoder can emit a coarse level where CLEAN's MaxSep
+retrieval is confined to training classes. Part of the margin therefore measures
+output parameterization rather than input modalities.
+
+\emph{Input provenance.} Only 51.8\% of the 541 standard-split test
+proteins carry a cofactor descriptor, and all 149 Price proteins carry none and
+are evaluated on ESMFold rather than AlphaFold structures, so the standard-split
+results mix two input regimes (Additional file~1: Sections~\suppref{sec:supp_alphafill}{S2} and~\suppref{sec:supp_provenance}{S6}).
+
+\emph{Cofactor stream.} The pre-registered ablation did not demonstrate a
+contribution from the cofactor stream, and effects smaller than its design could
+detect remain possible (Section~\ref{sec:cofactor_ablation}); test proteins without an EC-annotated
+transplant source remain uncovered by the leakage analysis
+(Section~\ref{sec:cofactor_leakage}).
+
+\emph{Scope.} Evaluation is single-label (about 3\% of SwissProt enzymes
+carry multiple EC annotations).
+
+\subsection{Future directions}
+\label{sec:future}
+
+Several extensions follow from these results. Entry-disjoint evaluation could be
+extended to other function-prediction tasks. Within enzyme function, linking
+M-CSA entries to proteins through curated catalytic residues or mechanism
+annotations, rather than through EC numbers, would let a benchmark of this kind
+test mechanistic similarity directly, and widening coverage beyond the entries
+M-CSA curates would show whether the pattern holds across the EC tree. A split
+matched on train--test homology would separate the contribution of entry novelty
+from that of homology removal, which the re-weighting above only approximates.
+Training the ForgeAS embedding with a loss that explicitly separates
+catalytic classes is the natural next test of whether active-site features help
+(cf.\ EasIFA~\cite{wang2024easifa}, EnzymeCAGE~\cite{wang2026enzymecage}; DRFP
+reaction descriptors~\cite{probst2022reaction} are another option). Resolving a
+cofactor effect smaller than the present design could detect would need a larger
+study, and multi-label scoring would extend the evaluation to enzymes with more
+than one EC annotation.
