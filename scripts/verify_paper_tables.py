@@ -65,9 +65,24 @@ What it checks
 
 Exit code 0 if everything matches, 1 otherwise.
 
+Which manuscript is checked:
+  By default the submitted manuscript in paper_bmc/ (BMC Bioinformatics). There
+  CLEAN is four training runs per split: its table rows are checked as mean and
+  sample SD over reports/clean_baseline/ (first run) and
+  reports/clean_baseline/retrains/ (seeds 1-3), and every comparison against
+  CLEAN is checked against the interval tables in that retrains folder. With
+  --paper paper the earlier layout in paper/ is checked instead, which reports
+  the first CLEAN run alone.
+
+  Two short lists near the top, BMC_ELSEWHERE and BMC_NOT_STATED, name the
+  checks of the earlier layout whose number the BMC manuscript states in
+  another part, or does not state at all. They are reported on every run, so
+  nothing is dropped silently.
+
 Usage:
-    python scripts/verify_paper_tables.py
+    python scripts/verify_paper_tables.py                 # paper_bmc/
     python scripts/verify_paper_tables.py --verbose
+    python scripts/verify_paper_tables.py --paper paper   # earlier layout
 """
 from __future__ import annotations
 
@@ -84,6 +99,54 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def _paper_dir() -> str:
+    """Manuscript folder to check: --paper NAME on the command line, else paper_bmc."""
+    argv = sys.argv[1:]
+    for i, arg in enumerate(argv):
+        if arg == "--paper" and i + 1 < len(argv):
+            return argv[i + 1]
+        if arg.startswith("--paper="):
+            return arg.split("=", 1)[1]
+    return "paper_bmc"
+
+
+PAPER_DIR = _paper_dir()
+
+
+# True when the manuscript under check is the BMC layout (paper_bmc/): CLEAN is
+# then four training runs per split, and text that the earlier layout kept in
+# the Discussion sits in the Results.
+BMC = PAPER_DIR != "paper"
+
+
+def PAPER(rel: str) -> Path:
+    """A file of the manuscript under check."""
+    return ROOT / PAPER_DIR / rel
+
+
+def _moved_from_methods() -> str:
+    """Methods text the earlier layout moved out for its page budget (paper/ only)."""
+    p = PAPER("revision_jbhi/moved_from_methods.tex")
+    return p.read_text() if p.is_file() else ""
+
+
+def _body_all() -> str:
+    """Flattened text of every part of the manuscript under check."""
+    parts = [PAPER("main.tex"), PAPER("supplementary.tex"), PAPER("technical_report.tex")]
+    parts += sorted(PAPER("sections").glob("*.tex"))
+    return _flat("\n".join(q.read_text() for q in parts if q.is_file()))
+
+
+def _disc_text() -> str:
+    """Discussion text for the prose checks. In the BMC layout the cofactor
+    study, the AlphaFill analysis and the gated-fusion margins are reported in
+    the Results, so both sections are searched."""
+    d = PAPER("sections/discussion.tex").read_text()
+    return d + "\n" + PAPER("sections/results.tex").read_text() if BMC else d
+
+
 GT = ROOT / "reports/ground_truth"
 EC_MAPPING = ROOT / "data/enzymeforge/processed/ec_mapping.pkl"
 REEVAL = ROOT / "reports/reeval_conventions/summary.json"
@@ -147,6 +210,28 @@ failures: list[str] = []
 # has not downloaded the run artifacts must still be able to verify the 440+
 # numbers that ARE reachable. A skip means "not checked here", never "passed".
 skipped: list[str] = []
+# BMC layout only, and only for the checks named in BMC_ELSEWHERE and
+# BMC_NOT_STATED below: numbers the BMC manuscript states in another part, and
+# claims of the earlier layout that the BMC manuscript does not make.
+relocated: list[str] = []
+not_stated: list[str] = []
+# (where, substring of the check's description). Each entry was confirmed by
+# reading paper_bmc/ against paper/ when the BMC manuscript was prepared.
+BMC_ELSEWHERE = (
+    # in the technical report, not the Methods
+    ("methods", "ESM-2 : ForgeAS-scalar norm ratio"),
+)
+BMC_NOT_STATED = (
+    # Methods no longer restates these (the Seeds paragraph was shortened)
+    ("methods", "standard error of the 3-run mean"),
+    ("methods", "MechSplit margin over CLEAN"),
+    ("methods", "largest sweep SD"),
+    # stated once, in the Results; the Discussion and Results copies were removed
+    ("discussion.tex", "AR vs matched"),
+    ("discussion.tex", "gated effect in rerun pair"),
+    ("discussion.tex", "matched AR margin in SE"),
+    ("results.tex", "replicate difference"),
+)
 checked = 0
 TRIVIAL_FLOOR = ROOT / "reports/trivial_floor/summary.json"
 
@@ -423,7 +508,35 @@ def check_graphec_row(tex: str, verbose: bool) -> None:
 CLEAN_STD = ROOT / "reports/clean_baseline/clean_standard_trained_results.json"
 CLEAN_MS = ROOT / "reports/clean_baseline/clean_mechsplit_trained_results.json"
 MCNEMAR = ROOT / "reports/significance/mcnemar.json"
-ABSTRACT = ROOT / "paper/main.tex"
+ABSTRACT = PAPER("main.tex")
+CLEAN_RETRAINS = ROOT / "reports/clean_baseline/retrains"
+CLEAN_RETRAIN_SEEDS = (1, 2, 3)
+
+
+def clean_runs(split: str) -> list[dict]:
+    """CLEAN's results on one split: the first run, then the seeded retrains.
+
+    The earlier layout (paper/) reports the first run alone; the BMC layout
+    reports the mean and sample SD over all four.
+    """
+    first = CLEAN_STD if split == "standard" else CLEAN_MS
+    files = [first]
+    if BMC:
+        files += [CLEAN_RETRAINS / f"clean_{split}_seed{s_}_results.json"
+                  for s_ in CLEAN_RETRAIN_SEEDS]
+    return [json.loads(f.read_text()) for f in files]
+
+
+def clean_mean(split: str, key: str) -> float:
+    return float(np.mean([r[key] for r in clean_runs(split)]))
+
+
+def clean_cell(split: str, key: str) -> str:
+    """A CLEAN table cell as the manuscript under check prints it."""
+    v = [r[key] for r in clean_runs(split)]
+    if len(v) == 1:
+        return fmt3(v[0])
+    return fmt3(float(np.mean(v))) + "$\\pm$" + fmt3(float(np.std(v, ddof=1)))
 
 
 def check_clean_rows(tex: str, verbose: bool) -> None:
@@ -445,7 +558,12 @@ def check_clean_rows(tex: str, verbose: bool) -> None:
         if not art.exists():
             failures.append(f"{art.relative_to(ROOT)} missing")
             continue
-        m = json.loads(art.read_text())
+        missing = [f for f in ([CLEAN_RETRAINS / f"clean_{'standard' if art == CLEAN_STD else 'mechsplit'}_seed{s_}_results.json"
+                                for s_ in CLEAN_RETRAIN_SEEDS] if BMC else []) if not f.exists()]
+        if missing:
+            failures.append(f"{missing[0].relative_to(ROOT)} missing")
+            continue
+        split_ = "standard" if art == CLEAN_STD else "mechsplit"
         seg = tabular(tex, label)
         line = next((ln for ln in seg.splitlines()
                      if ln.strip().startswith("CLEAN")), None)
@@ -455,7 +573,7 @@ def check_clean_rows(tex: str, verbose: bool) -> None:
         for col, g in zip(cols, _fields(line)):
             if col is None:          # AUROC is reported as "---" for CLEAN
                 continue
-            exp = fmt3(m[col])
+            exp = clean_cell(split_, col)
             checked += 1
             if g != exp:
                 failures.append(f"{label}/CLEAN/{col}: paper={g} artifact={exp}")
@@ -575,9 +693,33 @@ _NUMWORD = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "
             8: "eight", 9: "nine", 10: "ten", 11: "eleven", 12: "twelve"}
 
 
+CLEAN4_CI = {"mechsplit": ROOT / "reports/clean_baseline/retrains/combined_interval_clean4_mechsplit.csv",
+             "standard": ROOT / "reports/clean_baseline/retrains/combined_interval_clean4_standard.csv"}
+KNN_CLEAN4 = ROOT / "reports/clean_baseline/retrains/knn_vs_clean4_mechsplit.csv"
+HOMOLOGY_CLEAN4 = ROOT / "reports/clean_baseline/retrains/homology_matched_stratum_accuracy_clean4.csv"
+
+
 def _combined_rows():
+    """Every paired comparison. In the BMC layout the rows that involve CLEAN
+    come from the tables computed with CLEAN as four runs."""
     import csv
-    return list(csv.DictReader(COMBINED_CI.read_text().splitlines()))
+    rows = list(csv.DictReader(COMBINED_CI.read_text().splitlines()))
+    if not BMC:
+        return rows
+    new = {}
+    for f in CLEAN4_CI.values():
+        for r in csv.DictReader(f.read_text().splitlines()):
+            new[(r["split"], r["level"], r["a"], r["b"])] = r
+    out = []
+    for r in rows:
+        k = (r["split"], r["level"], r["a"], r["b"])
+        if "clean" in (r["a"], r["b"]):
+            if k not in new:
+                raise SystemExit(f"no four-run CLEAN interval for {k}")
+            out.append(new[k])
+        else:
+            out.append(r)
+    return out
 
 
 def _excl(r, lo, hi):
@@ -628,25 +770,109 @@ def supp_cluster_table() -> str:
         body += line(nm[a], a, "clean", "standard")
     return ("\\begin{table*}[t]\n\\centering\\footnotesize\n"
             "\\caption{\\textbf{Paired differences in percentage points, with 95\\% intervals that combine target-EC cluster resampling (10{,}000 resamples of the 222 MechSplit or 203 standard-split test classes) with run-to-run training variance.} "
-            "Bold: interval excludes zero. CLEAN has one run, so its own training variance is not represented. No multiplicity correction. Generated from "
-            "\\texttt{reports/jbhi\\_revision/combined\\_interval\\_results.csv}.}\n\\label{tab:supp_cluster}\n"
+            + ("Bold: interval excludes zero. CLEAN is four runs per split. No multiplicity correction. Component contrasts from "
+               "\\texttt{reports/jbhi\\_revision/combined\\_interval\\_results.csv}; contrasts with CLEAN from "
+               "\\texttt{reports/clean\\_baseline/retrains/combined\\_interval\\_clean4\\_mechsplit.csv} and "
+               "\\texttt{reports/clean\\_baseline/retrains/combined\\_interval\\_clean4\\_standard.csv}.}\n\\label{tab:supp_cluster}\n"
+               if BMC else
+               "Bold: interval excludes zero. CLEAN has one run, so its own training variance is not represented. No multiplicity correction. Generated from "
+               "\\texttt{reports/jbhi\\_revision/combined\\_interval\\_results.csv}.}\n\\label{tab:supp_cluster}\n") +
+
             "\\begin{tabular}{lccc}\n\\toprule\nComparison & acc$_{\\text{L1}}$ & acc$_{\\text{L2}}$ & acc$_{\\text{L3}}$ \\\\\n\\midrule\n"
             + body + "\\bottomrule\n\\end{tabular}\n\\end{table*}\n")
 
 # (split, level, a, b): every paired interval quoted in results.tex prose.
-_CLUSTER_CLAIMS = [
-    ("mechsplit", "acc_L1", "ar_scalar_forgeas", "clean"),
-    ("mechsplit", "acc_L2", "ar_scalar_forgeas", "clean"),
-    ("mechsplit", "acc_L3", "gated_ar_baseline", "clean"),
-    ("mechsplit", "acc_L3", "gated_ar_forgeas", "clean"),
+_COMPONENT_CLAIMS = [
     ("mechsplit", "acc_L2", "ar_baseline", "baseline_no_forgeas"),
     ("mechsplit", "acc_L1", "ar_baseline", "baseline_no_forgeas"),
     ("mechsplit", "acc_L2", "gated_baseline", "baseline_no_forgeas"),
     ("mechsplit", "acc_L1", "ar_scalar_forgeas", "ar_baseline"),
     ("mechsplit", "acc_L1", "gated_ar_baseline", "ar_baseline"),
+]
+_CLUSTER_CLAIMS = ([
+    # BMC layout: CLEAN as four runs
+    ("mechsplit", "acc_L1", "ar_scalar_forgeas", "clean"),
+    ("mechsplit", "acc_L2", "ar_scalar_forgeas", "clean"),
+    ("mechsplit", "acc_L2", "ar_baseline", "clean"),
+    ("mechsplit", "acc_L2", "gated_ar_baseline", "clean"),
+    ("mechsplit", "acc_L2", "gated_ar_forgeas", "clean"),
+    ("mechsplit", "acc_L1", "ar_baseline", "clean"),
+    ("mechsplit", "acc_L3", "gated_ar_baseline", "clean"),
     ("standard", "acc_L1", "gated_ar_forgeas", "clean"),
     ("standard", "acc_L3", "baseline_no_forgeas", "clean"),
-]
+] if BMC else [
+    ("mechsplit", "acc_L1", "ar_scalar_forgeas", "clean"),
+    ("mechsplit", "acc_L2", "ar_scalar_forgeas", "clean"),
+    ("mechsplit", "acc_L3", "gated_ar_baseline", "clean"),
+    ("mechsplit", "acc_L3", "gated_ar_forgeas", "clean"),
+    ("standard", "acc_L1", "gated_ar_forgeas", "clean"),
+    ("standard", "acc_L3", "baseline_no_forgeas", "clean"),
+]) + _COMPONENT_CLAIMS
+
+
+def check_clean4_prose(results: str, verbose: bool) -> None:
+    """BMC layout: every CLEAN figure quoted in prose, with CLEAN as four runs.
+
+    Table cells and paired intervals are covered elsewhere. This covers the
+    sentences: the two headline accuracies and the drop between them, the range
+    across runs, CLEAN against the trivial floor, the statement that the
+    t-based interval resolves the same comparisons, and the intervals quoted in
+    the Discussion and Conclusions.
+    """
+    global checked
+    import csv
+    if not BMC:
+        return
+    res = _flat(results)
+    disc = _flat(PAPER("sections/discussion.tex").read_text())
+    con = _flat(PAPER("sections/conclusions.tex").read_text())
+    std, ms = clean_mean("standard", "acc_L1"), clean_mean("mechsplit", "acc_L1")
+    runs = [r["acc_L1"] for r in clean_runs("mechsplit")]
+    auc = float(np.mean([r["clean_auc"] for r in clean_runs("mechsplit")]))
+    for where, txt, want, what in (
+            ("results.tex", res, f"{std:.3f}", "CLEAN standard-split acc_L1, four-run mean"),
+            ("results.tex", res, f"{ms:.3f}", "CLEAN MechSplit acc_L1, four-run mean"),
+            ("results.tex", res, f"{100 * (std - ms):.1f}", "CLEAN acc_L1 drop between splits"),
+            ("results.tex", res, f"{min(runs):.3f}", "lowest CLEAN MechSplit acc_L1 run"),
+            ("results.tex", res, f"{max(runs):.3f}", "highest CLEAN MechSplit acc_L1 run"),
+            ("results.tex", res, f"{auc:.3f}", "CLEAN MechSplit AUC, four-run mean"),
+            ("conclusions.tex", con, f"{std:.3f}", "CLEAN standard-split acc_L1, four-run mean"),
+            ("conclusions.tex", con, f"{ms:.3f}", "CLEAN MechSplit acc_L1, four-run mean"),
+            ("conclusions.tex", con, f"{100 * (max(runs) - min(runs)):.1f}", "range of CLEAN acc_L1 across runs"),
+            ("discussion.tex", disc, f"{ms:.3f}", "CLEAN MechSplit acc_L1, four-run mean")):
+        _require(where, txt, want, what, verbose)
+    floor = json.loads(TRIVIAL_FLOOR.read_text())
+    for lvl in ("L1", "L2"):
+        gap = 100 * (clean_mean("mechsplit", f"acc_{lvl}") - floor[lvl]["floor_acc"])
+        _require("results.tex", res, f"{abs(gap):.1f}", f"CLEAN against the {lvl} trivial floor", verbose)
+    checked += 1
+    if not (100 * (clean_mean("mechsplit", "acc_L2") - floor["L2"]["floor_acc"]) < 0):
+        failures.append("results.tex says CLEAN falls below the L2 trivial floor; the four-run mean does not")
+    rows = {(r["split"], r["level"], r["a"]): r for f in CLEAN4_CI.values()
+            for r in csv.DictReader(f.read_text().splitlines())}
+    for where, txt, key in (("discussion.tex", disc, ("mechsplit", "acc_L1", "ar_scalar_forgeas")),
+                            ("discussion.tex", disc, ("mechsplit", "acc_L1", "baseline_no_forgeas")),
+                            ("conclusions.tex", con, ("mechsplit", "acc_L1", "ar_scalar_forgeas"))):
+        for k in _NORMAL:
+            _require(where, txt, f"{abs(float(rows[key][k])):.2f}", f"{key[2]} vs CLEAN {k}", verbose)
+    # "A t-based interval ... excludes zero for the same five comparisons."
+    normal = {k for k, r in rows.items() if _excl(r, "ci_normal_lo_pp", "ci_normal_hi_pp")}
+    tbased = {k for k, r in rows.items() if _excl(r, "ci_t_lo_pp", "ci_t_hi_pp")}
+    checked += 1
+    phrase = f"same {_NUMWORD.get(len(normal), len(normal))} comparisons"
+    if normal != tbased or phrase not in res:
+        failures.append(f"results.tex: the t-based interval resolves {len(tbased)} comparisons with CLEAN and the "
+                        f"normal interval {len(normal)}; the text must say '{phrase}' and the two sets must agree")
+    elif verbose:
+        print(f"  ok  t-based and normal intervals resolve the {phrase}")
+    # Homology re-weighting must have reproduced CLEAN's four-run means.
+    hom = [r for r in csv.DictReader(HOMOLOGY_CLEAN4.open())
+           if r["row"] == "clean" and r["level"] == "acc_L1" and r["group"] == "ALL"]
+    for r in hom:
+        checked += 1
+        if abs(float(r["accuracy"]) - clean_mean(r["split"], "acc_L1")) > 5e-5:
+            failures.append(f"homology re-weighting: CLEAN {r['split']} ALL accuracy {r['accuracy']} is not "
+                            f"the four-run mean {clean_mean(r['split'], 'acc_L1'):.4f}")
 
 
 def check_cluster_prose(results: str, verbose: bool) -> None:
@@ -682,7 +908,8 @@ def check_cluster_prose(results: str, verbose: bool) -> None:
     for split, n in (("mechsplit", "222"), ("standard", "203")):
         checked += 1
         counts = {x["n_clusters"] for x in rows if x["split"] == split}
-        if counts != {n} or n not in txt:
+        where_n = _flat(PAPER("sections/methods.tex").read_text()) if BMC else txt
+        if counts != {n} or n not in where_n:
             failures.append(f"{split}: cluster count {sorted(counts)} vs "
                             f"text '{n}'")
 
@@ -726,7 +953,16 @@ def check_controls(results: str, verbose: bool) -> None:
             if f"{abs(float(r[key])):.2f}" not in txt:
                 failures.append(f"results.tex: seq-only {lv} vs {ref} {key}"
                                 f"={r[key]} not found")
-    for ref in ("clean", "baseline_no_forgeas", "ar_baseline"):
+    if BMC:
+        # kNN against CLEAN as four runs: all three levels are quoted.
+        for r in csv.DictReader(KNN_CLEAN4.read_text().splitlines()):
+            for key in _NORMAL:
+                checked += 1
+                if f"{abs(float(r[key])):.2f}" not in txt:
+                    failures.append(f"results.tex: kNN {r['level']} vs clean (four runs) {key}"
+                                    f"={r[key]} not found")
+    for ref in (("baseline_no_forgeas", "ar_baseline") if BMC
+                else ("clean", "baseline_no_forgeas", "ar_baseline")):
         r = [x for x in csv.DictReader(EXT_CI.read_text().splitlines())
              if x["method"] == "knn_esm2_k10" and x["level"] == "L1"
              and x["ref"] == ref][0]
@@ -759,8 +995,9 @@ def check_new_abstract(verbose: bool) -> None:
     plain = re.sub(r"\$[^$]*\$", "N", ab)
     words = len(re.findall(r"\S+", re.sub(r"\\[a-z]+|[{}%]", " ", plain)))
     checked += 1
-    if words > 250:
-        failures.append(f"abstract has {words} words (limit 250)")
+    limit = 350 if BMC else 250      # BMC Bioinformatics / IEEE J-BHI
+    if words > limit:
+        failures.append(f"abstract has {words} words (limit {limit})")
     rows = _combined_rows()
     def row(split, level, a, b):
         return [x for x in rows if (x["split"], x["level"], x["a"], x["b"])
@@ -805,10 +1042,9 @@ def check_abstract(verbose: bool) -> None:
         elif verbose:
             print(f"  ok  abstract {split}/{row}/{col} = {exp}")
 
-    for art, cols in ((CLEAN_STD, ("acc_L1",)), (CLEAN_MS, ("acc_L1",))):
-        m = json.loads(art.read_text())
+    for split_, cols in (("standard", ("acc_L1",)), ("mechsplit", ("acc_L1",))):
         for col in cols:
-            exp = fmt3(m[col])
+            exp = fmt3(clean_mean(split_, col))
             checked += 1
             if exp not in abstract:
                 failures.append(f"abstract: CLEAN {col} = {exp} not quoted")
@@ -953,6 +1189,9 @@ def check_convergent(results: str, supp: str, main: str, intro: str,
 
 def check_docx_scripts(verbose: bool) -> None:
     """The DOCX generators hardcode the tables; stale values there undo a rebuild."""
+    if BMC:
+        skipped.append("check_docx_scripts: the DOCX generators belong to the earlier layout (paper/)")
+        return
     global checked
     for rel in ("paper/scripts/make_docx.py", "paper/scripts/update_revised_docx.py"):
         src = (ROOT / rel).read_text()
@@ -984,7 +1223,7 @@ def check_docx_scripts(verbose: bool) -> None:
 # was wrong and nothing caught it.
 # ---------------------------------------------------------------------------
 
-DISCUSSION = ROOT / "paper/sections/discussion.tex"
+DISCUSSION = PAPER("sections/discussion.tex")
 SUBSETS = ROOT / "reports/test_subset_sensitivity/summary.json"
 HOMOLOGY = ROOT / "reports/split_homology/split_homology.json"
 COFACTORS = ROOT / "data/enzymeforge/processed/all_cofactors.pkl"
@@ -1171,7 +1410,7 @@ def check_discussion_margins(verbose: bool) -> None:
     if not DISCUSSION.exists():
         failures.append("paper/sections/discussion.tex missing")
         return
-    txt = _flat(DISCUSSION.read_text())
+    txt = _flat(_disc_text())
     pairs = [("mechsplit", "acc_L1"), ("mechsplit", "acc_L2"),
              ("standard", "accuracy"), ("standard", "acc_L2")]
     mults = []
@@ -1204,7 +1443,7 @@ def check_discussion_margins(verbose: bool) -> None:
             print(f"  ok  discussion pooled-SD interval = {lo} to {hi}")
 
 
-METHODS_TEX = ROOT / "paper/sections/methods.tex"
+METHODS_TEX = PAPER("sections/methods.tex")
 COFACTOR_RUN_DIR = ROOT / "reports/cofactor_delta_20260927"
 
 
@@ -1237,7 +1476,7 @@ def check_replicate_sd(verbose: bool) -> None:
         return
     # The replicate-SD paragraph moved to the supplement (J-BHI page budget).
     txt = _flat(METHODS_TEX.read_text()
-                + (ROOT / "paper/revision_jbhi/moved_from_methods.tex").read_text())
+                + _moved_from_methods())
 
     by_seed = {int(r["seed"]): r["acc_L1"] for r in pub} if "seed" in pub[0] else None
     if by_seed is None:
@@ -1323,7 +1562,7 @@ def check_cofactor_ablation(verbose: bool) -> None:
         skipped.append("cofactor study: reports/cofactor_study/final/*.csv "
                        "not in this checkout")
         return
-    txt = _flat(DISCUSSION.read_text())
+    txt = _flat(_disc_text())
 
     with COFSTUDY_CONTRASTS.open(newline="") as fh:
         con = {(r["contrast"], r["level"]): r for r in csv.DictReader(fh)}
@@ -1578,13 +1817,26 @@ def _require(where: str, txt: str, want: str, what: str, verbose: bool) -> None:
     """
     global checked
     checked += 1
+    if txt and _has_number(txt, want):
+        if verbose:
+            print(f"  ok  {where} {what} = {want}")
+        return
+    if BMC:
+        # The BMC layout moved and shortened passages, so a number may sit
+        # outside the passage the earlier layout kept it in. It must still be
+        # somewhere in the manuscript, unless the claim is listed as dropped.
+        hit = lambda table: any(w_ == where and k in what for w_, k in table)
+        if hit(BMC_ELSEWHERE) and _has_number(_body_all(), want):
+            relocated.append(f"{where}: {what} = {want}")
+            return
+        if hit(BMC_NOT_STATED):
+            not_stated.append(f"{where}: {what} ({want})")
+            return
     if not txt:
         failures.append(f"{where}: section body empty; cannot check {what}")
-    elif not _has_number(txt, want):
+    else:
         failures.append(f"{where}: {what} is {want!r} per the artifact; "
                         f"not found in that section")
-    elif verbose:
-        print(f"  ok  {where} {what} = {want}")
 
 
 def check_prose_numbers(supp: str, methods: str, results: str, verbose: bool) -> None:
@@ -1598,7 +1850,7 @@ def check_prose_numbers(supp: str, methods: str, results: str, verbose: bool) ->
     """
     # Methods detail was moved to the supplement for the J-BHI page budget; the
     # guarded numbers are now checked against methods.tex plus that moved text.
-    moved = (ROOT / "paper/revision_jbhi/moved_from_methods.tex").read_text()
+    moved = _moved_from_methods()
     fsupp, fmeth, fres = _flat(supp), _flat(methods + moved), _flat(results)
     # S13 (sec:supp_graphec) is now an exclusion note with no guarded numbers.
     s_arch = _section(supp, "sec:supp_arch")           # S5
@@ -1741,8 +1993,11 @@ def check_docx_baseline_rows(verbose: bool) -> None:
     The two generators format numbers differently (".490" vs "0.490"), so values
     are matched in both forms.
     """
+    if BMC:
+        skipped.append("check_docx_baseline_rows: the DOCX generators belong to the earlier layout (paper/)")
+        return
     global checked
-    results = (ROOT / "paper/sections/results.tex").read_text()
+    results = (PAPER("sections/results.tex")).read_text()
     for label in ("CLEAN", "GraphEC"):
         seg = tabular(results, "tab:standard")
         line = next((ln for ln in seg.splitlines()
@@ -1779,7 +2034,7 @@ def check_round5b_numbers(methods: str, supp: str, verbose: bool) -> None:
     it for the numbers that have an artifact or a code constant behind them.
     """
     global checked
-    moved = (ROOT / "paper/revision_jbhi/moved_from_methods.tex").read_text()
+    moved = _moved_from_methods()
     fmeth, fsupp = _flat(methods + moved), _flat(supp)
     s_arch = _section(supp, "sec:supp_arch")
     s_freq = _section(supp, "sec:supp_freq")
@@ -1929,7 +2184,7 @@ def check_cited_paths_are_tracked(texts: dict[str, str], verbose: bool) -> None:
 
 
 
-DOCX_STATUS = ROOT / "paper/DOCX_STATUS.md"
+DOCX_STATUS = PAPER("DOCX_STATUS.md")
 
 
 def check_superseded_docx(verbose: bool) -> None:
@@ -1947,6 +2202,9 @@ def check_superseded_docx(verbose: bool) -> None:
     write them, which makes a "docx newer than the status note" test both
     spuriously red and silently green.
     """
+    if BMC:
+        skipped.append("check_superseded_docx: the DOCX generators belong to the earlier layout (paper/)")
+        return
     global checked
     if not DOCX_STATUS.exists():
         skipped.append("superseded-DOCX guard: paper/DOCX_STATUS.md not present")
@@ -1962,7 +2220,7 @@ def check_superseded_docx(verbose: bool) -> None:
         failures.append("DOCX_STATUS.md: superseded-docx-blobs block is empty")
         return
     for name, expected in entries:
-        path = ROOT / "paper" / name
+        path = PAPER(name)
         if not path.exists():
             skipped.append(f"superseded-DOCX guard: paper/{name} not present")
             continue
@@ -1981,7 +2239,7 @@ def check_superseded_docx(verbose: bool) -> None:
 
 
 
-FIGURE_DRAWIO = ROOT / "paper/figures/architecture_panels_latest.drawio"
+FIGURE_DRAWIO = PAPER("figures/architecture_panels_latest.drawio")
 FORGEAS_MANIFEST = (
     ROOT / "data/generated/forgeas_features/extraction_manifest.json")
 
@@ -2166,7 +2424,7 @@ def check_figure1_against_code(verbose: bool) -> None:
 
 
 
-FIGURE1_MANIFEST = ROOT / "paper/figures/FIGURE1_MANIFEST.json"
+FIGURE1_MANIFEST = PAPER("figures/FIGURE1_MANIFEST.json")
 
 
 def _blob(path: Path) -> str:
@@ -2458,7 +2716,7 @@ def check_no_conflict_markers(verbose: bool) -> None:
     """
     global checked
     hits = []
-    for pattern in ("paper/**/*.tex", "paper/*.bib", "scripts/**/*.py",
+    for pattern in (f"{PAPER_DIR}/**/*.tex", f"{PAPER_DIR}/*.bib", "scripts/**/*.py",
                     "scripts/**/*.sh"):
         for f in sorted(ROOT.glob(pattern)):
             if not f.is_file():
@@ -2505,16 +2763,35 @@ def check_homology_matched(discussion: str, report: str, verbose: bool) -> None:
             return None
         return float(m[0]["accuracy"])
     dflat, rflat = _flat(discussion), _flat(report)
+    rows4 = list(csv.DictReader(HOMOLOGY_CLEAN4.open())) if BMC else rows
+    def acc4(split, row, group):
+        m = [r for r in rows4 if r["split"] == split and r["row"] == row
+             and r["level"] == "acc_L1" and r["group"] == group]
+        if len(m) != 1:
+            failures.append(f"homology-matched (four-run CLEAN): {split}/{row}/{group} has {len(m)} rows")
+            return None
+        return float(m[0]["accuracy"])
     for row in ("ar_baseline", "clean"):
         std = acc("standard", row, "ALL")
         raw = acc("mechsplit", row, "ALL")
         rw = acc("mechsplit", row, "REWEIGHTED_TO_STANDARD_SHARES")
         if None in (std, raw, rw):
             continue
-        for what, val in ((f"{row} raw gap", 100 * (std - raw)),
-                          (f"{row} reweighted gap", 100 * (std - rw))):
-            for where, flat in (("discussion", dflat), ("technical_report", rflat)):
-                _require(where, flat, f"{val:.1f}", what, verbose)
+        # The technical report describes CLEAN's first run. The BMC Discussion
+        # gives CLEAN as the mean of four runs; every other row is unchanged.
+        d = (acc4("standard", row, "ALL"), acc4("mechsplit", row, "ALL"),
+             acc4("mechsplit", row, "REWEIGHTED_TO_STANDARD_SHARES"))
+        if None in d:
+            continue
+        if row != "clean" and BMC:
+            checked += 1
+            if any(abs(x - y) > 5e-5 for x, y in zip(d, (std, raw, rw))):
+                failures.append(f"homology-matched: {row} differs between the original analysis "
+                                f"and the four-run rerun; the rerun did not reproduce it")
+        for what, val, val4 in ((f"{row} raw gap", 100 * (std - raw), 100 * (d[0] - d[1])),
+                                (f"{row} reweighted gap", 100 * (std - rw), 100 * (d[0] - d[2]))):
+            _require("discussion", dflat, f"{val4:.1f}", what, verbose)
+            _require("technical_report", rflat, f"{val:.1f}", what, verbose)
         checked += 1
         if std - rw <= 0:
             failures.append(f"homology-matched: {row} reweighted gap is not positive; "
@@ -2545,18 +2822,28 @@ def check_combined_statements(verbose: bool) -> None:
         return
     n, c, b2, nm = combined_counts()
     w = lambda k: _NUMWORD.get(k, str(k))
-    src = {name: _flat((ROOT / p).read_text()) for name, p in (
-        ("methods", "paper/sections/methods.tex"), ("discussion", "paper/sections/discussion.tex"),
-        ("supplement", "paper/supplementary.tex"))}
+    src = {name: _flat(PAPER(p).read_text()) for name, p in (
+        ("methods", "sections/methods.tex"), ("discussion", "sections/discussion.tex"),
+        ("supplement", "supplementary.tex"))}
     ab = ABSTRACT.read_text()
     ab = _flat(ab[ab.index("ABSTRACT-BEGIN"):ab.index("ABSTRACT-END")])
-    want = (("methods", src["methods"], f"Of the {n} comparisons"),
-            ("methods", src["methods"], f"{w(c)} exclude zero under sampling error alone and {w(nm)} once"),
-            ("discussion", src["discussion"], f"{w(c)} exclude zero under sampling error alone and {w(nm)} once"),
-            ("supplement", src["supplement"], f"Of {n} comparisons"),
-            ("supplement", src["supplement"], f"{w(c)} exclude zero under sampling error alone and {w(nm)} with"),
-            ("supplement", src["supplement"], f"keeps {w(b2)}"),
-            ("abstract", ab, f"Of {n} comparisons, {w(nm)} exclude zero"))
+    if BMC:
+        res = _flat(PAPER("sections/results.tex").read_text())
+        con = _flat(PAPER("sections/conclusions.tex").read_text())
+        want = (("results", res, f"Of the {n} comparisons, {w(c)} exclude zero under sampling error alone and {w(nm)} once"),
+                ("supplement", src["supplement"], f"Of {n} comparisons"),
+                ("supplement", src["supplement"], f"{w(c)} exclude zero under sampling error alone and {w(nm)} with"),
+                ("supplement", src["supplement"], f"keeps {w(b2)}"),
+                ("conclusions", con, f"{w(c)} rather than {w(nm)} of our {n} comparisons"),
+                ("abstract", ab, f"Of {n} comparisons, {w(nm)} exclude zero"))
+    else:
+        want = (("methods", src["methods"], f"Of the {n} comparisons"),
+                ("methods", src["methods"], f"{w(c)} exclude zero under sampling error alone and {w(nm)} once"),
+                ("discussion", src["discussion"], f"{w(c)} exclude zero under sampling error alone and {w(nm)} once"),
+                ("supplement", src["supplement"], f"Of {n} comparisons"),
+                ("supplement", src["supplement"], f"{w(c)} exclude zero under sampling error alone and {w(nm)} with"),
+                ("supplement", src["supplement"], f"keeps {w(b2)}"),
+                ("abstract", ab, f"Of {n} comparisons, {w(nm)} exclude zero"))
     for where, txt, phrase in want:
         checked += 1
         if phrase not in txt:
@@ -2565,7 +2852,7 @@ def check_combined_statements(verbose: bool) -> None:
     checked += 1
     if _flat(supp_cluster_table()) not in src["supplement"]:
         failures.append("supplementary.tex: tab:supp_cluster differs from the table built "
-                        "from combined_interval_results.csv (regenerate it)")
+                        "from the interval tables (regenerate it)")
     if verbose:
         print(f"  ok  counts {n}/{c}/{b2}/{nm} and supplement table")
 
@@ -2612,7 +2899,8 @@ def check_alphafill_leakage(discussion: str, verbose: bool) -> None:
         if float(a) <= float(n):
             failures.append(f"alphafill: L{lv} match rate {a} does not exceed null {n}; "
                             "limitation (vi) wording is no longer supported")
-    for must in ("reliance, not benefit", "have now been run"):
+    for must in ("reliance, not benefit",
+                 "retrained controls that separate the two" if BMC else "have now been run"):
         checked += 1
         if must not in flat:
             failures.append(f"discussion: limitation (vi) lost the phrase {must!r}")
@@ -2707,11 +2995,17 @@ def check_cofactor_power(discussion: str, verbose: bool) -> None:
         "(reports/cofactor_study/final/contrasts.csv); the minimum detectable "
         "effect is a noncentral-t inversion and is not re-derived here")
 
-    intro = _flat((ROOT / "paper/sections/introduction.tex").read_text())
-    _require("introduction.tex",
-             _win(intro, "largest gains in cofactor-dependent classes", 260),
-             "do not attribute to the cofactor stream",
-             "cofactor-dependent-class qualifier", verbose)
+    intro = _flat((PAPER("sections/introduction.tex")).read_text())
+    if BMC and "cofactor-dependent classes" not in intro:
+        # The BMC Background does not make the per-class claim, so there is
+        # nothing for the qualifier to attach to.
+        if verbose:
+            print("  ok  introduction makes no cofactor-dependent-class claim")
+    else:
+        _require("introduction.tex",
+                 _win(intro, "largest gains in cofactor-dependent classes", 260),
+                 "do not attribute to the cofactor stream",
+                 "cofactor-dependent-class qualifier", verbose)
 
 
 # --- Slim supplement (paper/supplementary.tex ALONE) ------------------------
@@ -2724,7 +3018,7 @@ def check_cofactor_power(discussion: str, verbose: bool) -> None:
 # Everything below reads supplementary.tex only and re-derives each number
 # from a tracked artifact.
 
-SLIM = ROOT / "paper/supplementary.tex"
+SLIM = PAPER("supplementary.tex")
 MCSA_ENTRIES = ROOT / "data/processed/mechsplit/mcsa_entries.json"
 EPOCH_BUDGET = ROOT / "reports/epoch_budget/summary.json"
 GRAPHEC_DIFF = ROOT / "reports/graphec_baseline/graphec_standard_diffusion.json"
@@ -2853,8 +3147,7 @@ def check_slim_supplement(verbose: bool) -> None:
                        (str(hom.get("sensitivity", "")), "MMseqs2 sensitivity"),
                        (_thou(st_["n_train"]), "standard training size")):
         _require(W + " S5", s5, want, what, verbose)
-    cs = json.loads(CLEAN_STD.read_text())["acc_L1"]
-    cm = json.loads(CLEAN_MS.read_text())["acc_L1"]
+    cs, cm = clean_mean("standard", "acc_L1"), clean_mean("mechsplit", "acc_L1")
     drop = f"{100 * (cs - cm):.1f}"
     _require(W + " S5", s5, drop, "CLEAN acc_L1 drop standard->MechSplit", verbose)
     i = s5.find(drop)
@@ -2929,8 +3222,8 @@ def check_slim_supplement(verbose: bool) -> None:
         _slim_fail("GraphEC feature-coverage line not found in the log")
 
     # ---- Every supplement table is cited --------------------------------
-    cite_src = slim + "".join(p.read_text() for p in (ROOT / "paper/sections").glob("*.tex")) \
-        + (ROOT / "paper/main.tex").read_text()
+    cite_src = slim + "".join(p.read_text() for p in (PAPER("sections")).glob("*.tex")) \
+        + (PAPER("main.tex")).read_text()
     for lab in re.findall(r"\\label\{(tab:[^}]+)\}", slim):
         _slim_ok(re.search(r"\\ref\{" + re.escape(lab) + r"\}", cite_src) is not None,
                  f"Table {lab} is never cited (IEEE requires every table to be cited)",
@@ -2957,6 +3250,8 @@ def check_slim_supplement(verbose: bool) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--verbose", action="store_true")
+    ap.add_argument("--paper", default="paper_bmc",
+                    help="manuscript folder to check: paper_bmc (default) or paper")
     args = ap.parse_args()
 
     if not GT.exists():
@@ -2964,7 +3259,7 @@ def main() -> int:
               f"scripts/recompute_ground_truth.py first.")
         return 1
 
-    tex = (ROOT / "paper/sections/results.tex").read_text()
+    tex = (PAPER("sections/results.tex")).read_text()
     check_table(tex, "tab:standard", STANDARD_ROWS, STANDARD_COLS, "standard", args.verbose)
     check_table(tex, "tab:mechsplit", MECHSPLIT_ROWS, MECHSPLIT_COLS, "mechsplit", args.verbose)
     check_ablation(tex, args.verbose)
@@ -2973,23 +3268,24 @@ def main() -> int:
     check_trivial_floors(tex, args.verbose)
     check_abstract(args.verbose)
     check_cluster_prose(tex, args.verbose)
+    check_clean4_prose(tex, args.verbose)
     check_controls(tex, args.verbose)
     check_new_abstract(args.verbose)
 
     # The full supplement now lives in paper/technical_report.tex (J-BHI page
     # limit); the slim supplementary.tex is appended so section lookups hit
     # the full text first.
-    supp = ((ROOT / "paper/technical_report.tex").read_text() + "\n"
-            + (ROOT / "paper/supplementary.tex").read_text())
+    supp = ((PAPER("technical_report.tex")).read_text() + "\n"
+            + (PAPER("supplementary.tex")).read_text())
     check_supp_table(supp, "tab:supp_sweep_standard", SUPP_STANDARD_COLS,
                      "standard", args.verbose)
     check_supp_table(supp, "tab:supp_sweep_mechsplit", SUPP_MECHSPLIT_COLS,
                      "mechsplit", args.verbose)
 
     check_convergent(tex, supp, ABSTRACT.read_text(),
-                     (ROOT / "paper/sections/introduction.tex").read_text(),
+                     (PAPER("sections/introduction.tex")).read_text(),
                      args.verbose)
-    check_training_sizes((ROOT / "paper/sections/methods.tex").read_text(),
+    check_training_sizes((PAPER("sections/methods.tex")).read_text(),
                          tex, args.verbose)
 
     # Round-5 additions: the regions round 4 found defects in.
@@ -3000,27 +3296,27 @@ def main() -> int:
     check_replicate_sd(args.verbose)
     check_homology_table(supp, args.verbose)
     check_cofactor_coverage(supp, args.verbose)
-    check_prose_numbers(supp, (ROOT / "paper/sections/methods.tex").read_text(),
+    check_prose_numbers(supp, (PAPER("sections/methods.tex")).read_text(),
                         tex, args.verbose)
-    check_round5b_numbers((ROOT / "paper/sections/methods.tex").read_text(),
+    check_round5b_numbers((PAPER("sections/methods.tex")).read_text(),
                           supp, args.verbose)
-    check_budget_matched(tex, (ROOT / "paper/sections/discussion.tex").read_text(), supp, args.verbose)
-    check_run_scale(tex, (ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
+    check_budget_matched(tex, _disc_text(), supp, args.verbose)
+    check_run_scale(tex, _disc_text(), args.verbose)
     check_no_conflict_markers(args.verbose)
-    check_cofactor_power((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
-    check_alphafill_leakage((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
+    check_cofactor_power(_disc_text(), args.verbose)
+    check_alphafill_leakage(_disc_text(), args.verbose)
     check_combined_statements(args.verbose)
     check_slim_supplement(args.verbose)
-    check_cofactor_testtime((ROOT / "paper/sections/discussion.tex").read_text(), args.verbose)
-    check_homology_matched((ROOT / "paper/sections/discussion.tex").read_text(),
-                           (ROOT / "paper/technical_report.tex").read_text(), args.verbose)
+    check_cofactor_testtime(_disc_text(), args.verbose)
+    check_homology_matched(_disc_text(),
+                           (PAPER("technical_report.tex")).read_text(), args.verbose)
     check_cited_paths_are_tracked({
         "results.tex": tex,
         "supplementary.tex": supp,
         "main.tex": ABSTRACT.read_text(),
-        "methods.tex": (ROOT / "paper/sections/methods.tex").read_text(),
+        "methods.tex": (PAPER("sections/methods.tex")).read_text(),
         "discussion.tex": DISCUSSION.read_text(),
-        "introduction.tex": (ROOT / "paper/sections/introduction.tex").read_text(),
+        "introduction.tex": (PAPER("sections/introduction.tex")).read_text(),
     }, args.verbose)
 
     check_figure1_against_code(args.verbose)
@@ -3029,11 +3325,21 @@ def main() -> int:
     check_docx_scripts(args.verbose)
     check_docx_baseline_rows(args.verbose)
 
-    print(f"\nchecked {checked} values against reports/ground_truth/")
+    print(f"\nchecked {checked} values in {PAPER_DIR}/ against the result files")
     if skipped:
         print(f"{len(skipped)} SKIPPED (evidence not in this checkout):")
         for s_ in skipped:
             print(f"  - {s_}")
+    if relocated:
+        print(f"{len(relocated)} found outside the passage the earlier layout kept them in "
+              f"(--verbose lists them)")
+        if args.verbose:
+            for r_ in relocated:
+                print(f"  - {r_}")
+    if not_stated:
+        print(f"{len(not_stated)} NOT STATED in this manuscript (claims of the earlier layout):")
+        for n_ in not_stated:
+            print(f"  - {n_}")
     if failures:
         print(f"{len(failures)} MISMATCH(ES):")
         for f in failures:

@@ -110,7 +110,7 @@ retrained on the same partition, is the more informative one.
     \toprule
     Model & Acc & mF1 & AUROC & acc$_{\text{L1}}$ & f1$_{\text{L1}}$ \\
     \midrule
-    CLEAN  & .472$\pm$.018 & .312$\pm$.016 & ---   & .951$\pm$.008 & .947$\pm$.013 \\
+    CLEAN  & .472$\pm$.018 & .312$\pm$.016 & ---   & .951$\pm$.008 & .947$\pm$.012 \\
     \midrule
     EF baseline        & .466$\pm$.012 & .297$\pm$.011 & .942$\pm$.006 & .930$\pm$.010 & .921$\pm$.020 \\
     EF + G + FA        & .503$\pm$.024 & .328$\pm$.014 & \textbf{.944}$\pm$.005 & .948$\pm$.019 & .927$\pm$.040 \\
@@ -196,7 +196,7 @@ are small in absolute terms and the accuracy does not reach that floor:
 f1$_{\text{L3}}$ exceeds CLEAN by only $0.2$\,pp against a seed spread of
 $\pm$0.005, and acc$_{\text{L3}}$\,=\,0.140 against 0.147. At L1 and L2
 EF\,+\,AR\,+\,FA(sc) clears the floor by $+$15.3 and $+$6.9\,pp, but retrained
-CLEAN clears it by $+$4.4\,pp at L1 and falls about $0.9$\,pp \emph{below} it at L2:
+CLEAN clears it by $+$4.4\,pp at L1 and falls $0.8$\,pp \emph{below} it at L2:
 the acc$_{\text{L2}}$ margin is therefore measured against a baseline
 performing at the trivial floor, and we report it as such. We therefore
 report the point estimates and intervals above, and treat the L3 numbers as

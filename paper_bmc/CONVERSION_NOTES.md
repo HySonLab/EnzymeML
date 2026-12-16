@@ -149,3 +149,9 @@ Source: `reports/clean_baseline/retrains/` at `jbhi-release@8ed313e` (seeded ret
 - v11 (16 Dec 2026): S5 training-set size corrected to 25,923 (the list CLEAN trained on; confirmed on Cheaha), was 28,335 (pre-filter count).
 - v12 (16 Dec 2026): AI-use statement added (Claude Code 2.1.0 and Claude; models Claude Fable 5.2 and Claude Opus 5.5).
 - v13 (16 Dec 2026): availability statement names the MIT License (LICENSE file added to the repository).
+
+## v14 (16 Dec 2026): verifier now checks this manuscript
+- `scripts/verify_paper_tables.py` reads `paper_bmc/` by default (`--paper paper` for the earlier layout): 728 values checked, none mismatched.
+- Two corrections it found: Table 1 CLEAN f1_L1 SD is .012 (was .013); CLEAN is 0.8 pp below the L2 trivial floor (was "about 0.9").
+- Supplement S7 cites both four-run interval tables by full path.
+- `technical_report.tex` carries a dated note that its CLEAN figures describe the first run only.

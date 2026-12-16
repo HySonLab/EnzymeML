@@ -66,6 +66,9 @@ There are three levels, from cheapest to most expensive.
 ### Level 1: no download, no GPU (minutes)
 
 ```bash
+# Check every number the manuscript states against the committed result files
+python scripts/verify_paper_tables.py
+
 # Unit tests (CPU)
 pytest -q -m "not gpu and not slow"
 
@@ -166,12 +169,24 @@ Notes on the CLEAN steps:
 
 ## Checking the manuscript's numbers against the result files
 
-`python scripts/verify_paper_tables.py` re-derives the numbers of the **earlier manuscript
-layout in [`paper/`](paper/)** from `reports/ground_truth/` and the other result files. That
-layout reports CLEAN as a single run. The submitted manuscript in `paper_bmc/` differs in the
-CLEAN rows and in every comparison against CLEAN, which come from
-`reports/clean_baseline/retrains/`; `paper_bmc/CONVERSION_NOTES.md` lists every difference.
-The verifier does not yet read `paper_bmc/`.
+```bash
+python scripts/verify_paper_tables.py            # the submitted manuscript, paper_bmc/
+python scripts/verify_paper_tables.py --verbose  # list every check
+```
+
+This needs no download and no GPU. It re-derives the numbers the manuscript states (table
+cells, intervals, counts and quoted figures) from the committed result files and exits with
+an error if any differ. For CLEAN it uses all four training runs: the first run in
+`reports/clean_baseline/` and the seeded retrains in `reports/clean_baseline/retrains/`.
+
+The output ends with three short lists so that nothing is dropped silently: checks skipped
+because their evidence is not in a plain checkout (for example files that come with the data
+deposit), numbers the manuscript states in a different part than an earlier layout did, and
+claims of the earlier layout that this manuscript does not make.
+
+`--paper paper` checks the earlier manuscript layout in [`paper/`](paper/), which reports
+CLEAN as a single run and is superseded; `paper_bmc/CONVERSION_NOTES.md` lists every
+difference between the two.
 
 ## Architecture
 
@@ -266,7 +281,7 @@ scripts/
 ├── reproduce_tables.sh               # Re-evaluate checkpoints and print Tables 1-3
 ├── run_v2_sweep.sh                   # Launch/manage ablation sweep
 ├── recompute_ground_truth.py         # Re-derive reports/ground_truth/ from checkpoints
-├── verify_paper_tables.py            # Re-derive every paper number; pre-commit gate
+├── verify_paper_tables.py            # Check the manuscript's numbers against the result files
 ├── validate_mechsplit_artifact.py    # Check mechsplit.pkl against the paper's claims
 ├── train_clean_{mechsplit,standard}.py   # Retrain CLEAN on a split (optional --seed)
 ├── clean_retrain_intervals.py        # Intervals against CLEAN as four runs
@@ -285,7 +300,7 @@ paper_bmc/                            # Submitted manuscript (BMC Bioinformatics
 ├── supplementary.tex                 # Additional file 1
 └── CONVERSION_NOTES.md               # Every change from paper/
 
-paper/                                # Earlier manuscript layout (superseded; what the verifier checks)
+paper/                                # Earlier manuscript layout (superseded)
 ├── figures/                          # Figures
 └── scripts/                          # Figure generation scripts
 ```
