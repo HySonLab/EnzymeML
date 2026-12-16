@@ -17,8 +17,9 @@
 set -euo pipefail
 
 # ─── Configuration ────────────────────────────────────────────────────────────
-# TODO: set the record id once the Zenodo deposit is published.
-ZENODO_RECORD="${ENZYMEFORGE_ZENODO_RECORD:-XXXXXXX}"
+# Zenodo record of the data deposit (https://doi.org/10.5281/zenodo.22809900).
+# Override with ENZYMEFORGE_ZENODO_RECORD to use a newer version of the record.
+ZENODO_RECORD="${ENZYMEFORGE_ZENODO_RECORD:-22809900}"
 DATA_RELEASE_URL="${ENZYMEFORGE_DATA_URL:-https://zenodo.org/records/${ZENODO_RECORD}/files}"
 DATA_DOI="${ENZYMEFORGE_DATA_DOI:-10.5281/zenodo.${ZENODO_RECORD}}"
 HF_REPO="${ENZYMEFORGE_HF_REPO:-}"     # optional: Tier-2 training caches

@@ -11,7 +11,7 @@
 #
 # Requirements:
 #   - GPU with ≥16GB VRAM (A100/V100/4090)
-#   - All data downloaded via scripts/download_data.sh --checkpoints
+#   - All data downloaded via scripts/download_data.sh (not --minimal)
 #   - ~30 min total runtime (evaluation only, no training)
 
 set -euo pipefail

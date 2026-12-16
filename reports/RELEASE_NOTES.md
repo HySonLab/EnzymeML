@@ -4,10 +4,14 @@ What ships with the paper, what you derive locally, and what is deliberately lef
 Sizes are `du -sb` apparent bytes measured from the artifacts themselves, not estimates;
 the per-item working is in `audit4_20260915/release_sizing.md`.
 
-> **The deposition does not exist yet.** `DATA_RELEASE_URL` in
-> `scripts/download_data.sh` is still the literal placeholder
-> `https://zenodo.org/records/XXXXXXX/files`. Nothing here can be downloaded until it is
-> created and that variable is set.
+> **Status (December 2026).** The data deposit is at
+> <https://doi.org/10.5281/zenodo.22809900>, and `scripts/download_data.sh` fetches it by
+> default. It is the **Tier 1** archive only (about 17 GB compressed): the processed dataset
+> files, every trained checkpoint, and the ESM-2 and ForgeAS features for the 6,799 held-out
+> test proteins. That is what the evaluation-only reproduction path needs. The train-split
+> feature caches listed as SHIP in the manifest below (about 138 GiB) are **not** in the
+> deposit; `DEPOSITION_PLAN.md` gives the reasoning, and the root `README.md` says how to
+> regenerate them.
 
 ## Manifest
 
@@ -105,6 +109,6 @@ number in the paper from `reports/ground_truth/` and runs as a pre-commit gate.
 
 | | Item |
 |---|---|
-| 1 | Create the deposition and set `DATA_RELEASE_URL` (~159.8 GiB upload) |
-| 2 | Make `github.com/HySonLab/EnzymeML` public — the paper's availability statement 404s until then |
-| 3 | Set `ENZYMEFORGE_HF_REPO` if the Hugging Face mirror is used; the script has no default |
+| 1 | Make `github.com/HySonLab/EnzymeML` public, so the paper's availability statement resolves |
+| 2 | Set `ENZYMEFORGE_HF_REPO` if a mirror of the train-split caches is published; the script has no default |
+| 3 | Add a `LICENSE` file matching the license declared in `pyproject.toml` |

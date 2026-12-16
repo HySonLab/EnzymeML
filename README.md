@@ -1,143 +1,176 @@
-# EnzymeForge
+# EnzymeForge and MechSplit
 
-**Mechanism-grounded evaluation and active-site-aware multimodal fusion for enzyme function prediction.**
+**Enzyme function prediction under entry-disjoint evaluation.**
 
-EnzymeForge predicts Enzyme Commission (EC) numbers from protein sequences, 3D structures,
-cofactor descriptors, and predicted active sites, fusing four per-residue streams with a
-learned **gated fusion** layer.
+This repository holds the code, the MechSplit benchmark split, and the result files for the
+manuscript *EnzymeForge: Enzyme Function Prediction Under Entry-Disjoint Evaluation*
+(prepared for BMC Bioinformatics; sources in [`paper_bmc/`](paper_bmc/)).
 
-## Key Contributions
+- **MechSplit** assigns whole M-CSA entries to training or test: 34,644 enzymes, of which
+  6,309 are test proteins. Only 10.0% of the test proteins keep a full-length training
+  homolog, against 83.2% on the standard split.
+- **EnzymeForge** is a multimodal EC-number classifier (ESM-2 embeddings, structure,
+  cofactor context and a predicted active-site feature) with an optional autoregressive
+  hierarchical output head. It is studied here as a set of ablations, not presented as a
+  new state of the art.
 
-1. **MechSplit benchmark** — out-of-distribution evaluation built from 1,002 M-CSA mechanism
-   entries expanded to 34,644 enzymes, partitioned by M-CSA entry so that 256 of the 293 test
-   EC classes are entirely unseen in training and only 37 recur (5.9% of test proteins). It
-   exposes a large drop in CLEAN's L1 accuracy relative to the standard split.
-2. **Cofactor-aware encoding** — AlphaFill-derived per-residue cofactor descriptors as an
-   explicit modality. *Contribution unresolved:* the controlled MechSplit pair
-   (`ar_scalar_forgeas_nocofactor` vs `ar_scalar_forgeas`, seeds 42–44,
-   `enzymeforge_v2/ablation/rows.py`) has been run and moves acc_L1 by +3.37 pp, 1.10
-   pooled SD — inside the noise band, and the 480 test proteins with no cofactor
-   descriptor gain at least as much (+5.62 pp) as the 5,829 that have one (+3.19 pp), so
-   the signal does not localise where cofactor information could act. Reduced in
-   `reports/cofactor_delta.csv` and `reports/cofactor_stratified.csv`. The standard-split
-   pair (`gated_ar_forgeas_nocofactor`) ships disabled and has not been run.
-3. **ForgeAS active-site predictor** — a fourth modality combining a frozen ESM-2 650M, a
-   geometric GNN and EC-contrastive pretraining to produce per-residue catalytic features.
-4. **BridgeNetQuad gated fusion** — a 4-way softmax gate that learns per-sample, per-residue
-   modality importance.
+## What the paper reports
 
-## Results
+Accuracy at EC level 1 (first digit), mean ± SD over training runs. CLEAN was trained four
+times per split (its default seed 1234 and seeds 1, 2, 3); EnzymeForge three times (seeds
+42, 43, 44).
 
-Three seeds (**42, 43, 44**), mean ± std, re-derived from the saved checkpoints by
-`scripts/recompute_ground_truth.py` into `reports/ground_truth/`. **Macro F1 is scikit-learn's
-default macro average — over the union of classes present in `y_true` or `y_pred`** — for every
-method in both tables, so the columns are directly comparable. (A targets-only average, over
-`y_true` alone, scores every method several points higher and is reported separately as
-"lenient" in `reports/ground_truth/SUMMARY.md`; it is not used here.) Baselines are single
-runs, so they carry no ± term.
+| Split | CLEAN (retrained) | Best EnzymeForge configuration |
+|---|---|---|
+| Standard, 541 test proteins | .951 ± .008 | .972 ± .007 (EF + G + AR + FA) |
+| MechSplit, 6,309 test proteins | .372 ± .041 | .481 ± .021 (EF + AR + FA(sc)) |
 
-### Standard split — 541 test proteins, 5,106 EC classes
+- On MechSplit the best configuration exceeds CLEAN's four-run mean at level 1 by 10.84
+  percentage points (95% interval 2.15 to 19.53), and four configurations with the
+  autoregressive head exceed it at level 2. These intervals are **not corrected** for the 66
+  comparisons made, and the configurations were **selected on the test set**. The paper does
+  not claim superiority over CLEAN.
+- On the standard split no configuration is separable from CLEAN.
+- Among the components, only the autoregressive head gives a resolved gain (+6.65 points at
+  level 2). No resolved benefit was found for the structure or cofactor inputs.
+- Exact-match EC accuracy on MechSplit is near zero for every method by construction, so
+  only the hierarchical levels are informative there.
 
-| Model | Acc | Macro F1 | AUROC | acc<sub>L1</sub> | f1<sub>L1</sub> |
-|---|---|---|---|---|---|
-| CLEAN (retrained) | .490 | **.332** | — | .950 | .950 |
-| GraphEC (5-fold, full pipeline incl. label diffusion) | .366 | .264 | **.950** | .804 | .839 |
-| **EF + G + AR + FA** (ours) | **.511** ± .015 | .329 ± .009 | .933 ± .006 | **.972** ± .007 | **.974** ± .011 |
+Full tables are in the manuscript. The result files behind them are listed in
+[`reports/ARTIFACTS.md`](reports/ARTIFACTS.md); the CLEAN four-run files are in
+[`reports/clean_baseline/`](reports/clean_baseline/).
 
-EnzymeForge leads on **accuracy** (.511 vs .490) and on **hierarchical L1** (acc<sub>L1</sub>
-.972 vs .950, f1<sub>L1</sub> .974 vs .950). **We claim no macro-F1 advantage over CLEAN on
-this split**: .329 ± .009 against .332 is a tie at best, and the accuracy and acc<sub>L1</sub>
-gaps do not reach significance on the 541 shared proteins (smallest Holm-corrected *p* = 0.11).
-The standard split is where we claim parity, not a win.
+## Requirements
 
-### MechSplit — 6,309 test proteins, mechanism-disjoint
+- Linux, Python 3.10 or later.
+- For evaluation from checkpoints: one GPU with at least 16 GB of memory, about 18 GB of free
+  disk for staging the downloads, and the `zstd` command.
+- For the unit tests and for inspecting result files: no GPU and no download.
 
-| Model | acc<sub>L1</sub> | acc<sub>L2</sub> | acc<sub>L3</sub> | f1<sub>L1</sub> | f1<sub>L2</sub> | f1<sub>L3</sub> |
-|---|---|---|---|---|---|---|
-| CLEAN (retrained) | .411 | .202 | .108 | .350 | .085 | .038 |
-| **EF + AR + FA(sc)** (ours) | **.481** ± .021 | **.274** ± .015 | **.135** ± .021 | **.428** ± .034 | **.109** ± .014 | **.042** ± .006 |
-
-This is the comparative claim the paper rests on: under mechanism-disjoint evaluation
-EnzymeForge is **+7.0 pp** acc<sub>L1</sub> and **+7.8 pp** f1<sub>L1</sub> over CLEAN.
-Exact-match accuracy is near zero for every method here by construction — 256 of 293 test EC
-classes never appear in training — so only the hierarchical levels are informative.
-
-Full per-row tables for every ablation, both splits and all three seeds:
-`reports/ground_truth/SUMMARY.md`. Every number in the paper is re-derived from these
-artifacts by `scripts/verify_paper_tables.py`, which fails the commit if a table cell drifts.
-
-## Quick Start
+## Install
 
 ```bash
-# Install
 git clone https://github.com/HySonLab/EnzymeML.git
 cd EnzymeML
-uv pip install -e ".[dev]"
-
-# Download data and checkpoints
-bash scripts/download_data.sh --checkpoints
-
-# Reproduce all paper tables (~30 min on A100)
-bash scripts/reproduce_tables.sh
-
-# Or retrain from scratch (~14 hours on A100)
-bash scripts/run_v2_sweep.sh start
+git checkout jbhi-release          # the branch that matches the manuscript
+pip install -e ".[dev,forgeas]"    # or: uv pip install -e ".[dev,forgeas]"
 ```
 
-> **Note.** The data release URL in `scripts/download_data.sh` is still a placeholder
-> (`zenodo.org/records/XXXXXXX`) — no deposition has been created yet. See
-> `audit3_release_checklist.md` for exactly what has to be uploaded.
+Continuous integration installs the same extras on Python 3.10 with `torch==2.2.0`
+(`.github/workflows/ci.yml`).
 
-## Reproducing Paper Results
+## Reproducing the results
 
-### Option A: From checkpoints (evaluation only, ~30 min)
+There are three levels, from cheapest to most expensive.
+
+### Level 1: no download, no GPU (minutes)
 
 ```bash
-# 1. Download processed data + pretrained checkpoints (~7GB)
-bash scripts/download_data.sh --checkpoints
+# Unit tests (CPU)
+pytest -q -m "not gpu and not slow"
 
-# 2. Reproduce Tables 1-4
-bash scripts/reproduce_tables.sh
-
-# 3. Reproduce a specific table
-bash scripts/reproduce_tables.sh --table 1
-bash scripts/reproduce_tables.sh --table 2
+# CLEAN: per-run metrics for all four runs on each split
+python - <<'PY'
+import json, glob, statistics as st
+for split in ("standard", "mechsplit"):
+    files = [f"reports/clean_baseline/clean_{split}_trained_results.json"] + sorted(
+        glob.glob(f"reports/clean_baseline/retrains/clean_{split}_seed*_results.json"))
+    runs = [json.load(open(f)) for f in files]
+    for k in ("acc_L1", "acc_L2", "acc_L3"):
+        v = [r[k] for r in runs]
+        print(f"{split:9s} {k}: mean {st.mean(v):.3f}  SD {st.stdev(v):.3f}  runs {[round(x, 3) for x in v]}")
+PY
 ```
 
-### Option B: From scratch (full training, ~14 hours)
+The second command prints the CLEAN rows of Tables 1 and 2 (for example `mechsplit acc_L1:
+mean 0.372 SD 0.041`). The intervals against CLEAN are in
+`reports/clean_baseline/retrains/combined_interval_clean4_{mechsplit,standard}.csv`, and the
+other intervals in `reports/jbhi_revision/combined_interval_results.csv`.
+
+### Level 2: evaluation from the released checkpoints (about 30 minutes on one A100)
 
 ```bash
-# 1. Download raw/processed data (~5GB, no checkpoints)
+# 1. Download the data deposit (about 17 GB) and verify its SHA-256 checksums
 bash scripts/download_data.sh
+#    --minimal   fetch only the processed dataset and checkpoints (about 4.4 GB);
+#                checkpoint evaluation will not run without the evaluation features
 
-# 2. Pretrain ForgeAS active-site predictor (~3 hours)
-python -m new_enzyme_function_prediction.features.forgeas.pretrain \
-  --epochs 30 --device cuda:0
+# 2. Check the MechSplit artifact against the properties the paper states
+python scripts/validate_mechsplit_artifact.py
 
-# 3. Extract ForgeAS features (~1 hour)
-python -m new_enzyme_function_prediction.features.forgeas.extract \
-  --checkpoint data/generated/forgeas_training/best.pt \
-  --output-dir data/generated/forgeas_features/
+# 3. Re-evaluate the checkpoints and print the tables
+bash scripts/reproduce_tables.sh --table 1     # Table 1, standard split
+bash scripts/reproduce_tables.sh --table 2     # Table 2, MechSplit
+bash scripts/reproduce_tables.sh --table 3     # Table 3, component isolation
 
-# 4. Run the full ablation sweep (~8 hours per split)
-bash scripts/run_v2_sweep.sh start
-
-# 5. Verify results match paper
-bash scripts/reproduce_tables.sh
+# 4. Optional: regenerate the per-protein prediction files used by the interval scripts
+python scripts/recompute_ground_truth.py --split both
 ```
 
-### Option C: Evaluate baselines only
+The deposit is at <https://doi.org/10.5281/zenodo.22809900>. It holds the processed dataset
+files, every trained checkpoint, and the ESM-2 and ForgeAS features for the 6,799 held-out
+test proteins.
+
+Two things to know when comparing the output with the manuscript:
+
+- `reproduce_tables.sh` prints the CLEAN row from the **first** CLEAN run only (.950 on the
+  standard split, .411 on MechSplit). The manuscript reports the mean of four runs; use the
+  Level 1 command for those.
+- The Table 1 run also evaluates GraphEC, which needs the GraphEC archive and clone that the
+  download script fetches by default. GraphEC is not in the manuscript's tables (Additional
+  file 1, Section S8 explains why), so its row can be ignored.
+- The three-seed means and standard deviations are in `reports/ground_truth/SUMMARY.md`.
+- `reproduce_tables.sh --table 4` belongs to an earlier draft (a convergent-evolution table
+  that is not in the manuscript) and its inputs are not in the repository.
+
+### Level 3: retraining (hours to days)
 
 ```bash
-# GraphEC (requires baselines/GraphEC/ — see below)
-python baselines/run_graphec_eval.py --split standard --gpu 0
-
-# CLEAN (requires separate CLEAN installation)
-python baselines/run_clean_mechsplit.py
-
-# Fair comparison (all methods on same proteins)
-python baselines/fair_comparison.py --split standard --gpu 0
+# EnzymeForge ablation sweep (about 8 hours per split on one A100)
+bash scripts/run_v2_sweep.sh start
+bash scripts/run_v2_sweep.sh status
 ```
+
+Retraining EnzymeForge from scratch needs per-residue ESM-2 embeddings for the roughly 74,000
+training proteins (about 138 GiB). They are **not** in the Zenodo deposit; they are a
+deterministic forward pass of the public ESM-2 650M model over sequences in the processed
+dataset. The ForgeAS feature cache for training proteins is also not deposited, and its
+Monte-Carlo-dropout extraction was not seeded, so a regenerated cache will not be
+bit-identical to the one used in the paper.
+
+```bash
+# CLEAN retrains (one run: under 2 hours on MechSplit, about 5.5 hours on the standard split,
+# measured on a Tesla P100). CLEAN must be cloned next to this repository, as ../CLEAN.
+python scripts/train_clean_mechsplit.py --device cuda:0 --epochs 2000 --seed 1
+python scripts/train_clean_standard.py  --device cuda:0 --epochs 2000 --seed 1
+
+# Intervals against CLEAN with CLEAN as four runs
+python scripts/clean_retrain_intervals.py --split both --extra-seeds seq_only_ar=42,43,44,45
+python scripts/clean4_followups.py knn
+python scripts/clean4_followups.py homology
+```
+
+Notes on the CLEAN steps:
+
+- With `--seed`, results go to `reports/clean_baseline/retrains/` under seed-named files and
+  nothing existing is overwritten. Without `--seed`, the scripts run CLEAN's default seed
+  (1234), which is the first run.
+- `scripts/sbatch_clean_retrain.sbatch` is the SLURM wrapper that was used; its `PROJ` and
+  `PY` paths are specific to the authors' cluster and must be edited.
+- The interval scripts need the per-protein prediction files from step 4 of Level 2, plus
+  `reports/ground_truth/<split>/clean_pred.npz` for the first CLEAN run. That file is built by
+  `scripts/extract_clean_predictions.py` from the first run's inference output in the CLEAN
+  checkout (`../CLEAN/app/results/`), so it requires rerunning CLEAN with its default seed
+  first. The outputs of the three seeded retrains are committed.
+
+## Checking the manuscript's numbers against the result files
+
+`python scripts/verify_paper_tables.py` re-derives the numbers of the **earlier manuscript
+layout in [`paper/`](paper/)** from `reports/ground_truth/` and the other result files. That
+layout reports CLEAN as a single run. The submitted manuscript in `paper_bmc/` differs in the
+CLEAN rows and in every comparison against CLEAN, which come from
+`reports/clean_baseline/retrains/`; `paper_bmc/CONVERSION_NOTES.md` lists every difference.
+The verifier does not yet read `paper_bmc/`.
 
 ## Architecture
 
@@ -229,23 +262,30 @@ baselines/                            # External baseline evaluations
 
 scripts/
 ├── download_data.sh                  # Download all data artifacts
-├── reproduce_tables.sh               # Reproduce paper Tables 1-4
+├── reproduce_tables.sh               # Re-evaluate checkpoints and print Tables 1-3
 ├── run_v2_sweep.sh                   # Launch/manage ablation sweep
 ├── recompute_ground_truth.py         # Re-derive reports/ground_truth/ from checkpoints
 ├── verify_paper_tables.py            # Re-derive every paper number; pre-commit gate
 ├── validate_mechsplit_artifact.py    # Check mechsplit.pkl against the paper's claims
-└── run_all.sh                        # Full pipeline
+├── train_clean_{mechsplit,standard}.py   # Retrain CLEAN on a split (optional --seed)
+├── clean_retrain_intervals.py        # Intervals against CLEAN as four runs
+├── clean4_followups.py               # kNN and homology-matched follow-ups for CLEAN
+└── combined_interval.py              # Class-resampling plus run-to-run interval
 
 reports/
 ├── ground_truth/                     # Per-seed evaluation artifacts + SUMMARY.md
+├── clean_baseline/                   # CLEAN results: first run, and retrains/ (seeds 1-3)
+├── jbhi_revision/                    # Interval tables, kNN and BLAST baselines, controls
 ├── audits/                           # Paper–code audit history (5 rounds) + README
 └── ARTIFACTS.md                      # Which artifact backs which table
 
-paper/                                # Manuscript (Bioinformatics format)
-├── main.tex                          # Main manuscript
-├── supplementary.tex                 # Supplementary
-├── references.bib                    # 37 references
-├── figures/                          # Publication figures
+paper_bmc/                            # Submitted manuscript (BMC Bioinformatics)
+├── main.tex, sections/               # Manuscript
+├── supplementary.tex                 # Additional file 1
+└── CONVERSION_NOTES.md               # Every change from paper/
+
+paper/                                # Earlier manuscript layout (superseded; what the verifier checks)
+├── figures/                          # Figures
 └── scripts/                          # Figure generation scripts
 ```
 
@@ -259,58 +299,47 @@ Every round's report — including the claims that were **withdrawn** rather tha
 
 | Dependency | Purpose | How to obtain |
 |---|---|---|
-| [CLEAN](https://github.com/tttianhao/CLEAN) | Baseline comparison | Clone separately |
-| [GraphEC](https://github.com/biomed-AI/GraphEC) | Baseline comparison | `git clone` into `baselines/GraphEC/` (mirror: [YidongSong/GraphEC](https://github.com/YidongSong/GraphEC)) |
+| [CLEAN](https://github.com/tttianhao/CLEAN) | Baseline comparison | Clone next to this repository, as `../CLEAN` |
+| [GraphEC](https://github.com/biomed-AI/GraphEC) | Not part of the paper's comparisons (see Additional file 1, S8) | `git clone` into `baselines/GraphEC/` (mirror: [YidongSong/GraphEC](https://github.com/YidongSong/GraphEC)) |
 | [M-CSA](https://www.ebi.ac.uk/thornton-srv/m-csa/) | MechSplit mechanism annotations | Downloaded by data pipeline |
 | [AlphaFill](https://alphafill.eu/) | Cofactor features | Downloaded by data pipeline |
 | [AlphaFold DB](https://alphafold.ebi.ac.uk/) | Protein structures | Downloaded by data pipeline |
 
-## Training
+## Training and evaluation commands
 
 ```bash
-# Single variant
-python -m enzymeforge_v2.train \
-  --config enzymeforge/configs/active_site_mask.yaml \
-  --use-active-site --device cuda:0
-
-# Full ablation sweep (standard → cuda:0, mechsplit → cuda:1)
+# Full ablation sweep (standard split on cuda:0, MechSplit on cuda:1)
 bash scripts/run_v2_sweep.sh start
 bash scripts/run_v2_sweep.sh status    # check progress
 bash scripts/run_v2_sweep.sh results   # print metrics table
-```
 
-## Evaluation
+# Re-run inference for every released checkpoint and rewrite reports/ground_truth/
+python scripts/recompute_ground_truth.py --split both
 
-```bash
-# Evaluate a checkpoint
-python enzymeforge/evaluate/evaluate.py \
-  --checkpoint reports/ablation_sweep_standard/gated_forgeas/checkpoint.pt \
-  --split standard
-
-# Re-derive every paper number from reports/ground_truth/
-python scripts/verify_paper_tables.py
-
-# Run tests
+# Tests and lint
 pytest -q -m "not gpu and not slow"
-
-# Lint
 ruff check .
 ```
 
+The YAML files under `enzymeforge/configs/` belong to the v1 pipeline and expect a different
+embedding cache (ESM-C, 1152-d) that is not released; they are not needed for any result in
+the manuscript (see `reports/RELEASE_NOTES.md`).
+
 ## Citation
 
-If you use EnzymeForge or MechSplit in your work, please cite:
+The manuscript is under submission. Until it is published, please cite the repository and
+the data deposit:
 
 ```bibtex
-@article{le2026enzymeforge,
-  title={EnzymeForge: Mechanism-grounded evaluation and active-site-aware
-         multimodal fusion for enzyme function prediction},
-  author={Le, Han Hoang Ngoc and Nguyen, Hieu Van and Hy Truong, Son},
-  journal={Bioinformatics},
-  year={2026}
+@misc{le2026enzymeforge,
+  title  = {EnzymeForge: Enzyme Function Prediction Under Entry-Disjoint Evaluation},
+  author = {{Han Le Hoang Ngoc} and {Hieu Nguyen Van} and {Truong-Son Hy}},
+  year   = {2026},
+  note   = {Manuscript submitted for publication. Code: https://github.com/HySonLab/EnzymeML.
+            Data: https://doi.org/10.5281/zenodo.22809900}
 }
 ```
 
 ## License
 
-[To be added]
+Code: MIT License, as declared in `pyproject.toml`. Data deposit: CC BY 4.0.

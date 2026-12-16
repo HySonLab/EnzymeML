@@ -147,4 +147,4 @@ Source: `reports/clean_baseline/retrains/` at `jbhi-release@8ed313e` (seeded ret
 - Fig. 2 caption states bars and error bars; figure file still to be replaced by the redraw from the updated `paper/scripts/fig_clean_collapse.py`.
 - v10 (16 Dec 2026): Fig. 2 replaced by the redraw from jbhi-release@38c9ae2 (CLEAN as four-run means, SD error bars).
 - v11 (16 Dec 2026): S5 training-set size corrected to 25,923 (the list CLEAN trained on; confirmed on Cheaha), was 28,335 (pre-filter count).
-- v12 (16 Dec 2026): AI-use statement added (authors' wording; Claude Code and Claude, version v2.1.0).
+- v12 (16 Dec 2026): AI-use statement added (Claude Code 2.1.0 and Claude; models Claude Fable 5.2 and Claude Opus 5.5).
