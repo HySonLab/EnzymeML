@@ -30,6 +30,9 @@ from sklearn.metrics import f1_score
 
 ROOT = Path(__file__).resolve().parent.parent
 CLEAN_RESULTS = ROOT.parent / "CLEAN" / "app" / "results"
+# Copies of the first run's maxsep output, committed so the predictions can be
+# rebuilt without a CLEAN checkout. Used when the checkout has no such file.
+COMMITTED_RESULTS = ROOT / "reports" / "clean_baseline" / "first_run"
 IDS = {"standard": "enzymeforge_v2/ablation/ids/standard.txt",
        "mechsplit": "enzymeforge_v2/ablation/ids/mechsplit.txt"}
 TOL = 5e-4          # the reference json is rounded to 4 dp
@@ -62,9 +65,12 @@ def main() -> int:
     ok_all = True
     for split in splits:
         csv = CLEAN_RESULTS / f"enzymeforge_{split}_maxsep.csv"
+        if not csv.exists():
+            csv = COMMITTED_RESULTS / csv.name
         ref_path = ROOT / f"reports/clean_baseline/clean_{split}_trained_results.json"
         if not csv.exists():
-            print(f"[{split}] {csv} missing - CLEAN must be re-run")
+            print(f"[{split}] enzymeforge_{split}_maxsep.csv not found in {CLEAN_RESULTS} or "
+                  f"{COMMITTED_RESULTS} - CLEAN must be re-run")
             ok_all = False
             continue
         if not ref_path.exists():

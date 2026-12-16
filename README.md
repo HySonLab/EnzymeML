@@ -158,10 +158,11 @@ Notes on the CLEAN steps:
 - `scripts/sbatch_clean_retrain.sbatch` is the SLURM wrapper that was used; its `PROJ` and
   `PY` paths are specific to the authors' cluster and must be edited.
 - The interval scripts need the per-protein prediction files from step 4 of Level 2, plus
-  `reports/ground_truth/<split>/clean_pred.npz` for the first CLEAN run. That file is built by
-  `scripts/extract_clean_predictions.py` from the first run's inference output in the CLEAN
-  checkout (`../CLEAN/app/results/`), so it requires rerunning CLEAN with its default seed
-  first. The outputs of the three seeded retrains are committed.
+  `reports/ground_truth/<split>/clean_pred.npz` for the first CLEAN run. Build that file with
+  `python scripts/extract_clean_predictions.py --split both`; it reads the first run's
+  inference output from `reports/clean_baseline/first_run/` (or from a CLEAN checkout at
+  `../CLEAN/app/results/` if present) and checks it against that run's results file before
+  writing. The outputs of the three seeded retrains are in `reports/clean_baseline/retrains/`.
 
 ## Checking the manuscript's numbers against the result files
 
