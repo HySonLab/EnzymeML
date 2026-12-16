@@ -124,7 +124,12 @@ retrained on the same partition, is the more informative one.
   EF variants are single models, mean$\pm$std over 3 seeds (42, 43, 44); CLEAN is mean$\pm$std over 4 runs (its default seed, 1234, and seeds 1, 2, 3). Best EF mean in bold (ties bolded jointly).
   All methods are scored with one metric implementation: macro F1
   averages over the classes present in $y_{\text{true}} \cup y_{\text{pred}}$
-  (the \texttt{scikit-learn} default), and AUROC is macro one-vs-rest. CLEAN is
+  (the \texttt{scikit-learn} default), and AUROC is macro one-vs-rest. CLEAN's
+  AUROC is not shown: its inference returns a ranked shortlist of EC numbers per
+  protein, not a score for every class, so the same estimator cannot be applied;
+  the AUC its own pipeline reports uses a different estimator and is quoted in
+  Section~\ref{sec:clean_collapse} only to compare CLEAN with itself across
+  splits. CLEAN is
   run through its complete inference pipeline, with MaxSep and its GMM.}
 \end{table}
 \paragraph{MechSplit (6{,}309 test proteins, M-CSA-entry-disjoint split).}

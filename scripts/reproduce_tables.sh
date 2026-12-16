@@ -86,7 +86,8 @@ fi
 # --- GraphEC ---
 echo "[Table 1] GraphEC evaluation (541 proteins)..."
 if [ ! -f "$RESULTS_DIR/table1_graphec.json" ]; then
-    run python baselines/run_graphec_eval.py --split standard --gpu "$GPU"
+    run python baselines/run_graphec_eval.py --split standard --gpu "$GPU" \
+      || echo "  [SKIP] GraphEC did not run. Its data is optional (download_data.sh --no-graphec) and GraphEC is not in the manuscript's tables."
     cp reports/graphec_baseline/graphec_standard.json "$RESULTS_DIR/table1_graphec.json" 2>/dev/null || true
 else
     echo "  [SKIP] Already exists"

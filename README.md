@@ -96,8 +96,10 @@ other intervals in `reports/jbhi_revision/combined_interval_results.csv`.
 ### Level 2: evaluation from the released checkpoints (about 30 minutes on one A100)
 
 ```bash
-# 1. Download the data deposit (about 17 GB) and verify its SHA-256 checksums
-bash scripts/download_data.sh
+# 1. Download the data deposit and verify its SHA-256 checksums
+bash scripts/download_data.sh --no-graphec        # about 16 GB
+#    Without --no-graphec it also fetches 747 MB for the GraphEC baseline, which is
+#    not in the manuscript's tables (Additional file 1, Section S8).
 #    --minimal   fetch only the processed dataset and checkpoints (about 4.4 GB);
 #                checkpoint evaluation will not run without the evaluation features
 
@@ -122,9 +124,10 @@ Two things to know when comparing the output with the manuscript:
 - `reproduce_tables.sh` prints the CLEAN row from the **first** CLEAN run only (.950 on the
   standard split, .411 on MechSplit). The manuscript reports the mean of four runs; use the
   Level 1 command for those.
-- The Table 1 run also evaluates GraphEC, which needs the GraphEC archive and clone that the
-  download script fetches by default. GraphEC is not in the manuscript's tables (Additional
-  file 1, Section S8 explains why), so its row can be ignored.
+- The Table 1 run also evaluates GraphEC. It is not in the manuscript's tables (Additional
+  file 1, Section S8 explains why), and with `--no-graphec` its data is absent, so that step
+  prints a skip line and the rest of Table 1 continues. The code and its earlier results stay
+  in the repository as the record of an excluded comparison.
 - The three-seed means and standard deviations are in `reports/ground_truth/SUMMARY.md`.
 - `reproduce_tables.sh --table 4` belongs to an earlier draft (a convergent-evolution table
   that is not in the manuscript) and its inputs are not in the repository.
