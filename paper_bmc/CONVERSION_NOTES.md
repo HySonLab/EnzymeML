@@ -156,3 +156,4 @@ Source: `reports/clean_baseline/retrains/` (seeded retrains, seeds 1-3, both spl
 - Supplement S7 cites both four-run interval tables by full path.
 - `technical_report.tex` carries a dated note that its CLEAN figures describe the first run only.
 - v15 (16 Dec 2026): Table 1 footnote explains why CLEAN has no AUROC (its MaxSep output is a ranked shortlist, not a per-class score vector).
+- v16 (16 Dec 2026): Squidly cited as 2026, the year of the eLife version of record (Crossref: published 2026-09-04; the 2025 date was the reviewed preprint).
