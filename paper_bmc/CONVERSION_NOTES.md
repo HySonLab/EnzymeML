@@ -132,7 +132,7 @@ pages and the ProTrek preprint.
 
 ## v7 (15 Dec 2026): CLEAN as four training runs
 
-Source: `reports/clean_baseline/retrains/` at `jbhi-release@8ed313e` (seeded retrains, seeds 1-3, both splits) plus the original run (CLEAN default seed 1234).
+Source: `reports/clean_baseline/retrains/` (seeded retrains, seeds 1-3, both splits) plus the original run (CLEAN default seed 1234).
 
 - CLEAN rows in Tables 1 and 2 are now mean±SD over four runs; headline numbers 0.950/0.411/53.9 pp became 0.951/0.372/57.9 pp.
 - All EF-minus-CLEAN intervals replaced (Results, Additional file 1 S7 table) from `combined_interval_clean4_{mechsplit,standard}.csv`.
@@ -145,7 +145,7 @@ Source: `reports/clean_baseline/retrains/` at `jbhi-release@8ed313e` (seeded ret
 - kNN vs CLEAN (four runs): L1 -2.18 [-11.65, +7.30], L2 -5.76 [-9.90, -1.62], L3 -3.48 [-6.67, -0.28] (`reports/clean_baseline/retrains/knn_vs_clean4_mechsplit.csv`).
 - Homology re-weighting for CLEAN (four-run mean): gap 57.9 -> 32.9 pp; AR baseline reproduces 50.5 -> 27.5.
 - Fig. 2 caption states bars and error bars; figure file still to be replaced by the redraw from the updated `paper/scripts/fig_clean_collapse.py`.
-- v10 (16 Dec 2026): Fig. 2 replaced by the redraw from jbhi-release@38c9ae2 (CLEAN as four-run means, SD error bars).
+- v10 (16 Dec 2026): Fig. 2 replaced by the redraw from `paper/scripts/fig_clean_collapse.py` (CLEAN as four-run means, SD error bars).
 - v11 (16 Dec 2026): S5 training-set size corrected to 25,923 (the list CLEAN trained on; confirmed on Cheaha), was 28,335 (pre-filter count).
 - v12 (16 Dec 2026): AI-use statement added (Claude Code 2.1.0 and Claude; models Claude Fable 5.2 and Claude Opus 5.5).
 - v13 (16 Dec 2026): availability statement names the MIT License (LICENSE file added to the repository).
