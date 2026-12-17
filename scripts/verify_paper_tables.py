@@ -768,18 +768,31 @@ def supp_cluster_table() -> str:
     for a in ("baseline_no_forgeas", "gated_baseline", "gated_forgeas",
               "gated_ar_baseline", "gated_ar_forgeas"):
         body += line(nm[a], a, "clean", "standard")
-    return ("\\begin{table*}[t]\n\\centering\\footnotesize\n"
-            "\\caption{\\textbf{Paired differences in percentage points, with 95\\% intervals that combine target-EC cluster resampling (10{,}000 resamples of the 222 MechSplit or 203 standard-split test classes) with run-to-run training variance.} "
-            + ("Bold: interval excludes zero. CLEAN is four runs per split. No multiplicity correction. Component contrasts from "
-               "\\texttt{reports/jbhi\\_revision/combined\\_interval\\_results.csv}; contrasts with CLEAN from "
-               "\\texttt{reports/clean\\_baseline/retrains/combined\\_interval\\_clean4\\_mechsplit.csv} and "
-               "\\texttt{reports/clean\\_baseline/retrains/combined\\_interval\\_clean4\\_standard.csv}.}\n\\label{tab:supp_cluster}\n"
-               if BMC else
-               "Bold: interval excludes zero. CLEAN has one run, so its own training variance is not represented. No multiplicity correction. Generated from "
-               "\\texttt{reports/jbhi\\_revision/combined\\_interval\\_results.csv}.}\n\\label{tab:supp_cluster}\n") +
-
-            "\\begin{tabular}{lccc}\n\\toprule\nComparison & acc$_{\\text{L1}}$ & acc$_{\\text{L2}}$ & acc$_{\\text{L3}}$ \\\\\n\\midrule\n"
-            + body + "\\bottomrule\n\\end{tabular}\n\\end{table*}\n")
+    bmc_legend = ("Intervals combine target-EC cluster resampling (10{,}000 resamples of the 222 MechSplit or "
+                  "203 standard-split test classes) with run-to-run training variance. "
+                  "Bold: interval excludes zero. CLEAN is four runs per split. No multiplicity correction. "
+                  "Component contrasts from \\texttt{reports/jbhi\\_revision/combined\\_interval\\_results.csv}; "
+                  "contrasts with CLEAN from "
+                  "\\texttt{reports/clean\\_baseline/retrains/combined\\_interval\\_clean4\\_mechsplit.csv} and "
+                  "\\texttt{reports/clean\\_baseline/retrains/combined\\_interval\\_clean4\\_standard.csv}.")
+    if BMC:
+        # v17: short title in the caption, legend below the table, as the main text's tables do.
+        head = ("\\caption{Paired differences in percentage points, with 95\\% intervals}\n"
+                "\\label{tab:supp_cluster}\n")
+        tail = "\\bottomrule\n\\end{tabular}\n\\tabnote{" + bmc_legend + "}\n\\end{table*}\n"
+    else:
+        head = ("\\caption{\\textbf{Paired differences in percentage points, with 95\\% intervals that combine "
+                "target-EC cluster resampling (10{,}000 resamples of the 222 MechSplit or 203 standard-split "
+                "test classes) with run-to-run training variance.} "
+                "Bold: interval excludes zero. CLEAN has one run, so its own training variance is not "
+                "represented. No multiplicity correction. Generated from "
+                "\\texttt{reports/jbhi\\_revision/combined\\_interval\\_results.csv}.}\n"
+                "\\label{tab:supp_cluster}\n")
+        tail = "\\bottomrule\n\\end{tabular}\n\\end{table*}\n"
+    return ("\\begin{table*}[t]\n\\centering\\footnotesize\n" + head
+            + "\\begin{tabular}{lccc}\n\\toprule\nComparison & acc$_{\\text{L1}}$ & acc$_{\\text{L2}}$ & "
+              "acc$_{\\text{L3}}$ \\\\\n\\midrule\n"
+            + body + tail)
 
 # (split, level, a, b): every paired interval quoted in results.tex prose.
 _COMPONENT_CLAIMS = [

@@ -4,20 +4,22 @@
 \usepackage{mathptmx}
 \usepackage[margin=1.8cm,columnsep=0.7cm]{geometry}
 \usepackage{booktabs,multirow,amsmath,amssymb,xcolor}
-\providecommand{\TODO}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
 \usepackage{xurl}
 \usepackage{hyperref}
 \usepackage{caption}
 \captionsetup{font=footnotesize,labelfont=bf,labelsep=period}
 \renewcommand{\thetable}{S\arabic{table}}
 \renewcommand{\thesection}{S\arabic{section}}
+\newcommand{\tabnote}[1]{\par\medskip{\footnotesize\raggedright #1\par}}
 \setlength{\emergencystretch}{2em}
 \title{Additional file 1. Supplementary information: entry-disjoint evaluation of enzyme function prediction}
 \author{Han Le Hoang Ngoc, Hieu Nguyen Van, Truong-Son Hy}
 \date{}
 \begin{document}
 \maketitle
-\noindent Notation follows the main text: acc$_{\text{L}k}$ is accuracy at EC level $k$ and pp denotes percentage points. The full previous supplement (ablation sweep, design rationale, ForgeAS analyses, per-class tables and extended methods) is in the repository as \path{paper/technical_report.tex}.
+\noindent This file accompanies the article ``EnzymeForge: Enzyme Function Prediction Under Entry-Disjoint Evaluation''.
+
+\noindent Notation follows the main text: acc$_{\text{L}k}$ is accuracy at EC level $k$ and pp denotes percentage points. The full previous supplement (ablation sweep, design rationale, ForgeAS analyses, per-class tables and extended methods) is in the repository (\url{https://github.com/HySonLab/EnzymeML}) as \path{paper/technical_report.tex}.
 
 \section{MechSplit construction}
 \label{sec:supp_mechsplit}
@@ -42,7 +44,7 @@ The 22 AR runs whose configuration is preserved (of 24 in total) train for up to
 We searched every test protein against its own split's training set with MMseqs2~\cite{steinegger2017mmseqs2} (release 18.8cc5c, sensitivity 7.5, $E \le 10^{-3}$, self-hits excluded). The full-length regime requires the alignment to cover at least 80\% of both sequences; the local regime accepts any coverage. Table~\ref{tab:supp_homology} gives the results.
 \begin{table}[t]
 \centering\footnotesize
-\caption{\textbf{Availability of training homologs per split.} Fractions are over all test proteins; median identity is over those with a hit.}
+\caption{Availability of training homologs per split}
 \label{tab:supp_homology}
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{llcccc}
@@ -56,6 +58,7 @@ Regime & Split & has hit & median id & $\geq$30\% id & $\geq$50\% id \\
                              & MechSplit & 25.6\% & 32.6\% & 17.6\% &  1.6\% \\
 \bottomrule
 \end{tabular}
+\tabnote{Fractions are over all test proteins; median identity is over those with a hit.}
 \end{table}
 MechSplit strips train--test homology as well as mechanism overlap. CLEAN's 57.9\,pp drop in acc$_{\text{L1}}$ (four-run means) from the standard split to MechSplit is therefore confounded across mechanism novelty, near-absence of homologous training sequences and a smaller training set (25{,}923 proteins after the 30\%-identity filter, versus 74{,}487). We treat MechSplit as a hard out-of-distribution benchmark, not as an isolated test of mechanism generalization. A homology-matched control split at fixed training-set size would be needed to separate the factors.
 
@@ -73,7 +76,7 @@ GraphEC~\cite{song2024graphec} is not part of the main-text comparisons. Our rep
 
 \begin{table*}[t]
 \centering\footnotesize
-\caption{\textbf{Paired differences in percentage points, with 95\% intervals that combine target-EC cluster resampling (10{,}000 resamples of the 222 MechSplit or 203 standard-split test classes) with run-to-run training variance.} Bold: interval excludes zero. CLEAN is four runs per split. No multiplicity correction. Component contrasts from \texttt{reports/jbhi\_revision/combined\_interval\_results.csv}; contrasts with CLEAN from \texttt{reports/clean\_baseline/retrains/combined\_interval\_clean4\_mechsplit.csv} and \texttt{reports/clean\_baseline/retrains/combined\_interval\_clean4\_standard.csv}.}
+\caption{Paired differences in percentage points, with 95\% intervals}
 \label{tab:supp_cluster}
 \begin{tabular}{lccc}
 \toprule
@@ -103,6 +106,7 @@ EF\,+\,G\,+\,AR & $+$1.34 [$-$1.48, $+$4.16] & $+$1.68 [$-$1.80, $+$5.16] & $+$0
 EF\,+\,G\,+\,AR\,+\,FA & $+$2.08 [$-$0.50, $+$4.65] & $+$0.94 [$-$2.53, $+$4.41] & $+$1.48 [$-$2.51, $+$5.46] \\
 \bottomrule
 \end{tabular}
+\tabnote{Intervals combine target-EC cluster resampling (10{,}000 resamples of the 222 MechSplit or 203 standard-split test classes) with run-to-run training variance. Bold: interval excludes zero. CLEAN is four runs per split. No multiplicity correction. Component contrasts from \texttt{reports/jbhi\_revision/combined\_interval\_results.csv}; contrasts with CLEAN from \texttt{reports/clean\_baseline/retrains/combined\_interval\_clean4\_mechsplit.csv} and \texttt{reports/clean\_baseline/retrains/combined\_interval\_clean4\_standard.csv}.}
 \end{table*}
 
 \begin{thebibliography}{8}
@@ -131,7 +135,7 @@ Table~\ref{tab:cofactor-contrasts} gives every contrast of the pre-registered co
 Table~\ref{tab:supp_hparams} lists the values shared by all 36 sweep configurations (17 standard, 19 MechSplit), read from each run's configuration file under \path{reports/ablation_sweep_standard/} and \path{reports/ablation_sweep_mechsplit/}. Configurations differ in the components they enable (fusion type, AR head, ForgeAS inputs), in training budget (Section~\ref{sec:supp_convergence}) and, in exploratory configurations that the main-text tables do not report, in the loss or training scheme (sigmoid BCE, an evidential loss, an auxiliary contrastive loss with weight 0.1 or 0.3, a second training stage).
 \begin{table}[t]
 \centering\footnotesize
-\caption{\textbf{Training hyperparameters shared by all sweep configurations.}}
+\caption{Training hyperparameters shared by all sweep configurations}
 \label{tab:supp_hparams}
 \begin{tabular}{ll}
 \toprule
