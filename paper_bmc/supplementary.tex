@@ -1,10 +1,11 @@
-\documentclass[10pt,a4paper,twocolumn]{article}
+\documentclass[11pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{mathptmx}
-\usepackage[margin=1.8cm,columnsep=0.7cm]{geometry}
+\usepackage[margin=2.5cm]{geometry}
 \usepackage{booktabs,multirow,amsmath,amssymb,xcolor}
-\usepackage{xurl}
+\usepackage{float}
+\usepackage{url}
 \usepackage{hyperref}
 \usepackage{caption}
 \captionsetup{font=footnotesize,labelfont=bf,labelsep=period}
@@ -42,7 +43,7 @@ The 22 AR runs whose configuration is preserved (of 24 in total) train for up to
 \section{Train--test homology in each split}
 \label{sec:supp_seqid}
 We searched every test protein against its own split's training set with MMseqs2~\cite{steinegger2017mmseqs2} (release 18.8cc5c, sensitivity 7.5, $E \le 10^{-3}$, self-hits excluded). The full-length regime requires the alignment to cover at least 80\% of both sequences; the local regime accepts any coverage. Table~\ref{tab:supp_homology} gives the results.
-\begin{table}[t]
+\begin{table}[H]
 \centering\footnotesize
 \caption{Availability of training homologs per split}
 \label{tab:supp_homology}
@@ -74,7 +75,7 @@ Test proteins that share a target EC class share labels and largely share errors
 \label{sec:supp_graphec}
 GraphEC~\cite{song2024graphec} is not part of the main-text comparisons. Our reproduction on the 541-protein standard test set, using the released checkpoints through the complete pipeline with label diffusion at $\lambda = 1$, reached an accuracy of 0.366, far below the published numbers, and we could not identify the cause; we base no claim on it. GraphEC was also never usable on MechSplit: the pretrained release is fit on the full CLEAN label space of 5{,}106 EC classes, which contains every MechSplit test class, and a retrained alternative had structural features for only 2.3\% of the data (795 of 34{,}644 proteins).
 
-\begin{table*}[t]
+\begin{table}[H]
 \centering\footnotesize
 \caption{Paired differences in percentage points, with 95\% intervals}
 \label{tab:supp_cluster}
@@ -107,20 +108,7 @@ EF\,+\,G\,+\,AR\,+\,FA & $+$2.08 [$-$0.50, $+$4.65] & $+$0.94 [$-$2.53, $+$4.41]
 \bottomrule
 \end{tabular}
 \tabnote{Intervals combine target-EC cluster resampling (10{,}000 resamples of the 222 MechSplit or 203 standard-split test classes) with run-to-run training variance. Bold: interval excludes zero. CLEAN is four runs per split. No multiplicity correction. Component contrasts from \texttt{reports/jbhi\_revision/combined\_interval\_results.csv}; contrasts with CLEAN from \texttt{reports/clean\_baseline/retrains/combined\_interval\_clean4\_mechsplit.csv} and \texttt{reports/clean\_baseline/retrains/combined\_interval\_clean4\_standard.csv}.}
-\end{table*}
-
-\begin{thebibliography}{8}
-\footnotesize
-\bibitem{ribeiro2018mechanism} A. J. M. Ribeiro, G. L. Holliday, N. Furnham, J. D. Tyzack, K. Ferris, and J. M. Thornton, ``Mechanism and Catalytic Site Atlas ({M-CSA}): a database of enzyme reaction mechanisms and active sites,'' \emph{Nucleic Acids Research}, vol.~46, no.~D1, pp.~D618--D623, 2018, doi: \url{10.1093/nar/gkx1012}.
-\bibitem{hekkelman2023alphafill} M. L. Hekkelman, I. de Vries, R. P. Joosten, and A. Perrakis, ``{AlphaFill}: enriching {AlphaFold} models with ligands and cofactors,'' \emph{Nature Methods}, vol.~20, no.~2, pp.~205--213, 2023, doi: \url{10.1038/s41592-022-01685-y}.
-\bibitem{steinegger2017mmseqs2} M. Steinegger and J. S{\"o}ding, ``{MMseqs2} enables sensitive protein sequence searching for the analysis of massive data sets,'' \emph{Nature Biotechnology}, vol.~35, no.~11, pp.~1026--1028, 2017, doi: \url{10.1038/nbt.3988}.
-\bibitem{yu2023enzyme} T. Yu, H. Cui, J. C. Li, Y. Luo, G. Jiang, and H. Zhao, ``Enzyme function prediction using contrastive learning,'' \emph{Science}, vol.~379, no.~6639, pp.~1358--1363, 2023, doi: \url{10.1126/science.adf2465}.
-\bibitem{jumper2021alphafold} J. Jumper \emph{et al.}, ``Highly accurate protein structure prediction with {AlphaFold},'' \emph{Nature}, vol.~596, no.~7873, pp.~583--589, 2021, doi: \url{10.1038/s41586-021-03819-2}.
-\bibitem{price2018uc} M. N. Price \emph{et al.}, ``Mutant phenotypes for thousands of bacterial genes of unknown function,'' \emph{Nature}, vol.~557, no.~7706, pp.~503--509, 2018, doi: \url{10.1038/s41586-018-0124-0}.
-\bibitem{lin2023evolutionary} Z. Lin \emph{et al.}, ``Evolutionary-scale prediction of atomic-level protein structure with a language model,'' \emph{Science}, vol.~379, no.~6637, pp.~1123--1130, 2023, doi: \url{10.1126/science.ade2574}.
-\bibitem{song2024graphec} Y. Song, Q. Yuan, S. Chen, Y. Zeng, H. Zhao, and Y. Yang, ``Accurately predicting enzyme functions through geometric graph learning on {ESMFold}-predicted structures,'' \emph{Nature Communications}, vol.~15, Art.~no.~8180, 2024, doi: \url{10.1038/s41467-024-52533-w}.
-\end{thebibliography}
-
+\end{table}
 
 % Cofactor contribution study: all contrasts (generated from
 % reports/cofactor_study/final/ at commit 815b81e).
@@ -133,7 +121,7 @@ Table~\ref{tab:cofactor-contrasts} gives every contrast of the pre-registered co
 \section{Training hyperparameters}
 \label{sec:supp_hparams}
 Table~\ref{tab:supp_hparams} lists the values shared by all 36 sweep configurations (17 standard, 19 MechSplit), read from each run's configuration file under \path{reports/ablation_sweep_standard/} and \path{reports/ablation_sweep_mechsplit/}. Configurations differ in the components they enable (fusion type, AR head, ForgeAS inputs), in training budget (Section~\ref{sec:supp_convergence}) and, in exploratory configurations that the main-text tables do not report, in the loss or training scheme (sigmoid BCE, an evidential loss, an auxiliary contrastive loss with weight 0.1 or 0.3, a second training stage).
-\begin{table}[t]
+\begin{table}[H]
 \centering\footnotesize
 \caption{Training hyperparameters shared by all sweep configurations}
 \label{tab:supp_hparams}
@@ -154,5 +142,17 @@ Dropout & fusion 0.2, classifier 0.1; ForgeAS branch zeroed per sample with $p=0
 \section{Cost of selecting configurations on the test set}
 \label{sec:supp_selection}
 The reported MechSplit configuration is the best of 19 on the full test set. To bound what that choice is worth, we repeated it on ten random splits of the 6{,}309 test proteins: one of six configurations (EF base, EF\,+\,G, EF\,+\,G\,+\,FA, EF\,+\,AR, EF\,+\,AR\,+\,FA(sc), EF\,+\,G\,+\,AR\,+\,FA) was chosen by 3-seed acc$_{\text{L1}}$ on 2{,}000 proteins and scored on the remaining 4{,}309, from saved per-protein predictions, without retraining. EF\,+\,AR\,+\,FA(sc) was chosen in all ten splits; its held-out margin over CLEAN averaged $+$6.85\,pp (range $+$6.56 to $+$7.08), against $+$6.96\,pp on the full test set, so selection among these six is worth about 0.1\,pp. The other 13 configurations were not candidates, so this does not bound selection over all 19 (\path{reports/selection_split/mechsplit_selection_protocol.json}).
+
+\begin{thebibliography}{8}
+\footnotesize
+\bibitem{ribeiro2018mechanism} A. J. M. Ribeiro, G. L. Holliday, N. Furnham, J. D. Tyzack, K. Ferris, and J. M. Thornton, ``Mechanism and Catalytic Site Atlas ({M-CSA}): a database of enzyme reaction mechanisms and active sites,'' \emph{Nucleic Acids Research}, vol.~46, no.~D1, pp.~D618--D623, 2018, doi: \url{10.1093/nar/gkx1012}.
+\bibitem{hekkelman2023alphafill} M. L. Hekkelman, I. de Vries, R. P. Joosten, and A. Perrakis, ``{AlphaFill}: enriching {AlphaFold} models with ligands and cofactors,'' \emph{Nature Methods}, vol.~20, no.~2, pp.~205--213, 2023, doi: \url{10.1038/s41592-022-01685-y}.
+\bibitem{steinegger2017mmseqs2} M. Steinegger and J. S{\"o}ding, ``{MMseqs2} enables sensitive protein sequence searching for the analysis of massive data sets,'' \emph{Nature Biotechnology}, vol.~35, no.~11, pp.~1026--1028, 2017, doi: \url{10.1038/nbt.3988}.
+\bibitem{yu2023enzyme} T. Yu, H. Cui, J. C. Li, Y. Luo, G. Jiang, and H. Zhao, ``Enzyme function prediction using contrastive learning,'' \emph{Science}, vol.~379, no.~6639, pp.~1358--1363, 2023, doi: \url{10.1126/science.adf2465}.
+\bibitem{jumper2021alphafold} J. Jumper \emph{et al.}, ``Highly accurate protein structure prediction with {AlphaFold},'' \emph{Nature}, vol.~596, no.~7873, pp.~583--589, 2021, doi: \url{10.1038/s41586-021-03819-2}.
+\bibitem{price2018uc} M. N. Price \emph{et al.}, ``Mutant phenotypes for thousands of bacterial genes of unknown function,'' \emph{Nature}, vol.~557, no.~7706, pp.~503--509, 2018, doi: \url{10.1038/s41586-018-0124-0}.
+\bibitem{lin2023evolutionary} Z. Lin \emph{et al.}, ``Evolutionary-scale prediction of atomic-level protein structure with a language model,'' \emph{Science}, vol.~379, no.~6637, pp.~1123--1130, 2023, doi: \url{10.1126/science.ade2574}.
+\bibitem{song2024graphec} Y. Song, Q. Yuan, S. Chen, Y. Zeng, H. Zhao, and Y. Yang, ``Accurately predicting enzyme functions through geometric graph learning on {ESMFold}-predicted structures,'' \emph{Nature Communications}, vol.~15, Art.~no.~8180, 2024, doi: \url{10.1038/s41467-024-52533-w}.
+\end{thebibliography}
 
 \end{document}

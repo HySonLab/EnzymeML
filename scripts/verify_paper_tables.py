@@ -779,7 +779,7 @@ def supp_cluster_table() -> str:
         # v17: short title in the caption, legend below the table, as the main text's tables do.
         head = ("\\caption{Paired differences in percentage points, with 95\\% intervals}\n"
                 "\\label{tab:supp_cluster}\n")
-        tail = "\\bottomrule\n\\end{tabular}\n\\tabnote{" + bmc_legend + "}\n\\end{table*}\n"
+        tail = "\\bottomrule\n\\end{tabular}\n\\tabnote{" + bmc_legend + "}\n\\end{table}\n"
     else:
         head = ("\\caption{\\textbf{Paired differences in percentage points, with 95\\% intervals that combine "
                 "target-EC cluster resampling (10{,}000 resamples of the 222 MechSplit or 203 standard-split "
@@ -789,7 +789,8 @@ def supp_cluster_table() -> str:
                 "\\texttt{reports/jbhi\\_revision/combined\\_interval\\_results.csv}.}\n"
                 "\\label{tab:supp_cluster}\n")
         tail = "\\bottomrule\n\\end{tabular}\n\\end{table*}\n"
-    return ("\\begin{table*}[t]\n\\centering\\footnotesize\n" + head
+    open_tag = "\\begin{table}[H]" if BMC else "\\begin{table*}[t]"
+    return (open_tag + "\n\\centering\\footnotesize\n" + head
             + "\\begin{tabular}{lccc}\n\\toprule\nComparison & acc$_{\\text{L1}}$ & acc$_{\\text{L2}}$ & "
               "acc$_{\\text{L3}}$ \\\\\n\\midrule\n"
             + body + tail)
