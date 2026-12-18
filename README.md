@@ -350,7 +350,7 @@ the manuscript (see `reports/RELEASE_NOTES.md`).
 ## Citation
 
 The manuscript is under submission. Until it is published, please cite the repository and
-the data deposit:
+the data deposit as well as the preprint:
 
 ```bibtex
 @misc{le2026enzymeforge,
@@ -359,6 +359,18 @@ the data deposit:
   year   = {2026},
   note   = {Manuscript submitted for publication. Code: https://github.com/HySonLab/EnzymeML.
             Data: https://doi.org/10.5281/zenodo.22809900}
+}
+```
+
+```bibtex
+@misc{ngoc2026enzymeforgeenzymefunctionprediction,
+      title={EnzymeForge: Enzyme Function Prediction Under Entry-Disjoint Evaluation}, 
+      author={Han Le Hoang Ngoc and Hieu Nguyen Van and Truong-Son Hy},
+      year={2026},
+      eprint={2612.28687},
+      archivePrefix={arXiv},
+      primaryClass={cs.LG},
+      url={https://arxiv.org/abs/2612.28687}, 
 }
 ```
 
