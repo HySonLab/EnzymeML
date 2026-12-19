@@ -2,20 +2,20 @@
 
 We built MechSplit, an entry-disjoint benchmark of 34{,}644 enzymes from
 1{,}003 M-CSA entries, and released it as a fixed artifact that can be audited
-and reused. Two findings hold under it. First, standard splits overstate what EC
-predictors achieve on enzymes unlike their training data: a retrained CLEAN
+and reused. Two findings hold under it. First, a standard split overstates what CLEAN, the
+one predictor we retrained, achieves on enzymes unlike its training data: it
 falls from 0.951 first-level accuracy on the standard split to 0.372 on MechSplit (means of four runs), a drop that mixes entry novelty with homology removal and
 training-set construction. Second, of the components we tested, only the
 autoregressive hierarchical output head gives a resolved gain ($+$6.65\,pp at
 the second EC level), measured against a flat baseline that is itself at the
 trivial floor at that level. Configurations with that head exceed CLEAN on MechSplit, one at
-the first level ($+$10.84\,pp, 2.15 to 19.53) and four at the second, in
+the first level ($+$10.84\,pp, 2.15 to 19.53) and three at the second, in
 intervals that are not corrected for multiplicity or for selection on the test
-set; on the standard split none differs from CLEAN. We find no resolved benefit from structure or
+set; on the standard split none of the five configurations compared differs from CLEAN. We find no resolved benefit from structure or
 cofactor inputs, and an active-site contribution remains unresolved. For
 practice, reports of EC prediction accuracy should supplement sequence-identity
 splits with entry-disjoint evaluation, and a hierarchical output head is the
-design choice our analysis supports. Comparisons should also carry intervals
+one design choice for which we find a resolved gain. Comparisons should also carry intervals
 that include run-to-run training variance for every method compared: across
 four training runs, CLEAN's first-level accuracy on MechSplit ranged over
-8.7\,pp, and adding its three further runs changed which comparisons exclude zero; without the training-variance term, twelve rather than seven of our 66 comparisons would have done so.
+8.7\,pp, and adding its three further runs changed which comparisons exclude zero; without the training-variance term, twelve of our 66 comparisons would have excluded zero, where we count five as resolved.

@@ -17,11 +17,12 @@ split's training partition.
 MechSplit reduces this confound by assigning whole M-CSA entries to one
 partition, so that most test EC classes are unseen in training (Methods;
 Fig.~\ref{fig:clean_collapse}). When retrained under these
-conditions, CLEAN's accuracy drops to 0.372 ($-$57.9\,pp; 0.324 to 0.411 across the four runs) and AUC falls to 0.504---indistinguishable from random. CLEAN's contrastive objective pulls
-same-EC embeddings together, but when no anchor prototypes exist for test
-classes, retrieval fails entirely. This limitation is not unique to CLEAN:
-it applies to any method benchmarked exclusively on splits where train and
-test share EC labels. We note that MechSplit removes train--test homology
+conditions, CLEAN's accuracy drops to 0.372 ($-$57.9\,pp; 0.324 to 0.411 across the four runs) and AUC falls to 0.504, close to the 0.5 of an uninformative ranking. CLEAN's contrastive objective pulls
+same-EC embeddings together, but when no anchor prototype exists for a test
+protein's class, retrieval cannot return that class, and accuracy at the coarser
+levels falls with it. We expect the same of other methods that have been
+benchmarked only on splits where train and test share EC labels, though CLEAN is
+the only one we retrained. We note that MechSplit removes train--test homology
 along with mechanism overlap---10.0\% of its test proteins have a full-length
 training homolog, against 83.2\% on the standard split---so this drop measures
 out-of-distribution difficulty broadly rather than mechanism novelty in
@@ -83,13 +84,15 @@ against.
 Table~\ref{tab:standard} compares all methods on the same 541 test
 proteins. The full model (EF\,+\,G\,+\,AR\,+\,FA) reaches the highest accuracy
 in the table
-(0.511, $+$3.9\,pp over CLEAN's four-run mean) and the strongest hierarchy: the AR head lifts
+(0.511, $+$3.9\,pp over CLEAN's four-run mean) and the highest first-level accuracy: on the gated base the AR head lifts
 acc$_{\text{L1}}$ to 0.965 and f1$_{\text{L1}}$ to 0.969, and combined with
-ForgeAS yields the best acc$_{\text{L1}}$ (0.972) and f1$_{\text{L1}}$ (0.974),
-$+$2.1 and $+$2.7\,pp over CLEAN.
+ForgeAS it reaches acc$_{\text{L1}}$\,=\,0.972 and f1$_{\text{L1}}$\,=\,0.974,
+$+$2.1 and $+$2.7\,pp over CLEAN. The highest f1$_{\text{L1}}$ in the table, 0.976, is that of
+EF\,+\,AR\,+\,FA(sc).
 
 \emph{None of these margins over CLEAN is resolved.} Under the intervals
-described in Methods, no EF variant
+described in Methods, which on this split were computed for the flat baseline and the four gated
+configurations (not for EF\,+\,AR or EF\,+\,AR\,+\,FA(sc)), none of those five
 differs from CLEAN with a 95\% interval that excludes zero at acc$_{\text{L1}}$
 or acc$_{\text{L2}}$; the best, EF\,+\,G\,+\,AR\,+\,FA, differs by $+$2.08\,pp at acc$_{\text{L1}}$ ($-$0.50 to $+$4.65). At acc$_{\text{L3}}$ the flat baseline is $3.64$\,pp \emph{below} CLEAN ($-$8.47 to $+$1.20), and no variant is separable at any level
 (Additional file~1: Section~\suppref{sec:supp_significance}{S7}). A 2\,pp margin here is roughly eleven proteins, so this test set
@@ -116,14 +119,17 @@ retrained on the same partition, is the more informative one.
     CLEAN  & .472$\pm$.018 & .312$\pm$.016 & ---   & .951$\pm$.008 & .947$\pm$.012 \\
     \midrule
     EF baseline        & .466$\pm$.012 & .297$\pm$.011 & .942$\pm$.006 & .930$\pm$.010 & .921$\pm$.020 \\
+    EF + AR            & .468$\pm$.020 & .290$\pm$.006 & .923$\pm$.004 & .958$\pm$.014 & .954$\pm$.025 \\
+    EF + AR + FA(sc)   & .461$\pm$.011 & .290$\pm$.014 & .928$\pm$.007 & .970$\pm$.005 & \textbf{.976}$\pm$.004 \\
+    EF + G             & .501$\pm$.028 & .328$\pm$.021 & .940$\pm$.002 & .946$\pm$.018 & .943$\pm$.023 \\
     EF + G + FA        & .503$\pm$.024 & .328$\pm$.014 & \textbf{.944}$\pm$.005 & .948$\pm$.019 & .927$\pm$.040 \\
     EF + G + AR        & .504$\pm$.015 & \textbf{.331}$\pm$.009 & .933$\pm$.002 & .965$\pm$.006 & .969$\pm$.012 \\
-    EF + G + AR + FA   & \textbf{.511}$\pm$.015 & .329$\pm$.009 & .933$\pm$.006 & \textbf{.972}$\pm$.007 & \textbf{.974}$\pm$.011 \\
+    EF + G + AR + FA   & \textbf{.511}$\pm$.015 & .329$\pm$.009 & .933$\pm$.006 & \textbf{.972}$\pm$.007 & .974$\pm$.011 \\
     \botrule
   \end{tabular}
   \footnotetext{(541 test proteins, 5{,}106
   EC classes). All methods are evaluated on the \emph{same} test set.
-  G\,=\,gated fusion, FA\,=\,ForgeAS, AR\,=\,autoregressive head.
+  G\,=\,gated fusion, FA\,=\,ForgeAS, FA(sc)\,=\,scalar-only ForgeAS, AR\,=\,autoregressive head.
   EF variants are single models, mean$\pm$std over 3 seeds (42, 43, 44); CLEAN is mean$\pm$std over 4 runs (its default seed, 1234, and seeds 1, 2, 3). Best EF mean in bold (ties bolded jointly).
   All methods are scored with one metric implementation: macro F1
   averages over the classes present in $y_{\text{true}} \cup y_{\text{pred}}$
@@ -138,9 +144,9 @@ retrained on the same partition, is the more informative one.
 \paragraph{MechSplit (6{,}309 test proteins, M-CSA-entry-disjoint split).}
 EF with the AR head and ForgeAS scalar features achieves the best
 acc$_{\text{L1}}$\,=\,0.481 and f1$_{\text{L1}}$\,=\,0.428 (the latter
-tied with the AR head alone), exceeding the four-run mean of retrained CLEAN by about $+$10.8\,pp on both. The AR head alone is strongest at deeper
-levels (acc$_{\text{L3}}$\,=\,0.140, f1$_{\text{L2}}$\,=\,0.116,
-f1$_{\text{L3}}$\,=\,0.045). Ten further training runs of EF\,+\,AR\,+\,FA(sc), made
+tied with the AR head alone), exceeding the four-run mean of retrained CLEAN by about $+$10.8\,pp on both. EF\,+\,AR has the highest
+f1$_{\text{L2}}$ (0.116), and the highest third-level values are those of
+EF\,+\,G\,+\,AR (acc$_{\text{L3}}$\,=\,0.153, f1$_{\text{L3}}$\,=\,0.053). Ten further training runs of EF\,+\,AR\,+\,FA(sc), made
 as the \emph{on} arm of the cofactor ablation (Section~\ref{sec:cofactor_ablation};
 seeds 42--51) and not used to select the configuration, give
 acc$_{\text{L1}}$\,=\,0.473\,$\pm$\,0.045, acc$_{\text{L2}}$\,=\,0.256\,$\pm$\,0.029 and
@@ -150,23 +156,25 @@ acc$_{\text{L3}}$\,=\,0.136\,$\pm$\,0.010.
 Under the intervals described in Methods
 (Additional file~1: Section~\suppref{sec:supp_significance}{S7}), with CLEAN's four
 runs contributing their own run-to-run term, EF\,+\,AR\,+\,FA(sc) exceeds CLEAN
-by $+$10.84\,pp at acc$_{\text{L1}}$ (95\% CI 2.15 to 19.53) and by $+$7.74\,pp
-at acc$_{\text{L2}}$ (1.84 to 13.64). Three further configurations with the AR
+by $+$10.84\,pp at acc$_{\text{L1}}$ (95\% CI 2.15 to 19.53; two-stage bootstrap 1.07 to 19.16) and by $+$7.74\,pp
+at acc$_{\text{L2}}$ (1.84 to 13.64; two-stage 1.51 to 14.29). Two further configurations with the AR
 head are separable from CLEAN at acc$_{\text{L2}}$ only, each with a lower bound
-under 1\,pp: EF\,+\,AR ($+$6.40, 0.94 to 11.86), EF\,+\,G\,+\,AR ($+$5.51, 0.45
-to 10.58) and EF\,+\,G\,+\,AR\,+\,FA ($+$4.87, 0.37 to 9.37). No other
+under 1\,pp: EF\,+\,AR ($+$6.40, 0.94 to 11.86; two-stage 0.75 to 12.61) and EF\,+\,G\,+\,AR ($+$5.51, 0.45
+to 10.58; two-stage 0.17 to 11.18). For EF\,+\,G\,+\,AR\,+\,FA the first interval excludes zero
+($+$4.87, 0.37 to 9.37) and the two-stage bootstrap does not ($-$0.17 to 10.36), so by the
+criterion in Methods we do not count it as resolved. No other
 configuration is separable at acc$_{\text{L1}}$ (the next largest is EF\,+\,AR,
-$+$8.05, $-$0.49 to 16.59), neither configuration without the AR head is
+$+$8.05, $-$0.49 to 16.59), no configuration without the AR head is
 separable at any level, and none is separable at acc$_{\text{L3}}$ (largest:
-EF\,+\,G\,+\,AR, $+$3.63, $-$0.62 to 7.88), a level where accuracy does not
-exceed the trivial floor (below). A $t$-based interval with
+EF\,+\,G\,+\,AR, $+$3.63, $-$0.62 to 7.88), a level where no configuration is
+clearly above the trivial floor (below). A $t$-based interval with
 Welch--Satterthwaite degrees of freedom excludes zero for the same five
-comparisons. These five are not corrected for multiplicity, the configurations
+comparisons as the first interval. The four resolved margins are not corrected for multiplicity, the configurations
 were selected on the test set, and the acc$_{\text{L2}}$ margins are measured
 against a baseline at the trivial floor (below), so we report them as
 differences from CLEAN on this benchmark and not as established superiority.
 Among component effects, the one resolved is the AR head over the flat
-concatenation baseline: $+$6.65\,pp at acc$_{\text{L2}}$ (0.73 to 12.56), with
+concatenation baseline: $+$6.65\,pp at acc$_{\text{L2}}$ (0.73 to 12.56; two-stage 0.60 to 13.19), with
 a lower bound under 1\,pp. That baseline is itself at the trivial floor at this
 level (0.194 against 0.205), so this margin carries the same caveat as the
 acc$_{\text{L2}}$ margins over CLEAN; while at acc$_{\text{L1}}$ ($+$5.77\,pp, $-$1.68 to
@@ -176,8 +184,9 @@ $-$2.68 to 8.26) and gating added to the AR head ($-$4.11\,pp at L1, $-$10.12
 to 1.91) are not resolved. Test-set sampling alone would have resolved five further comparisons, among
 them gating at L2, EF\,+\,AR against CLEAN at L1 and EF\,+\,G\,+\,AR against
 CLEAN at L3; the training-variance term removes them.
-Of the 66 comparisons, twelve exclude zero under sampling error alone and seven
-once training variance is included.
+Of the 66 comparisons, twelve exclude zero under sampling error alone, seven
+once training variance is included, and five under the two-stage bootstrap as
+well; those five are the ones we call resolved.
 
 \emph{Controls.} Two controls bound what the extra modalities add. A
 sequence-only model, which keeps the frozen ESM-2 stream and the AR head and
@@ -186,10 +195,11 @@ EF\,+\,AR (acc$_{\text{L1}}$ $-$2.95\,pp, $-$9.33 to $+$3.43) nor from
 EF\,+\,G\,+\,AR\,+\,FA at any level. Its acc$_{\text{L2}}$ is $+$4.51\,pp above
 the flat EF baseline ($-$0.44 to $+$9.46), unresolved but the size of the
 AR-head effect, which is consistent with the AR head, not the added modalities,
-accounting for that gain. The one gap is to EF\,+\,AR\,+\,FA(sc), at
-acc$_{\text{L1}}$ ($-$5.74, $-$11.19 to $-$0.29), with an upper bound at zero;
-at acc$_{\text{L2}}$ it is not resolved ($-$3.48, $-$7.53 to $+$0.58).
-EF\,+\,G\,+\,AR\,+\,FA, which also uses ForgeAS, shows no such gap, so we
+accounting for that gain. The largest gap is to EF\,+\,AR\,+\,FA(sc), at
+acc$_{\text{L1}}$ ($-$5.74): the first interval excludes zero ($-$11.19 to $-$0.29)
+and the two-stage bootstrap does not ($-$12.05 to $+$0.43), so it is not resolved;
+at acc$_{\text{L2}}$ neither excludes zero ($-$3.48, $-$7.53 to $+$0.58).
+EF\,+\,G\,+\,AR\,+\,FA, which also uses ForgeAS, shows no such gap, and we
 regard a ForgeAS contribution as unresolved. A 10-nearest-neighbor vote on
 mean-pooled ESM-2 embeddings reaches acc$_{\text{L1}}$\,=\,0.350 and is not
 separable from CLEAN there ($-$2.18\,pp, $-$11.65 to $+$7.30), though it is below
@@ -206,9 +216,12 @@ We compare every level against a constant predictor that
 always emits the modal test class at that level
 (\path{reports/trivial_floor/summary.json}): acc$_{\text{L1}}$\,=\,0.328,
 acc$_{\text{L2}}$\,=\,0.205 and acc$_{\text{L3}}$\,=\,0.147. At L3 the margins
-are small in absolute terms and the accuracy does not reach that floor:
+are small in absolute terms and no configuration is clearly above that floor:
+EF\,+\,AR\,+\,FA(sc) and EF\,+\,AR are below it (0.135 and 0.140), and the two
+highest, EF\,+\,G\,+\,AR (0.153) and EF\,+\,G\,+\,AR\,+\,FA (0.149), exceed it by
+0.6 and 0.2\,pp against seed spreads of $\pm$0.013 and $\pm$0.022. For EF\,+\,AR,
 f1$_{\text{L3}}$ exceeds CLEAN by only $0.2$\,pp against a seed spread of
-$\pm$0.005, and acc$_{\text{L3}}$\,=\,0.140 against 0.147. At L1 and L2
+$\pm$0.005. At L1 and L2
 EF\,+\,AR\,+\,FA(sc) clears the floor by $+$15.3 and $+$6.9\,pp, but retrained
 CLEAN clears it by $+$4.4\,pp at L1 and falls $0.9$\,pp \emph{below} it at L2:
 the acc$_{\text{L2}}$ margin is therefore measured against a baseline
@@ -231,9 +244,12 @@ indicative only.
     CLEAN (4 runs)     & .372$\pm$.041 & .196$\pm$.004 & .116$\pm$.014 & .321$\pm$.034 & .088$\pm$.009 & .043$\pm$.006 \\
     \midrule
     EF baseline        & .395$\pm$.013 & .194$\pm$.024 & .121$\pm$.014 & .346$\pm$.011 & .079$\pm$.003 & .041$\pm$.001 \\
-    EF + AR            & .453$\pm$.029 & .260$\pm$.019 & \textbf{.140}$\pm$.012 & \textbf{.428}$\pm$.015 & \textbf{.116}$\pm$.003 & \textbf{.045}$\pm$.005 \\
+    EF + AR            & .453$\pm$.029 & .260$\pm$.019 & .140$\pm$.012 & \textbf{.428}$\pm$.015 & \textbf{.116}$\pm$.003 & .045$\pm$.005 \\
     EF + AR + FA(sc)   & \textbf{.481}$\pm$.021 & \textbf{.274}$\pm$.015 & .135$\pm$.021 & \textbf{.428}$\pm$.034 & .109$\pm$.014 & .042$\pm$.006 \\
+    EF + G             & .437$\pm$.036 & .233$\pm$.033 & .125$\pm$.028 & .388$\pm$.055 & .090$\pm$.004 & .042$\pm$.007 \\
     EF + G + FA        & .412$\pm$.019 & .229$\pm$.033 & .135$\pm$.029 & .375$\pm$.057 & .096$\pm$.021 & .044$\pm$.008 \\
+    EF + G + AR        & .412$\pm$.020 & .252$\pm$.020 & \textbf{.153}$\pm$.013 & .375$\pm$.016 & .105$\pm$.009 & \textbf{.053}$\pm$.008 \\
+    EF + G + AR + FA   & .432$\pm$.010 & .245$\pm$.005 & .149$\pm$.022 & .393$\pm$.043 & .104$\pm$.005 & .051$\pm$.006 \\
     EF seq-only + AR (4 seeds) & .423$\pm$.021 & .239$\pm$.014 & .140$\pm$.019 & --- & --- & --- \\
     \midrule
     BLASTp top hit     & .097 & .062 & .036 & --- & --- & --- \\
@@ -268,8 +284,8 @@ second ($+$4.2\,pp), the ForgeAS scalar channel on top of the AR head third
 negative ($-$2.5\,pp). Expressed against the pooled standard deviation
 $\sqrt{(s_1^2 + s_2^2)/2}$ of the two rows differenced, those four deltas are 2.6, 1.5, 1.1 and
 $-$0.9 pooled SD. Only the AR head clears two pooled SD, and only it does so
-at L2 as well (3.1); the remaining three factors are ordered consistently
-across seeds but individually within noise. The AR head's pair was not budget-matched in the original sweep: the AR rows
+at L2 as well (3.1); the remaining three factors are individually within
+noise, so their order is not established. The AR head's pair was not budget-matched in the original sweep: the AR rows
 train under a 50-epoch ceiling and the flat baseline under 30--60
 (Table~\ref{tab:ablation} caption). We therefore reran the concat baseline at
 the AR rows' budget (50 epochs, patience 8; seeds 42--44), which early-stopped
@@ -314,17 +330,21 @@ pooled SD) pooling both. The AR head on a gated base is $-$2.5\,pp
 ($-$0.9 pooled SD) against the original gated rows, $+$1.8\,pp (0.6 pooled SD)
 against the rerun, and $-$0.3\,pp pooled, and its sign changes between seeds
 ($-$0.6, $+$8.4, $-$2.3\,pp against the rerun). We conclude that the AR head's
-MechSplit benefit is established on the concat base and is not detectable on
-the gated base, and that gated fusion's MechSplit benefit is a trend that did
+MechSplit benefit appears on the concat base, where it is resolved at the second
+level and not at the first (Section~\ref{sec:main_results}), and is not detectable on
+the gated base, and that gated fusion's MechSplit benefit did
 not replicate cleanly. The original rows were produced without seeding PyTorch's
 global generators (Methods, ``Seeds''), so a rerun differs from them by uncontrolled randomness as well as by
 data partition and, here, by budget.
 
 Carried to macro F1 the ordering is unchanged, but the AR head's margin widens to
-$+$8.2\,pp at 6.1 pooled SD, the only component effect in this study that is
-unambiguous on both metrics, while the ForgeAS scalar channel contributes
-0.0\,pp. The defensible summary is that the AR head is the one component with a
-reproducible effect, that it and gated fusion overlap rather than accumulate,
+$+$8.2\,pp at 6.1 pooled SD, the largest component effect in this study on
+either metric, while the ForgeAS scalar channel contributes
+0.0\,pp. Pooled SD from three seeds is a descriptive scale and not a test: under
+the intervals of Section~\ref{sec:main_results} the AR head is resolved at
+acc$_{\text{L2}}$ and not at acc$_{\text{L1}}$, and no interval was computed for
+macro F1. The defensible summary is that the AR head is the one component with a
+resolved effect, at the second level on the concat base, that it and gated fusion overlap rather than accumulate,
 and that neither ForgeAS channel has yet earned a claim at this sample size.
 On 5{,}796 same-EC pairs below 30\% identity, the
 ForgeAS active-site embedding separates shared catalysis from background only
@@ -333,7 +353,7 @@ Relative to the no-ForgeAS baseline gated fusion adds $+$4.2\,pp
 acc$_{\text{L1}}$ and $+$3.9\,pp acc$_{\text{L2}}$ on MechSplit and $+$3.5\,pp
 accuracy, $+$3.0\,pp acc$_{\text{L2}}$ on the standard split (3-seed means over
 seeds 42--44). These margins are between 1.35 and 1.66 pooled standard
-deviations, so we read them as consistent trends rather than established
+deviations, so we read them as trends, not established
 effects; per-run values are in \path{reports/ground_truth/} and the
 margin-to-noise ratios in \path{reports/pooled_sd_margins/}.
 The cofactor stream is tested separately (Section~\ref{sec:cofactor_ablation}).
@@ -385,8 +405,8 @@ pre-registered criterion that both lower bounds exceed zero. The contribution is
 therefore \emph{not demonstrated}. The paired interval bounds it at $+$4.9\,pp and the cluster$\times$seed interval at $+$6.3\,pp, and with the
 observed paired standard deviation (3.71\,pp) the design detected 3.70\,pp at
 80\% power, so smaller effects remain possible; the reduction in paired spread
-that shared seeding was expected to deliver did not occur. Levels 2 and 3 are
-tight nulls ($+$0.24 and $-$0.00\,pp). Among the secondary contrasts
+that shared seeding was expected to deliver did not occur. At levels 2 and 3 the
+differences are close to zero ($+$0.24 and $-$0.00\,pp). Among the secondary contrasts
 (Holm-adjusted within family), permuting the descriptors across proteins
 reproduces most of the difference (\emph{shuffle} $-$ \emph{zero}
 $+$2.06\,pp, 9/10 seeds, Holm $p = 0.067$) while \emph{on} $-$ \emph{shuffle} is
@@ -434,8 +454,9 @@ the MechSplit test set---which removes 105{,}507 of 555{,}047 transplant hits
 (19\%) and leaves 2{,}912 of the 29{,}919 descriptor-bearing proteins among the 32{,}232
 MechSplit training and test proteins without a
 descriptor---gives an arm that differs from the unmodified model by
-$+$0.72\,pp at acc$_{\text{L1}}$ (95\% CI $-$0.94 to $+$2.38). Transplant
-provenance therefore does not account for the stream's behavior. The rebuilt
+$+$0.72\,pp at acc$_{\text{L1}}$ (95\% CI $-$0.94 to $+$2.38). Removing
+those transplants therefore leaves the stream's behavior unchanged within this
+interval; a difference smaller than the interval's width is not excluded. The rebuilt
 descriptors reproduce the shipped file for 499 of 500 sampled proteins, and
 differences attributable to AlphaFill server updates since the original build
 affect 22 of 32{,}232 proteins. The 8.1\% of proteins without an EC-annotated

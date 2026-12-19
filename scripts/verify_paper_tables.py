@@ -155,6 +155,9 @@ SEEDS = (42, 43, 44)
 # display label in the paper -> row key on disk
 STANDARD_ROWS = {
     "EF baseline": "baseline_no_forgeas",
+    "EF + AR": "ar_baseline",
+    "EF + AR + FA(sc)": "ar_scalar_forgeas",
+    "EF + G": "gated_baseline",
     "EF + G + FA": "gated_forgeas",
     "EF + G + AR": "gated_ar_baseline",
     "EF + G + AR + FA": "gated_ar_forgeas",
@@ -163,8 +166,17 @@ MECHSPLIT_ROWS = {
     "EF baseline": "baseline_no_forgeas",
     "EF + AR": "ar_baseline",
     "EF + AR + FA(sc)": "ar_scalar_forgeas",
+    "EF + G": "gated_baseline",
     "EF + G + FA": "gated_forgeas",
+    "EF + G + AR": "gated_ar_baseline",
+    "EF + G + AR + FA": "gated_ar_forgeas",
 }
+# rows that only the BMC layout (paper_bmc/, v23 on) carries
+_BMC_ONLY_ROWS = {("tab:standard", "EF + AR"), ("tab:standard", "EF + AR + FA(sc)"), ("tab:standard", "EF + G"),
+                  ("tab:mechsplit", "EF + G"), ("tab:mechsplit", "EF + G + AR"), ("tab:mechsplit", "EF + G + AR + FA")}
+if not BMC:                               # the earlier layout (paper/) tabulates fewer configurations
+    for _lab, _d in _BMC_ONLY_ROWS:
+        (STANDARD_ROWS if _lab == "tab:standard" else MECHSPLIT_ROWS).pop(_d, None)
 # column order in the LaTeX tabular -> key in the ground-truth json
 STANDARD_COLS = ["accuracy", "macro_f1_sklearn", "auroc_sklearn",
                  "acc_L1", "f1_L1_sklearn"]
@@ -381,13 +393,19 @@ def check_table(tex: str, label: str, rows: dict[str, str], cols: list[str],
     seg = tabular(tex, label)
     for disp, key in rows.items():
         line = next((ln for ln in seg.splitlines()
-                     if ln.strip().startswith(disp + " ")
-                     or ln.strip().startswith(disp + "\t")
-                     or ln.strip().startswith(disp + "&")), None)
+                     if "&" in ln and ln.split("&")[0].strip() == disp), None)
         if line is None:
             failures.append(f"{label}: row {disp!r} not found in the tabular")
             continue
         got = cells(line)
+        # the bold cell of each column must be the best of the rows checked here
+        for j, col in enumerate(cols if BMC else []):
+            means = {d: fmt3(truth(split, k, col)[0]) for d, k in rows.items() if truth(split, k, col)}
+            is_bold = "\\textbf{" in line.split("&")[1:][j]
+            checked += 1
+            if is_bold != (means.get(disp) == max(means.values())):
+                failures.append(f"{label}/{disp}/{col}: bold={is_bold}, but the best value of the "
+                                f"column is {max(means.values())} and this row has {means.get(disp)}")
         if len(got) < len(cols):
             failures.append(f"{label}/{disp}: {len(got)} cells, expected {len(cols)}")
             continue
@@ -751,7 +769,10 @@ def supp_cluster_table() -> str:
         return m[0]
     def cell(r):
         s = f"{_sg(float(r['delta_pp']))} [{_sg(float(r['ci_normal_lo_pp']))}, {_sg(float(r['ci_normal_hi_pp']))}]"
-        return "\\textbf{" + s + "}" if _excl(r, "ci_normal_lo_pp", "ci_normal_hi_pp") else s
+        if not _excl(r, "ci_normal_lo_pp", "ci_normal_hi_pp"):
+            return s
+        dag = "" if (not BMC or _excl(r, "ci_boot2_lo_pp", "ci_boot2_hi_pp")) else "$^\\dagger$"
+        return "\\textbf{" + s + "}" + dag
     def line(label, a, b, split="mechsplit"):
         return label + " & " + " & ".join(cell(get(L, a, b, split)) for L in ("acc_L1", "acc_L2", "acc_L3")) + " \\\\\n"
     body = "\\multicolumn{4}{l}{\\emph{MechSplit, EF minus CLEAN}} \\\\\n"
@@ -770,7 +791,9 @@ def supp_cluster_table() -> str:
         body += line(nm[a], a, "clean", "standard")
     bmc_legend = ("Intervals combine target-EC cluster resampling (10{,}000 resamples of the 222 MechSplit or "
                   "203 standard-split test classes) with run-to-run training variance. "
-                  "Bold: interval excludes zero. CLEAN is four runs per split. No multiplicity correction. "
+                  "Bold: interval excludes zero; $\\dagger$: the two-stage bootstrap interval includes zero, "
+                  "so the difference is not counted as resolved. CLEAN is four runs per split. "
+                  "No multiplicity correction. "
                   "Component contrasts from \\texttt{reports/jbhi\\_revision/combined\\_interval\\_results.csv}; "
                   "contrasts with CLEAN from "
                   "\\texttt{reports/clean\\_baseline/retrains/combined\\_interval\\_clean4\\_mechsplit.csv} and "
@@ -822,6 +845,94 @@ _CLUSTER_CLAIMS = ([
     ("standard", "acc_L1", "gated_ar_forgeas", "clean"),
     ("standard", "acc_L3", "baseline_no_forgeas", "clean"),
 ]) + _COMPONENT_CLAIMS
+
+
+def check_resolved_standard(verbose: bool) -> None:
+    """BMC layout: 'resolved' means that the combined interval and the two-stage
+    bootstrap both exclude zero (Methods, 'Intervals'). The counts, the
+    configurations named and the two-stage bounds quoted must follow from the
+    interval files."""
+    import csv
+    if not BMC:
+        return
+    flat = lambda t: _flat(t).replace("$", "").replace("\\,", "")
+    res, disc, con = (flat(PAPER(f"sections/{n}.tex").read_text()) for n in ("results", "discussion", "conclusions"))
+    meth = flat(PAPER("sections/methods.tex").read_text())
+    ab = flat(PAPER("main.tex").read_text())
+    supp = flat(PAPER("supplementary.tex").read_text())
+    rows = _combined_rows()
+    N = lambda r: _excl(r, "ci_normal_lo_pp", "ci_normal_hi_pp")
+    T = lambda r: _excl(r, "ci_boot2_lo_pp", "ci_boot2_hi_pp")
+    both = [r for r in rows if N(r) and T(r)]
+    only_first = [r for r in rows if N(r) and not T(r)]
+    _slim_ok(not [r for r in rows if T(r) and not N(r)],
+             "a two-stage interval excludes zero where the combined interval does not; the text assumes it never does",
+             verbose, "every two-stage exclusion is also a combined-interval exclusion")
+    _slim_ok("only when both intervals exclude zero" in meth,
+             "methods.tex does not define 'resolved' as both intervals excluding zero", verbose,
+             "methods.tex defines resolved as both intervals excluding zero")
+    b = lambda x: f"{abs(float(x)):.2f}"
+    for r in both + only_first:
+        for txt, where in ((res, "results.tex"),):
+            _slim_ok(f"{b(r['ci_boot2_lo_pp'])} to {'+' if r in only_first and float(r['ci_boot2_hi_pp']) > 0 and r['a'] == 'seq_only_ar' else ''}{b(r['ci_boot2_hi_pp'])}" in txt,
+                     f"{where}: two-stage interval of {r['a']} vs {r['b']} {r['level']} "
+                     f"({float(r['ci_boot2_lo_pp']):+.2f} to {float(r['ci_boot2_hi_pp']):+.2f}) not quoted", verbose,
+                     f"{where} two-stage {r['a']} vs {r['b']} {r['level']}")
+    for r in only_first:
+        _slim_ok(f"-{b(r['ci_boot2_lo_pp'])} to +{b(r['ci_boot2_hi_pp'])}" in supp,
+                 f"supplementary.tex: two-stage interval of the dropped comparison {r['a']} vs {r['b']} not quoted",
+                 verbose, f"supplementary.tex two-stage {r['a']} vs {r['b']}")
+    l1 = [r for r in both if r["b"] == "clean" and r["level"] == "acc_L1"]
+    l2 = [r for r in both if r["b"] == "clean" and r["level"] == "acc_L2"]
+    w = lambda k: _NUMWORD.get(k, str(k))
+    _slim_ok(len(l1) == 1 and l1[0]["a"] == "ar_scalar_forgeas",
+             "the configurations resolved against CLEAN at acc_L1 are no longer EF + AR + FA(sc) alone", verbose,
+             "one configuration resolved against CLEAN at acc_L1")
+    for txt, where, phrase in ((ab, "abstract", f"{w(len(l2))} configurations that share an autoregressive"),
+                               (disc, "discussion.tex", f"and {w(len(l2))} configurations with the autoregressive head"),
+                               (con, "conclusions.tex", f"and {w(len(l2))} at the second"),
+                               (supp, "supplementary.tex", f"and {w(len(l2))} configurations with the AR head at acc"),
+                               (res, "results.tex", f"{w(len(l2) - 1).capitalize()} further configurations with the AR head"),
+                               (res, "results.tex", f"The {w(len(l1) + len(l2))} resolved margins"),
+                               (disc, "discussion.tex", f"the two-stage bootstrap for {w(len(l1) + len(l2))} of them")):
+        _slim_ok(phrase in txt, f"{where}: expected '{phrase}'", verbose, f"{where}: {phrase}")
+    seq = [r for r in both if "seq_only_ar" in (r["a"], r["b"])]
+    _slim_ok(not seq and "is not separable from any multimodal configuration it was compared with" in ab,
+             "abstract: the sequence-only control is resolved against some configuration, or the sentence is missing",
+             verbose, "abstract: sequence-only control resolved against no configuration")
+    comp = [r for r in both if "clean" not in (r["a"], r["b"]) and "seq_only_ar" not in (r["a"], r["b"])]
+    _slim_ok(len(comp) == 1 and (comp[0]["a"], comp[0]["b"], comp[0]["level"]) == ("ar_baseline", "baseline_no_forgeas", "acc_L2"),
+             "the resolved component effects are no longer the AR head at acc_L2 alone", verbose,
+             "one component effect resolved: AR head at acc_L2")
+    # Table S6: dagger exactly where the first interval excludes zero and the two-stage does not
+    sens = ROOT / "reports/forgeas_overlap/sensitivity.csv"
+    if sens.exists():
+        sgn = lambda x: f"{'+' if x >= 0 else '-'}{abs(x):.2f}"
+        nres = {}
+        for r in csv.DictReader(sens.open()):
+            if r["subset"] not in ("all", "minus_L3_L4"):
+                continue
+            cell = f"{sgn(float(r['delta_pp']))} [{sgn(float(r['ci_normal_lo_pp']))}, {sgn(float(r['ci_normal_hi_pp']))}]"
+            if cell not in supp:
+                continue                                   # not one of the nine tabulated comparisons
+            nres[r["subset"]] = nres.get(r["subset"], 0) + (N(r) and T(r))
+            want = N(r) and not T(r)
+            _slim_ok((cell + "^\\dagger" in supp) == want,
+                     f"supplementary.tex Table S6: {r['a']} vs {r['b']} {r['level']} ({r['subset']}) "
+                     f"{'needs' if want else 'must not carry'} a dagger", verbose,
+                     f"Table S6 dagger {r['a']} vs {r['b']} {r['level']} ({r['subset']})")
+        _slim_ok(f"{w(nres['minus_L3_L4'])} comparisons are resolved without the affected proteins" in supp
+                 and f"against {w(nres['all'])} on all proteins" in supp,
+                 f"supplementary.tex Section S12: expected {w(nres['minus_L3_L4'])} resolved without the affected "
+                 f"proteins against {w(nres['all'])} on all", verbose, "Section S12 resolved counts")
+    # third-level floor: which configurations are above it, and by how much
+    floor = json.loads((ROOT / "reports/trivial_floor/summary.json").read_text())["L3"]["floor_acc"]
+    above = {d: 100 * (truth("mechsplit", k, "acc_L3")[0] - floor) for d, k in MECHSPLIT_ROWS.items()
+             if truth("mechsplit", k, "acc_L3")[0] > floor}
+    _slim_ok(set(above) == {"EF + G + AR", "EF + G + AR + FA"} and
+             f"exceed it by {above['EF + G + AR']:.1f} and {above['EF + G + AR + FA']:.1f}pp" in res,
+             f"results.tex: configurations above the acc_L3 floor are {above}", verbose,
+             "results.tex: two configurations above the acc_L3 floor, margins as stated")
 
 
 def check_forgeas_overlap(verbose: bool) -> None:
@@ -2528,6 +2639,8 @@ FIGURE1_MANIFEST = PAPER("figures/FIGURE1_MANIFEST.json")
 def _blob(path: Path) -> str:
     """git's blob hash for a file, computed without shelling out to git."""
     data = path.read_bytes()
+    if b"\0" not in data[:8000]:                     # text, by git's own test: a CRLF checkout
+        data = data.replace(b"\r\n", b"\n")         # (Windows, core.autocrlf) is the same file
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
@@ -2928,12 +3041,13 @@ def check_combined_statements(verbose: bool) -> None:
     if BMC:
         res = _flat(PAPER("sections/results.tex").read_text())
         con = _flat(PAPER("sections/conclusions.tex").read_text())
-        want = (("results", res, f"Of the {n} comparisons, {w(c)} exclude zero under sampling error alone and {w(nm)} once"),
+        want = (("results", res, f"Of the {n} comparisons, {w(c)} exclude zero under sampling error alone, {w(nm)} once "
+                                 f"training variance is included, and {w(b2)} under the two-stage bootstrap"),
                 ("supplement", src["supplement"], f"Of {n} comparisons"),
                 ("supplement", src["supplement"], f"{w(c)} exclude zero under sampling error alone and {w(nm)} with"),
                 ("supplement", src["supplement"], f"keeps {w(b2)}"),
-                ("conclusions", con, f"{w(c)} rather than {w(nm)} of our {n} comparisons"),
-                ("abstract", ab, f"Of {n} comparisons, {w(nm)} exclude zero"))
+                ("conclusions", con, f"{w(c)} of our {n} comparisons would have excluded zero, where we count {w(b2)} as resolved"),
+                ("abstract", ab, f"Of {n} comparisons, {w(b2)} are resolved under both interval constructions"))
     else:
         want = (("methods", src["methods"], f"Of the {n} comparisons"),
                 ("methods", src["methods"], f"{w(c)} exclude zero under sampling error alone and {w(nm)} once"),
@@ -3346,6 +3460,9 @@ def check_slim_supplement(verbose: bool) -> None:
 
 
 def main() -> int:
+    if sys.platform == "win32" and not sys.flags.utf8_mode:
+        import subprocess                                  # result logs are UTF-8; cp1252 cannot read them
+        return subprocess.call([sys.executable, "-X", "utf8", *sys.argv])
     ap = argparse.ArgumentParser()
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--paper", default="paper_bmc",
@@ -3368,6 +3485,7 @@ def main() -> int:
     check_cluster_prose(tex, args.verbose)
     check_clean4_prose(tex, args.verbose)
     check_forgeas_overlap(args.verbose)
+    check_resolved_standard(args.verbose)
     check_controls(tex, args.verbose)
     check_new_abstract(args.verbose)
 

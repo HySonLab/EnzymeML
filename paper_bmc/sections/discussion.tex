@@ -7,7 +7,7 @@ retrained CLEAN loses more than half of its first-level accuracy
 (Section~\ref{sec:clean_collapse}). That drop is not a clean measure of mechanism
 novelty, because MechSplit also has far less train--test homology
 (Limitations). EnzymeForge's best MechSplit configuration exceeds the four-run mean
-of retrained CLEAN at the first level ($+$10.84\,pp, 2.15 to 19.53), and four
+of retrained CLEAN at the first level ($+$10.84\,pp, 2.15 to 19.53), and three
 configurations with the autoregressive head exceed it at the second; on the
 standard split EF matches CLEAN. We do not read this as established superiority:
 the intervals are not corrected for 66 comparisons, the configurations were
@@ -22,8 +22,8 @@ embedding, and only the first clears two pooled standard deviations of seed
 noise. Gated fusion's margins are trends that did not replicate cleanly, and
 ForgeAS is unresolved: its scalar channel is an accuracy effect that does not
 survive class balancing, and the full embedding is slightly negative under gated
-fusion. We therefore present the ordering, not the individual magnitudes, as the
-result.
+fusion. Only the AR head's place in that ordering is supported; the order of the
+other three is within seed noise and we do not present it as a result.
 
 Reports of EC prediction accuracy should supplement sequence-identity splits with
 entry-disjoint evaluation, especially where targets are distant from training
@@ -40,9 +40,10 @@ architectural contributions.
 \emph{Statistics.} The training-variance term of the intervals rests on three
 seeds per EF configuration (four for the sequence-only control), which gives two
 degrees of freedom, and on four runs of CLEAN, which gives three. A $t$-based
-interval that accounts for this keeps the five resolved comparisons with CLEAN
+interval that accounts for this excludes zero for the same five comparisons with
+CLEAN as the first interval, and the two-stage bootstrap for four of them
 (Results). No correction is applied across
-comparisons, and no comparison would remain separable under a Holm correction
+comparisons, and no comparison would remain resolved under a Holm correction
 across the 66. We therefore treat intervals whose bound is close to zero as not
 established.
 
@@ -51,8 +52,8 @@ Tables~\ref{tab:standard} and~\ref{tab:mechsplit} were chosen from the 17
 (standard split) and 19 (MechSplit) configurations of the sweep by their
 test-set performance, and the best configuration differs between the
 two benchmarks (Methods). This biases the reported margins upward; the bootstrap intervals
-do not correct for it. A selection-cost check on MechSplit (Methods) put the cost at about 0.1\,pp, which bounds but does not
-remove the concern, and covers only six configurations (Additional file~1: Section~\suppref{sec:supp_selection}{S11}).
+do not correct for it. A selection-cost check on MechSplit (Methods) put the cost at about 0.1\,pp, which does not
+remove the concern: the check covers only six of the 19 configurations (Additional file~1: Section~\suppref{sec:supp_selection}{S11}).
 
 \emph{Split construction.} MechSplit is released as a fixed artifact that can be
 audited and reused, not as a procedure that can be rerun (Methods).
@@ -64,7 +65,7 @@ Entries are linked to proteins by EC number alone, M-CSA covers
 (Methods, ``Training-set asymmetry''), which makes MechSplit harder, so the CLEAN drop mixes
 mechanism novelty, homology removal and training-set construction.
 Re-weighting MechSplit's test proteins to the standard split's best-hit identity
-mix narrows the acc$_{\text{L1}}$ gap from 50.5 to 27.5\,pp for EF\,+\,AR (0.958 on the standard split, not tabulated)
+mix narrows the acc$_{\text{L1}}$ gap from 50.5 to 27.5\,pp for EF\,+\,AR (0.958 on the standard split; Table~\ref{tab:standard})
 and from 57.9 to 32.9\,pp for CLEAN (mean of four runs), so homology explains part of the drop; the
 re-weighting does not control training-set size or EC overlap, and rests on
 84 proteins at 40\% identity or above (technical report). A further
@@ -90,7 +91,11 @@ transplant source remain uncovered by the leakage analysis
 sequence identity and not by EC class, so its pretraining pool includes proteins
 from EC classes that MechSplit training never sees (Methods). We find no sign
 that this helped the configurations that use it, but the test rests on 271
-proteins in nine classes; pretraining ForgeAS on a class-disjoint pool would
+proteins in nine classes. Without the 344 affected test proteins the first-level
+margin of EF\,+\,AR\,+\,FA(sc) over CLEAN is no longer resolved (first interval 0.69
+to 19.39, two-stage $-$0.12 to 19.04), and two margins that involve no ForgeAS
+(EF\,+\,AR over CLEAN and the AR head over the flat baseline, both at the second
+level) also lose resolution; pretraining ForgeAS on a class-disjoint pool would
 settle it (Additional file~1: Section~\suppref{sec:supp_forgeas_overlap}{S12}).
 
 \emph{Scope.} Evaluation is single-label (about 3\% of SwissProt enzymes

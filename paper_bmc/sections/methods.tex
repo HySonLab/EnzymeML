@@ -204,8 +204,11 @@ error $\mathrm{se}_c$. Training variance enters as
 $\mathrm{se}_s=\sqrt{s_a^2/n_a+s_b^2/n_b}$, from the sample variance of each
 arm's per-seed accuracies (three seeds, four for the sequence-only control and for CLEAN), and
 the 95\% interval is $\Delta\pm1.96\sqrt{\mathrm{se}_c^2+\mathrm{se}_s^2}$
-(Additional file~1: Section~\suppref{sec:supp_significance}{S7}). A two-stage bootstrap that
-also resamples seeds gives intervals of similar width. CLEAN's per-protein
+(Additional file~1: Section~\suppref{sec:supp_significance}{S7}). As a second
+construction, a two-stage bootstrap resamples seeds within each arm as well as
+classes. We call a difference \emph{resolved}, and the two arms \emph{separable},
+only when both intervals exclude zero; where the first does and the second does
+not, we say so and do not count the difference as resolved. CLEAN's per-protein
 predictions were recovered from its saved output and verified, for every run, to reproduce that run's
 aggregate metrics before use. CLEAN was trained four times per split with the same script and settings (its default seed, 1234, and seeds 1, 2 and 3), so its own training variance enters $\mathrm{se}_s$ like any other arm's; none of
 the intervals is corrected for multiplicity. Intervals whose bound is close to
