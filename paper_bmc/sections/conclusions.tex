@@ -7,7 +7,8 @@ predictors achieve on enzymes unlike their training data: a retrained CLEAN
 falls from 0.951 first-level accuracy on the standard split to 0.372 on MechSplit (means of four runs), a drop that mixes entry novelty with homology removal and
 training-set construction. Second, of the components we tested, only the
 autoregressive hierarchical output head gives a resolved gain ($+$6.65\,pp at
-the second EC level). Configurations with that head exceed CLEAN on MechSplit, one at
+the second EC level), measured against a flat baseline that is itself at the
+trivial floor at that level. Configurations with that head exceed CLEAN on MechSplit, one at
 the first level ($+$10.84\,pp, 2.15 to 19.53) and four at the second, in
 intervals that are not corrected for multiplicity or for selection on the test
 set; on the standard split none differs from CLEAN. We find no resolved benefit from structure or

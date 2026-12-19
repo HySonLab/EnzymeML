@@ -824,6 +824,90 @@ _CLUSTER_CLAIMS = ([
 ]) + _COMPONENT_CLAIMS
 
 
+def check_forgeas_overlap(verbose: bool) -> None:
+    """BMC layout: the ForgeAS pretraining-overlap disclosure (Methods, Section S12).
+
+    Class and test-protein counts come from reports/forgeas_pretraining_ec_overlap.json,
+    the paired intervals from reports/forgeas_overlap/sensitivity.csv, and the pool
+    sizes and subset accuracies from the two run logs beside it (the terminal output
+    of the scripts that wrote those files; per-protein predictions are not committed).
+    The ten-seed replicate of the headline configuration is the cofactor study's
+    ``on`` arm.
+    """
+    import csv
+    import re
+    if not BMC:
+        return
+    d = ROOT / "reports/forgeas_overlap"
+    need = [ROOT / "reports/forgeas_pretraining_ec_overlap.json", d / "sensitivity.csv",
+            d / "overlap_counts.txt", d / "sensitivity_run.txt"]
+    if not all(f.exists() for f in need):
+        skipped.append("ForgeAS overlap (Section S12): reports/forgeas_overlap/ files not present")
+        return
+    plain = lambda t: _flat(t).replace("$", "").replace("\\,", "").replace("{,}", ",")
+    supp = plain(PAPER("supplementary.tex").read_text())
+    meth = plain(PAPER("sections/methods.tex").read_text())
+    res = plain(PAPER("sections/results.tex").read_text())
+
+    def need_in(txt, where, want, what):
+        _slim_ok(want in txt, f"{where}: {what}: expected '{want}'", verbose, f"{where} {what} = {want}")
+
+    ov = json.loads(need[0].read_text())
+    n = {k: (len(ov[f"level{k}"]["unseen_in_training"]), len(ov[f"level{k}"]["also_in_forgeas_pool"]),
+             len(ov[f"level{k}"]["test_ids_in_leaked_classes"])) for k in (1, 2, 3, 4)}
+    union = len(set(ov["level3"]["test_ids_in_leaked_classes"]) | set(ov["level4"]["test_ids_in_leaked_classes"]))
+    need_in(supp, "supplementary.tex", f"{n[2][0]} unseen second-level classes, {n[3][0]} unseen third-level classes "
+            f"and {n[4][0]} unseen four-digit EC numbers", "classes unseen in MechSplit training")
+    need_in(supp, "supplementary.tex", f"{n[2][1]}, {n[3][1]} and {n[4][1]} of these", "unseen classes present in the ForgeAS pool")
+    need_in(supp, "supplementary.tex", f"{n[2][2]}, {n[3][2]} and {n[4][2]} test proteins", "test proteins in those classes")
+    need_in(supp, "supplementary.tex", f"{union} test proteins are in an affected", "test proteins in an affected level-3 or level-4 class")
+    need_in(meth, "methods.tex", f"{n[3][1]} of the {n[3][0]} third-level", "third-level classes seen only by ForgeAS")
+    need_in(meth, "methods.tex", f"{n[4][1]} of the {n[4][0]} four-digit", "four-digit ECs seen only by ForgeAS")
+    need_in(meth, "methods.tex", f"{union} test proteins ({100 * union / 6309:.1f}\\%)", "share of test proteins affected")
+    _slim_ok(n[1][0] == 0, "overlap JSON lists an unseen first-level class but the text says none is affected",
+             verbose, "no first-level class unseen in training")
+
+    log = (d / "overlap_counts.txt").read_text()
+    m = re.search(r"pool (\d+) \| in MechSplit training list: (\d+) \| not in it: (\d+)", log)
+    pool, in_train, not_in = (int(x) for x in m.groups())
+    pp = {int(k): int(v) for k, v in re.findall(r"level (\d): .*?\| pool proteins (\d+)", log)}
+    for txt, where in ((supp, "supplementary.tex"), (meth, "methods.tex")):
+        need_in(txt, where, f"{pool:,}", "ForgeAS pool size")
+    need_in(supp, "supplementary.tex", f"{not_in:,} are not in MechSplit training", "pool proteins outside MechSplit training")
+    need_in(supp, "supplementary.tex", f"({pp[2]}, {pp[3]} and {pp[4]} pool proteins)", "pool proteins in the unseen classes")
+    need_in(meth, "methods.tex", f"{pp[3]} of its proteins", "pool proteins in unseen third-level classes")
+    need_in(meth, "methods.tex", f"and {pp[4]} carry", "pool proteins with an unseen four-digit EC")
+
+    sgn = lambda x: f"{'+' if x >= 0 else '-'}{abs(x):.2f}"
+    rows = {(r["subset"], r["level"], r["a"], r["b"]): r for r in csv.DictReader((d / "sensitivity.csv").open())}
+    for a, b, lvl in (("ar_scalar_forgeas", "clean", "acc_L1"), ("ar_scalar_forgeas", "clean", "acc_L2"),
+                      ("ar_baseline", "clean", "acc_L1"), ("ar_baseline", "clean", "acc_L2"),
+                      ("gated_ar_baseline", "clean", "acc_L2"), ("gated_ar_forgeas", "clean", "acc_L2"),
+                      ("ar_baseline", "baseline_no_forgeas", "acc_L2"), ("ar_scalar_forgeas", "ar_baseline", "acc_L1"),
+                      ("seq_only_ar", "ar_scalar_forgeas", "acc_L1")):
+        for sub in ("all", "minus_L3_L4"):
+            r = rows[(sub, lvl, a, b)]
+            cell = (f"{sgn(float(r['delta_pp']))} [{sgn(float(r['ci_normal_lo_pp']))}, "
+                    f"{sgn(float(r['ci_normal_hi_pp']))}]")
+            need_in(supp, "supplementary.tex", cell, f"Table S6 {a} vs {b} {lvl} ({sub})")
+
+    run = (d / "sensitivity_run.txt").read_text()
+    acc = {}
+    for row, lvl, o3, _o34, rest, _all in re.findall(
+            r"^(\w+)\s+(acc_L\d)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*$", run, flags=re.M):
+        acc[(row, lvl)] = (o3, rest)          # as printed: two decimals, no re-rounding
+    for row in ("clean", "baseline_no_forgeas", "ar_baseline", "ar_scalar_forgeas", "gated_baseline",
+                "gated_forgeas", "gated_ar_baseline", "gated_ar_forgeas", "seq_only_ar"):
+        cells = [acc[(row, l)][0] for l in ("acc_L1", "acc_L2", "acc_L3")] + \
+                [acc[(row, l)][1] for l in ("acc_L1", "acc_L2", "acc_L3")]
+        need_in(supp, "supplementary.tex", "& " + " & ".join(cells) + " \\\\", f"Table S5 row {row}")
+
+    on = [r for r in csv.DictReader((ROOT / "reports/cofactor_study/final/per_run.csv").open()) if r["arm"] == "on"]
+    for lvl in ("acc_L1", "acc_L2", "acc_L3"):
+        v = np.array([float(r[lvl]) for r in on])
+        need_in(res, "results.tex", f"{v.mean():.3f}\\pm{v.std(ddof=1):.3f}", f"ten-seed replicate {lvl} ({len(v)} runs)")
+
+
 def check_clean4_prose(results: str, verbose: bool) -> None:
     """BMC layout: every CLEAN figure quoted in prose, with CLEAN as four runs.
 
@@ -3283,6 +3367,7 @@ def main() -> int:
     check_abstract(args.verbose)
     check_cluster_prose(tex, args.verbose)
     check_clean4_prose(tex, args.verbose)
+    check_forgeas_overlap(args.verbose)
     check_controls(tex, args.verbose)
     check_new_abstract(args.verbose)
 

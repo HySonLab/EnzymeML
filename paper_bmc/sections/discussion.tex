@@ -42,7 +42,8 @@ seeds per EF configuration (four for the sequence-only control), which gives two
 degrees of freedom, and on four runs of CLEAN, which gives three. A $t$-based
 interval that accounts for this keeps the five resolved comparisons with CLEAN
 (Results). No correction is applied across
-comparisons. We therefore treat intervals whose bound is close to zero as not
+comparisons, and no comparison would remain separable under a Holm correction
+across the 66. We therefore treat intervals whose bound is close to zero as not
 established.
 
 \emph{Selection on the test set.} The variants reported in
@@ -63,7 +64,7 @@ Entries are linked to proteins by EC number alone, M-CSA covers
 (Methods, ``Training-set asymmetry''), which makes MechSplit harder, so the CLEAN drop mixes
 mechanism novelty, homology removal and training-set construction.
 Re-weighting MechSplit's test proteins to the standard split's best-hit identity
-mix narrows the acc$_{\text{L1}}$ gap from 50.5 to 27.5\,pp for the AR baseline
+mix narrows the acc$_{\text{L1}}$ gap from 50.5 to 27.5\,pp for EF\,+\,AR (0.958 on the standard split, not tabulated)
 and from 57.9 to 32.9\,pp for CLEAN (mean of four runs), so homology explains part of the drop; the
 re-weighting does not control training-set size or EC overlap, and rests on
 84 proteins at 40\% identity or above (technical report). A further
@@ -84,6 +85,13 @@ contribution from the cofactor stream, and effects smaller than its design could
 detect remain possible (Section~\ref{sec:cofactor_ablation}); test proteins without an EC-annotated
 transplant source remain uncovered by the leakage analysis
 (Section~\ref{sec:cofactor_leakage}).
+
+\emph{ForgeAS pretraining.} ForgeAS was filtered against the test sets by
+sequence identity and not by EC class, so its pretraining pool includes proteins
+from EC classes that MechSplit training never sees (Methods). We find no sign
+that this helped the configurations that use it, but the test rests on 271
+proteins in nine classes; pretraining ForgeAS on a class-disjoint pool would
+settle it (Additional file~1: Section~\suppref{sec:supp_forgeas_overlap}{S12}).
 
 \emph{Scope.} Evaluation is single-label (about 3\% of SwissProt enzymes
 carry multiple EC annotations).

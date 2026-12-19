@@ -23,7 +23,8 @@ the level of M-CSA entries. This is not a measure of mechanistic similarity:
 because linkage is by EC number, two entries with similar
 chemistry can fall in different partitions. 256 of the 293 test EC classes are
 entirely unseen in training and the remaining 37 recur only under distinct
-mechanisms (5.9\% of test proteins), so exact-match accuracy is near-zero by
+mechanisms (5.9\% of test proteins; counted against the 28{,}335 training
+entries, and 258 against the 25{,}923 proteins retained for training), so exact-match accuracy is near-zero by
 construction and evaluation must be hierarchical.
 
 \textbf{Provenance of the partition.} The script that originally drew the
@@ -118,7 +119,7 @@ then reduce the fused tokens to one protein vector $\mathbf{z}$.
 % of the document once placeins[section] was dropped.
 \begin{figure}[!tp]
   \centering
-  \includegraphics[width=0.92\textwidth]{architecture_panels_latest}
+  \includegraphics[width=0.76\textwidth]{architecture_panels_latest}
   \caption{\textbf{EnzymeForge architecture.}
   \textbf{(a)} Four \emph{per-residue} streams---sequence (frozen ESM-2 650M,
   1280-d), structure (GearNet on the C$\alpha$ contact graph), cofactor
@@ -146,7 +147,18 @@ active-site labels, with a 30\% sequence-identity filter
 (MMseqs2~\cite{steinegger2017mmseqs2}) against the test sets. It supplies a
 catalytic probability, an MC-dropout uncertainty and a 128-d embedding per
 residue; features are extracted offline and cached. The identity filter removes
-detected homologs only, so remote homologs survive. The extraction pass is not
+detected homologs only, so remote homologs survive, and it is a filter on
+sequence, not on EC class. The filtered pretraining pool holds 36{,}786 proteins,
+the 25{,}923 MechSplit training proteins among them, and ForgeAS's triplet loss
+is supervised at the third EC level. The pool therefore contains labels that
+MechSplit training does not: 83 of its proteins fall in 9 of the 20 third-level
+classes absent from MechSplit training, and 500 carry one of 23 of the 258
+four-digit EC numbers absent from it; 344 test proteins (5.5\%) belong to one
+of these classes. No first-level class is affected, and one second-level class
+is. Configurations that use ForgeAS do not score higher than their ForgeAS-free
+counterparts on those proteins, and removing them leaves the comparisons with
+CLEAN close to their full-test values (Additional file~1:
+Section~\suppref{sec:supp_forgeas_overlap}{S12}). The extraction pass is not
 seeded, so re-running it does not reproduce the released cache bit-for-bit; the
 cache is distributed with the data release. Its architecture and pre-training losses are shown in Fig.~\ref{fig:architecture}(c). In the scalar-only variant FA(sc), only the two scalar channels are used.
 
@@ -167,7 +179,7 @@ when the exact 4-digit EC number is unseen in training.
 \textbf{Training.} We use focal loss~\cite{lin2017focal} ($\gamma = 2$,
 $\alpha = 0.25$) over the 5{,}106 long-tailed EC classes, with label smoothing
 of $0.1$ on the flat classifier only, float32 throughout, and AdamW with a
-cosine schedule (peak LR $1{\times}10^{-4}$; up to 30 epochs, 50 for
+cosine schedule (peak LR $1{\times}10^{-4}$; 30 to 60 epochs for configurations without the AR head (Additional file~1: Section~\suppref{sec:supp_convergence}{S4}), 50 for
 configurations carrying the AR head, with early stopping) on 1$\times$ NVIDIA
 A100. Main-table results are averaged over seeds 42, 43 and 44; full
 hyperparameters are in Additional file~1: Section~\suppref{sec:supp_hparams}{S10}.

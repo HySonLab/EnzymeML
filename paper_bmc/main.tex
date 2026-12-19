@@ -70,11 +70,11 @@
     against 83.2\% on the standard split, and retrained on MechSplit, a leading method (CLEAN) falls from 0.951 on the standard split to 0.372 first-level accuracy (means of four training runs). We evaluate
     EnzymeForge, a multimodal classifier that combines protein language model
     embeddings, structure, cofactor context and a predicted active-site feature,
-    using paired intervals combining class resampling with run-to-run training variance. On MechSplit the best configuration exceeds CLEAN's four-run mean by 10.84 percentage points at the first level (95\% interval 2.15 to 19.53), and four configurations that share an autoregressive hierarchical output head exceed it at the second level; these intervals are not corrected for the 66 comparisons made, and the configurations were selected on the test set. Among component effects, the one resolved is that output head, which raises second-level accuracy over a flat head by 6.65 points (0.73 to 12.56), but not first-level accuracy. A control using only the language model embedding with that head is not separable from two of three multimodal configurations, so we find no resolved benefit from structure or cofactor inputs, and an
+    using paired intervals combining class resampling with run-to-run training variance. On MechSplit the best configuration exceeds CLEAN's four-run mean by 10.84 percentage points at the first level (95\% interval 2.15 to 19.53; part of this margin reflects CLEAN's retrieval being confined to training classes on a split where most test classes are unseen), and four configurations that share an autoregressive hierarchical output head exceed it at the second level; these intervals are not corrected for the 66 comparisons made, and the configurations were selected on the test set. Among component effects, the one resolved is that output head, which raises second-level accuracy over a flat head by 6.65 points (0.73 to 12.56), but not first-level accuracy. A control using only the language model embedding with that head is not separable from two of three multimodal configurations, so we find no resolved benefit from structure or cofactor inputs, and an
     active-site contribution remains unresolved. On the standard benchmark the
     classifier matches CLEAN. Of 66 comparisons, seven exclude zero.
 
-\textbf{Conclusions:} For annotating pathogen and gut-microbiome enzymes, which often lack close homologs, entry-disjoint evaluation and a hierarchical output head are the findings that withstand scrutiny.
+\textbf{Conclusions:} Entry-disjoint evaluation and a hierarchical output head are the findings best supported here; both bear on annotating enzymes distant from their training data.
 Our source code is publicly available at: \url{https://github.com/HySonLab/EnzymeML}.
   % ABSTRACT-END
 }
@@ -96,11 +96,12 @@ Our source code is publicly available at: \url{https://github.com/HySonLab/Enzym
 \bmhead{Supplementary information}
 \textbf{Additional file 1} (\path{supplementary.pdf}, PDF). Supplementary
 information: entry-disjoint evaluation of enzyme function prediction.
-Sections S1--S11: MechSplit construction; AlphaFill cofactor coverage; the
+Sections S1--S12: MechSplit construction; AlphaFill cofactor coverage; the
 cofactor descriptor; training convergence; train--test homology in each split;
 heterogeneity of the standard test set; paired intervals against CLEAN; the
-GraphEC exclusion note; the cofactor ablation; training hyperparameters; and
-the cost of selecting configurations on the test set.
+GraphEC exclusion note; the cofactor ablation; training hyperparameters; the
+cost of selecting configurations on the test set; and the overlap between
+ForgeAS pretraining and MechSplit's unseen EC classes.
 
 % ---- Abbreviations ----
 \section*{List of abbreviations}
@@ -143,7 +144,8 @@ Not applicable.
 Source code, the MechSplit split artifact, and the analysis and evaluation
 scripts that reproduce every table in this paper are available at
 \url{https://github.com/HySonLab/EnzymeML}
-under the MIT License (\TODO{DOI of the archived release of the code that matches this manuscript}).
+under the MIT License. The state of the repository described here is tagged
+\texttt{v1.0-bmc}.
 Trained model checkpoints and the precomputed per-protein features are too
 large to distribute with the source and are deposited separately at Zenodo
 (\url{https://doi.org/10.5281/zenodo.22809900});
@@ -180,7 +182,7 @@ implemented the EnzymeForge architecture and ForgeAS active-site
 predictor, conducted all experiments and analyses, and wrote the original
 manuscript. H.N.V.\ and T.S.H.\ supervised the research, provided
 guidance on experimental design, and revised the manuscript.
-\TODO{confirm and add: ``All authors read and approved the final manuscript.''}
+All authors read and approved the final manuscript.
 
 \bmhead{Acknowledgements}
 We thank the developers of CLEAN, GraphEC, and Squidly for making their

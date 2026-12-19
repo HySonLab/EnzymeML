@@ -18,8 +18,9 @@ Such figures may be optimistic. Random or sequence-identity splits can place
 enzymes with the same catalytic mechanism in both training and test sets, so a
 model can succeed by memorizing mechanistic motifs. Two PLP-dependent
 aminotransferases from different fold types (I and IV) can share
-$<$30\% sequence identity yet catalyze the same half-reaction, and under a 40\%
-identity cutoff both fall in the same partition. We call this \emph{mechanism
+$<$30\% sequence identity yet catalyze the same half-reaction, and a 40\%
+identity cutoff does not keep them in the same partition, so one can be used for
+training and the other for testing. We call this \emph{mechanism
 leakage}. MechSplit addresses it at the level of curated M-CSA entries: it keeps
 whole entries on one side of the split, which is a proxy for mechanistic
 similarity and not a measure of it (Methods). A related
