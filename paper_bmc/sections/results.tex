@@ -385,23 +385,23 @@ The cofactor stream is tested separately (Section~\ref{sec:cofactor_ablation}).
 \end{table}
 
 % =====================================================================
-\subsection{Pre-registered cofactor ablation}
+\subsection{Pre-specified cofactor ablation}
 \label{sec:cofactor_ablation}
 % =====================================================================
 
 % Moved from Discussion limitation (v); wording unchanged apart from the opening words.
 The cofactor stream is enabled in every configuration of
 Tables~\ref{tab:standard}--\ref{tab:ablation}, so none of those deltas
-attributes anything to it. We therefore ran a pre-registered ablation on
-MechSplit, with the protocol fixed before any run
-(\path{scripts/cofstudy/PROTOCOL.md}): the full model (\emph{on}) against three
+attributes anything to it. We therefore ran a pre-specified ablation on
+MechSplit, with the protocol written before any run and kept in the repository
+(\path{scripts/cofstudy/PROTOCOL.md}; it was not entered in an external registry): the full model (\emph{on}) against three
 capacity-matched controls---descriptor zeroed (\emph{zero}), descriptor permuted
 across proteins (\emph{shuffle}) and branch removed (\emph{off})---and a
 leakage-controlled arm (\emph{noleak}), at ten shared seeds each, 50 runs from a
 single commit. Against the capacity-matched \emph{zero} control the cofactor
 input moves acc$_{\text{L1}}$ by $+$2.28\,pp (paired 95\% CI $-$0.37 to
 $+$4.94; cluster$\times$seed CI $-$1.27 to $+$6.26; 7/10 seeds), which fails the
-pre-registered criterion that both lower bounds exceed zero. The contribution is
+pre-specified criterion that both lower bounds exceed zero. The contribution is
 therefore \emph{not demonstrated}. The paired interval bounds it at $+$4.9\,pp and the cluster$\times$seed interval at $+$6.3\,pp, and with the
 observed paired standard deviation (3.71\,pp) the design detected 3.70\,pp at
 80\% power, so smaller effects remain possible; the reduction in paired spread

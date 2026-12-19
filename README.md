@@ -52,14 +52,14 @@ Full tables are in the manuscript. The result files behind them are listed in
 ```bash
 git clone https://github.com/HySonLab/EnzymeML.git
 cd EnzymeML
-git checkout v1.0.1-bmc              # the state the manuscript describes
+git checkout v1.0.2-bmc              # the state the manuscript describes
 pip install -e ".[dev,forgeas]"    # or: uv pip install -e ".[dev,forgeas]"
 ```
 
 Continuous integration installs the same extras on Python 3.10 with `torch==2.2.0`
 (`.github/workflows/ci.yml`).
 
-The tag `v1.0.1-bmc` marks the state of the repository the manuscript describes. The default
+The tag `v1.0.2-bmc` marks the state of the repository the manuscript describes. The default
 branch carries the same content plus anything added since.
 
 ## Reproducing the results
